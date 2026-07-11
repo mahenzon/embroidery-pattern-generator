@@ -18,8 +18,7 @@ tasks:
     depends_on: []
     related_feature: Загрузка и кадрирование изображения
     status: completed
-    summary:
-      "Создана главная страница PatternCraft — генератора схем для вышивки
+    summary: "Создана главная страница PatternCraft — генератора схем для вышивки
       крестиком. Дизайн в тёплом стиле (градиент, amber-палитра, скругления).
       Реализованы: hero-секция с заголовком и описанием, три шага работы
       (карточки), кнопка «Загрузить изображение». Основные файлы: app/page.tsx,
@@ -42,8 +41,7 @@ tasks:
       - task-001
     related_feature: Загрузка и кадрирование изображения
     status: completed
-    summary:
-      "Реализована загрузка изображения (drag-and-drop + file picker, форматы
+    summary: "Реализована загрузка изображения (drag-and-drop + file picker, форматы
       JPEG, PNG, WebP, HEIC/HEIF, до 20 МБ) и встроенный каталог из 10
       демо-картинок с категориями (пейзажи, насекомые, технологии) и
       фильтрацией. Основные файлы: app/upload/page.tsx,
@@ -88,8 +86,7 @@ tasks:
       - task-003
     related_feature: Настройка размера схемы
     status: completed
-    summary:
-      "Реализован шаг настройки размера схемы после кадрирования. Нелинейный
+    summary: "Реализован шаг настройки размера схемы после кадрирования. Нелинейный
       ползунок ширины (10–1500 крестиков) с шагами 1 (до 100), 10 (100–500), 50
       (500–1500). Авторасчёт высоты по соотношению сторон. Выбор каунта канвы
       (14–28 ct). Отображение размера в см. Основные файлы:
@@ -115,8 +112,7 @@ tasks:
       - task-004
     related_feature: Упрощение палитры и подбор цветов
     status: completed
-    summary:
-      "Реализован шаг подбора палитры цветов (step=colors) после настройки
+    summary: "Реализован шаг подбора палитры цветов (step=colors) после настройки
       размера схемы. Алгоритм: median-cut квантование до N цветов, маппинг
       каждого кластера в ближайший цвет из полной палитры DMC (~500 цветов) с
       weighted Euclidean distance, очистка от мелких изолированных участков (4+
@@ -127,8 +123,7 @@ tasks:
   - id: task-006
     phase: mvp
     title: Расширенные настройки схемы (advanced mode)
-    description:
-      Реализовать свернутую по умолчанию секцию «Расширенные настройки» с
+    description: Реализовать свернутую по умолчанию секцию «Расширенные настройки» с
       ползунком порога детализации и регуляторами частоты для каждого цвета DMC.
       Пользователь может исключить отдельные цвета полностью или частично.
     priority: medium
@@ -217,5 +212,23 @@ tasks:
     related_feature: Загрузка и кадрирование изображения
     status: completed
     summary: "Добавлен хост picsum.photos в remotePatterns в next.config.ts.
-      Демо-картинки из каталога (lib/demo-images.ts) теперь загружаются через next/image без
-      ошибок. Изменение: next.config.ts — images.remotePatterns добавлен."
+      Демо-картинки из каталога (lib/demo-images.ts) теперь загружаются через
+      next/image без ошибок. Изменение: next.config.ts — images.remotePatterns
+      добавлен."
+  - id: task-010
+    phase: mvp
+    title: Заменить picsum.photos на работающий источник демо-картинок
+    description: Заменить picsum.photos на стабильный источник картинок
+      (images.unsplash.com) в lib/demo-images.ts. Добавить хост unsplash в
+      remotePatterns в next.config.ts. picsum.photos не работает через прокси —
+      все демо-картинки отдают 403.
+    priority: high
+    acceptance_criteria:
+      - Демо-картинки отображаются в каталоге без ошибок
+      - Картинки загружаются с images.unsplash.com (или другого стабильного
+        источника)
+      - Хост unsplash добавлен в remotePatterns в next.config.ts
+    depends_on: []
+    related_feature: Загрузка и кадрирование изображения
+    status: pending
+    summary: null
