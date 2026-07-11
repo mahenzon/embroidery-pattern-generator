@@ -41,8 +41,14 @@ tasks:
     depends_on:
       - task-001
     related_feature: Загрузка и кадрирование изображения
-    status: pending
-    summary: null
+    status: completed
+    summary: >-
+      Реализована загрузка изображения (drag-and-drop + file picker, форматы
+      JPEG, PNG, WebP, HEIC/HEIF, до 20 МБ) и встроенный каталог из 10
+      демо-картинок с категориями (пейзажи, насекомые, технологии) и
+      фильтрацией. Основные файлы: app/upload/page.tsx,
+      components/image-upload.tsx, lib/demo-images.ts. Выбранное изображение
+      сохраняется в sessionStorage для передачи в редактор кадрирования.
   - id: task-003
     phase: mvp
     title: Кадрирование изображения с пресетами соотношений сторон
