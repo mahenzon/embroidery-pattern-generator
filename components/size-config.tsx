@@ -16,6 +16,63 @@ const STITCH_VALUES = (() => {
   return values;
 })();
 
+const SYMBOLS = [
+  "\u25A0",
+  "\u25C6",
+  "\u25CF",
+  "\u2605",
+  "\u25B2",
+  "\u25BC",
+  "\u25C7",
+  "\u25CB",
+  "\u2660",
+  "\u2665",
+  "\u2666",
+  "\u2663",
+  "\u2606",
+  "\u25B3",
+  "\u25BD",
+  "\u25C8",
+  "\u2726",
+  "\u2736",
+  "\u2729",
+  "\u2733",
+  "\u2734",
+  "\u25CE",
+  "\u25A1",
+  "\u25AA",
+  "\u25AB",
+  "\u25AD",
+  "\u2661",
+  "\u2662",
+  "\u2664",
+  "\u2667",
+  "\u2B1C",
+  "\u2B1B",
+  "\u25A3",
+  "\u25A4",
+  "\u25A5",
+  "\u25A6",
+  "\u25A7",
+  "\u25A8",
+  "\u25A9",
+  "\u25D0",
+  "\u25D1",
+  "\u25C9",
+  "\u25CD",
+  "\u25CA",
+  "\u2756",
+  "\u2B24",
+  "\u25FE",
+  "\u25D7",
+  "\u25D6",
+  "\u25D4",
+];
+
+function pixelLuminance(r: number, g: number, b: number): number {
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+}
+
 export function SizeConfig() {
   const router = useRouter();
   const redirectedRef = useRef(false);
@@ -65,6 +122,7 @@ export function SizeConfig() {
     const img = new window.Image();
     img.onload = () => {
       if (cancelled) return;
+      if (!previewCanvasRef.current) return;
 
       const offscreen = document.createElement("canvas");
       offscreen.width = width;
@@ -73,13 +131,99 @@ export function SizeConfig() {
       offCtx.imageSmoothingEnabled = false;
       offCtx.drawImage(img, 0, 0, width, height);
 
+      const imageData = offCtx.getImageData(0, 0, width, height);
+      const { data } = imageData;
+
+      const colorMap = new Map<string, number>();
+      const pixelColorIndices: number[] = [];
+      for (let i = 0; i < data.length; i += 4) {
+        const key = `${data[i]},${data[i + 1]},${data[i + 2]}`;
+        if (!colorMap.has(key)) colorMap.set(key, colorMap.size);
+        pixelColorIndices.push(colorMap.get(key)!);
+      }
+      const uniqueColors = Array.from(colorMap.entries()).map(([key]) => {
+        const [r, g, b] = key.split(",").map(Number);
+        return { r, g, b };
+      });
+
+      const container = previewCanvasRef.current.parentElement;
+      const containerWidth = container?.clientWidth ?? 500;
+      let pixelSize = Math.max(
+        8,
+        Math.min(20, Math.floor(containerWidth / Math.max(width, 1)))
+      );
+      const maxCanvasDim = 3000;
+      if (
+        width * pixelSize > maxCanvasDim ||
+        height * pixelSize > maxCanvasDim
+      ) {
+        pixelSize = Math.max(
+          4,
+          Math.floor(maxCanvasDim / Math.max(width, height, 1))
+        );
+      }
+
       const canvas = previewCanvasRef.current!;
-      canvas.width = width;
-      canvas.height = height;
+      canvas.width = width * pixelSize;
+      canvas.height = height * pixelSize;
 
       const ctx = canvas.getContext("2d")!;
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(offscreen, 0, 0);
+      ctx.drawImage(offscreen, 0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = "rgba(0,0,0,0.08)";
+      ctx.lineWidth = 0.5;
+      for (let x = 0; x <= width; x++) {
+        ctx.beginPath();
+        ctx.moveTo(x * pixelSize, 0);
+        ctx.lineTo(x * pixelSize, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= height; y++) {
+        ctx.beginPath();
+        ctx.moveTo(0, y * pixelSize);
+        ctx.lineTo(canvas.width, y * pixelSize);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = "rgba(0,0,0,0.2)";
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= width; x += 10) {
+        ctx.beginPath();
+        ctx.moveTo(x * pixelSize, 0);
+        ctx.lineTo(x * pixelSize, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= height; y += 10) {
+        ctx.beginPath();
+        ctx.moveTo(0, y * pixelSize);
+        ctx.lineTo(canvas.width, y * pixelSize);
+        ctx.stroke();
+      }
+
+      if (pixelSize >= 8) {
+        const fontSize = Math.max(6, Math.round(pixelSize * 0.55));
+        ctx.font = `bold ${fontSize}px "Courier New", monospace`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const halfPx = pixelSize / 2;
+
+        for (let y = 0; y < height; y++) {
+          for (let x = 0; x < width; x++) {
+            const idx = y * width + x;
+            const ci = pixelColorIndices[idx];
+            const c = uniqueColors[ci];
+            const symbol = SYMBOLS[ci % SYMBOLS.length];
+            const lum = pixelLuminance(c.r, c.g, c.b);
+            ctx.fillStyle = lum > 140 ? "#1a1a1a" : "#f5f5f5";
+            ctx.fillText(
+              symbol,
+              x * pixelSize + halfPx,
+              y * pixelSize + halfPx + 1
+            );
+          }
+        }
+      }
     };
     img.onerror = () => {};
     img.src = imageSrc;
@@ -130,14 +274,14 @@ export function SizeConfig() {
           </span>
         </div>
 
-        <div className="mb-6 overflow-hidden rounded-xl bg-amber-50 ring-1 ring-amber-200/40">
+        <div className="mb-6 overflow-auto rounded-xl bg-amber-50 ring-1 ring-amber-200/40">
           <canvas
             ref={previewCanvasRef}
-            className="mx-auto w-full"
+            className="mx-auto"
             style={{
               imageRendering: "pixelated",
-              aspectRatio: `${width} / ${height}`,
               maxHeight: "320px",
+              display: "block",
             }}
           />
         </div>
