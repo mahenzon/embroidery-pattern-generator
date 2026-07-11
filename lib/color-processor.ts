@@ -86,6 +86,7 @@ function medianCutBoxes(
 
     if (inBox.length < 2) {
       boxes.push(box);
+      if (boxes.length >= maxColors) break;
       continue;
     }
 
@@ -101,6 +102,7 @@ function medianCutBoxes(
 
     if (leftPixels.length === 0 || rightPixels.length === 0) {
       boxes.push(box);
+      if (boxes.length >= maxColors) break;
       continue;
     }
 

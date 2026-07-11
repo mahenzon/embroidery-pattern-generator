@@ -46,6 +46,7 @@ export function PaletteConfig() {
   const [colorFrequencies, setColorFrequencies] = useState<
     Record<string, number>
   >({});
+  const freqsInitializedRef = useRef(false);
 
   useEffect(() => {
     const img = sessionStorage.getItem("patterncraft-image");
@@ -135,20 +136,6 @@ export function PaletteConfig() {
           width: proc.width,
           height: proc.height,
         });
-
-        const freqs: Record<string, number> = {};
-        for (const c of proc.colors) {
-          freqs[c.dmc.number] = colorFrequencies[c.dmc.number] ?? 100;
-        }
-        setColorFrequencies((prev) => {
-          const merged = { ...freqs };
-          for (const key of Object.keys(prev)) {
-            if (merged[key] === undefined) {
-              merged[key] = prev[key];
-            }
-          }
-          return merged;
-        });
       } catch {
         /* ignore */
       } finally {
@@ -160,6 +147,28 @@ export function PaletteConfig() {
 
     run();
   }, [imageSrc, stitchDims, numColors, detailThreshold, colorFrequencies]);
+
+  useEffect(() => {
+    if (!result) return;
+    if (freqsInitializedRef.current) return;
+    freqsInitializedRef.current = true;
+
+    const freqs: Record<string, number> = {};
+    for (const c of result.colors) {
+      freqs[c.dmc.number] = 100;
+    }
+    setColorFrequencies((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const key of Object.keys(freqs)) {
+        if (!(key in next)) {
+          next[key] = freqs[key];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [result]);
 
   const handleSliderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setNumColors(Number(e.target.value));
