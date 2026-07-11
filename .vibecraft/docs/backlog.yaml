@@ -171,8 +171,16 @@ tasks:
     depends_on:
       - task-005
     related_feature: Предпросмотр готовой схемы
-    status: pending
-    summary: null
+    status: completed
+    summary: >-
+      Реализован шаг предпросмотра (step=preview) после подбора палитры.
+      Пиксель-арт рендерится на canvas через offscreen canvas + drawImage
+      с imageRendering:pixelated. Зум (4–40px на крестик) через кнопки +
+      колесо мыши. Символы цветов (50 уникальных Unicode-символов)
+      включаются/выключаются. Информация: количество крестиков, цветов,
+      размер на канве. Оценка времени вышивки с вводом скорости.
+      Основные файлы: components/pattern-preview.tsx, app/upload/page.tsx,
+      components/palette-config.tsx, components/size-config.tsx.
   - id: task-008
     phase: mvp
     title: Экспорт схемы в PDF и PNG

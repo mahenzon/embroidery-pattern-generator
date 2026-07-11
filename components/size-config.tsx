@@ -210,6 +210,10 @@ export function SizeConfig() {
               "patterncraft-stitch-height",
               String(height)
             );
+            sessionStorage.setItem(
+              "patterncraft-canvas-count",
+              String(canvasCount)
+            );
             router.push("/upload?step=colors");
           }}
           className="flex-1 gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-500 text-sm shadow-lg shadow-amber-200"

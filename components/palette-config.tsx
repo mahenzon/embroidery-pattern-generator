@@ -40,6 +40,7 @@ export function PaletteConfig() {
     height: number;
   } | null>(null);
   const counterRef = useRef(0);
+  const pixelIndicesRef = useRef<Uint8Array | null>(null);
 
   const [detailThreshold, setDetailThreshold] = useState(4);
   const [colorFrequencies, setColorFrequencies] = useState<
@@ -112,6 +113,19 @@ export function PaletteConfig() {
         const outCtx = outCanvas.getContext("2d")!;
         outCtx.putImageData(proc.imageData, 0, 0);
         const dataUrl = outCanvas.toDataURL("image/png");
+
+        const colorLookup = new Map<string, number>();
+        proc.colors.forEach((c, i) => {
+          colorLookup.set(`${c.dmc.r},${c.dmc.g},${c.dmc.b}`, i);
+        });
+        const pxData = proc.imageData.data;
+        const indices = new Uint8Array(proc.width * proc.height);
+        for (let i = 0; i < proc.width * proc.height; i++) {
+          const idx = i * 4;
+          const key = `${pxData[idx]},${pxData[idx + 1]},${pxData[idx + 2]}`;
+          indices[i] = colorLookup.get(key) ?? 0;
+        }
+        pixelIndicesRef.current = indices;
 
         if (currentRun !== counterRef.current) return;
 
@@ -402,7 +416,30 @@ export function PaletteConfig() {
         <Button
           disabled={!result || isProcessing}
           onClick={() => {
-            router.push("/upload");
+            if (!result || !pixelIndicesRef.current) return;
+            const cc = sessionStorage.getItem("patterncraft-canvas-count");
+            const canvasCount = cc ? Number.parseInt(cc, 10) : 18;
+            const previewData = {
+              width: result.width,
+              height: result.height,
+              pixelIndices: Array.from(pixelIndicesRef.current),
+              colors: result.colors.map((c) => ({
+                dmc: {
+                  number: c.dmc.number,
+                  name: c.dmc.name,
+                  r: c.dmc.r,
+                  g: c.dmc.g,
+                  b: c.dmc.b,
+                },
+                count: c.count,
+              })),
+              canvasCount,
+            };
+            sessionStorage.setItem(
+              "patterncraft-preview",
+              JSON.stringify(previewData)
+            );
+            router.push("/upload?step=preview");
           }}
           className="flex-1 gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-500 text-sm shadow-lg shadow-amber-200"
         >
