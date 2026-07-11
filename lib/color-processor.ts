@@ -10,6 +10,90 @@ interface PixelBox {
   count: number;
 }
 
+interface LabColor {
+  l: number;
+  a: number;
+  b: number;
+}
+
+const CANVAS_COLOR: DmcColor = {
+  number: "canvas",
+  name: "Канва",
+  r: 252,
+  g: 251,
+  b: 248,
+};
+
+const PRECOMPUTED_DMC_LAB: LabColor[] = DMC_COLORS.map((dmc) =>
+  rgbToLab(dmc.r, dmc.g, dmc.b)
+);
+
+function rgbToLab(r: number, g: number, b: number): LabColor {
+  let rl = r / 255;
+  let gl = g / 255;
+  let bl = b / 255;
+
+  rl = rl <= 0.04045 ? rl / 12.92 : Math.pow((rl + 0.055) / 1.055, 2.4);
+  gl = gl <= 0.04045 ? gl / 12.92 : Math.pow((gl + 0.055) / 1.055, 2.4);
+  bl = bl <= 0.04045 ? bl / 12.92 : Math.pow((bl + 0.055) / 1.055, 2.4);
+
+  const x = rl * 0.4124564 + gl * 0.3575761 + bl * 0.1804375;
+  const y = rl * 0.2126729 + gl * 0.7151522 + bl * 0.072175;
+  const z = rl * 0.0193339 + gl * 0.119192 + bl * 0.9503041;
+
+  const xn = 0.95047;
+  const yn = 1;
+  const zn = 1.08883;
+
+  const fx =
+    x / xn > 0.008856 ? Math.cbrt(x / xn) : 7.787 * (x / xn) + 16 / 116;
+  const fy =
+    y / yn > 0.008856 ? Math.cbrt(y / yn) : 7.787 * (y / yn) + 16 / 116;
+  const fz =
+    z / zn > 0.008856 ? Math.cbrt(z / zn) : 7.787 * (z / zn) + 16 / 116;
+
+  return {
+    l: 116 * fy - 16,
+    a: 500 * (fx - fy),
+    b: 200 * (fy - fz),
+  };
+}
+
+function deltaE76Sq(lab1: LabColor, lab2: LabColor): number {
+  const dl = lab1.l - lab2.l;
+  const da = lab1.a - lab2.a;
+  const db = lab1.b - lab2.b;
+  return dl * dl + da * da + db * db;
+}
+
+function findNearestDmcLab(
+  r: number,
+  g: number,
+  b: number,
+  excludeSet?: Set<string>
+): DmcColor {
+  const plab = rgbToLab(r, g, b);
+  let best = DMC_COLORS[0];
+  let bestDist = Infinity;
+  for (let i = 0; i < DMC_COLORS.length; i++) {
+    if (excludeSet?.has(DMC_COLORS[i].number)) continue;
+    const dist = deltaE76Sq(plab, PRECOMPUTED_DMC_LAB[i]);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = DMC_COLORS[i];
+    }
+  }
+  return best;
+}
+
+function isCanvasPixel(r: number, g: number, b: number): boolean {
+  const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+  if (luminance < 215) return false;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  return max - min < 40;
+}
+
 function getColorRange(box: PixelBox): number {
   return Math.max(
     box.rMax - box.rMin,
@@ -155,20 +239,6 @@ function boxAverage(
   };
 }
 
-function dmcDistance(
-  r1: number,
-  g1: number,
-  b1: number,
-  r2: number,
-  g2: number,
-  b2: number
-): number {
-  const dr = r1 - r2;
-  const dg = g1 - g2;
-  const db = b1 - b2;
-  return dr * dr * 0.299 + dg * dg * 0.587 + db * db * 0.114;
-}
-
 function removeIslands(
   pixels: Uint8ClampedArray,
   width: number,
@@ -191,6 +261,10 @@ function removeIslands(
       if (visited[pi(x, y)]) continue;
 
       const targetKey = colorKey(x, y);
+
+      if (targetKey === `${CANVAS_COLOR.r},${CANVAS_COLOR.g},${CANVAS_COLOR.b}`)
+        continue;
+
       const stack: [number, number][] = [[x, y]];
       const cluster: [number, number][] = [];
       visited[pi(x, y)] = 1;
@@ -295,8 +369,10 @@ function applyColorFrequencies(
     const idx = i * 4;
     const key = `${data[idx]},${data[idx + 1]},${data[idx + 2]}`;
     const dmc =
-      rgbToDmc.get(key) ??
-      findNearestDmc(data[idx], data[idx + 1], data[idx + 2]);
+      key === `${CANVAS_COLOR.r},${CANVAS_COLOR.g},${CANVAS_COLOR.b}`
+        ? CANVAS_COLOR
+        : (rgbToDmc.get(key) ??
+          findNearestDmc(data[idx], data[idx + 1], data[idx + 2]));
     dmcAt[i] = dmc.number;
     dmcColorAt[i] = dmc;
   }
@@ -304,6 +380,7 @@ function applyColorFrequencies(
   const activeCounts = new Map<string, number>();
   for (let i = 0; i < totalPixels; i++) {
     const num = dmcAt[i];
+    if (num === "canvas") continue;
     const freq = colorFrequencies[num];
     if (freq === undefined || freq > 0) {
       activeCounts.set(num, (activeCounts.get(num) ?? 0) + 1);
@@ -331,6 +408,7 @@ function applyColorFrequencies(
   const toReplace: number[] = [];
   for (let i = 0; i < totalPixels; i++) {
     const dmcNum = dmcAt[i];
+    if (dmcNum === "canvas") continue;
     const freq = colorFrequencies[dmcNum];
 
     if (freq === undefined) continue;
@@ -364,6 +442,7 @@ function applyColorFrequencies(
       if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
       const npi = ny * width + nx;
       const nNum = dmcAt[npi];
+      if (nNum === "canvas") continue;
       if (
         (colorFrequencies[nNum] === undefined || colorFrequencies[nNum] > 0) &&
         nNum !== dmcAt[pi]
@@ -393,46 +472,105 @@ export function processImage(
   const totalPixels = width * height;
 
   const pixels: { r: number; g: number; b: number }[] = [];
+  const isCanvas = new Uint8Array(totalPixels);
+
   for (let i = 0; i < totalPixels; i++) {
     const idx = i * 4;
-    pixels.push({ r: data[idx], g: data[idx + 1], b: data[idx + 2] });
+    const r = data[idx],
+      g = data[idx + 1],
+      b = data[idx + 2];
+    pixels.push({ r, g, b });
+    isCanvas[i] = isCanvasPixel(r, g, b) ? 1 : 0;
   }
 
-  const boxes = medianCutBoxes(pixels, numColors);
+  const foregroundPixels = pixels.filter((_, i) => !isCanvas[i]);
 
-  const centerToDmc = new Map<string, DmcColor>();
-  const seenDmcNumbers = new Set<string>();
+  const mapped = new Uint8ClampedArray(data.length);
+
+  if (foregroundPixels.length === 0) {
+    for (let i = 0; i < totalPixels; i++) {
+      const idx = i * 4;
+      mapped[idx] = CANVAS_COLOR.r;
+      mapped[idx + 1] = CANVAS_COLOR.g;
+      mapped[idx + 2] = CANVAS_COLOR.b;
+      mapped[idx + 3] = 255;
+    }
+    return {
+      colors: [{ dmc: CANVAS_COLOR, count: totalPixels }],
+      imageData: new ImageData(mapped, width, height),
+      width,
+      height,
+    };
+  }
+
+  const actualNumColors = Math.min(numColors, foregroundPixels.length);
+  const boxes = medianCutBoxes(foregroundPixels, actualNumColors);
+
+  const selectedDmc: DmcColor[] = [];
+  const usedDmcNumbers = new Set<string>();
 
   for (const box of boxes) {
-    const avg = boxAverage(pixels, box);
-    const dmc = findNearestDmc(avg.r, avg.g, avg.b);
-    if (seenDmcNumbers.has(dmc.number)) continue;
-    seenDmcNumbers.add(dmc.number);
-    centerToDmc.set(`${avg.r},${avg.g},${avg.b}`, dmc);
-  }
+    const avg = boxAverage(foregroundPixels, box);
 
-  const selectedDmc = Array.from(centerToDmc.values());
+    let dmc: DmcColor;
+    if (usedDmcNumbers.size > 0) {
+      dmc = findNearestDmcLab(avg.r, avg.g, avg.b, usedDmcNumbers);
+    } else {
+      dmc = findNearestDmc(avg.r, avg.g, avg.b);
+    }
+
+    if (usedDmcNumbers.has(dmc.number)) {
+      dmc = findNearestDmcLab(avg.r, avg.g, avg.b, usedDmcNumbers);
+    }
+
+    usedDmcNumbers.add(dmc.number);
+    selectedDmc.push(dmc);
+  }
 
   if (selectedDmc.length === 0) {
     const dmc = findNearestDmc(128, 128, 128);
     selectedDmc.push(dmc);
-    centerToDmc.set("128,128,128", dmc);
+    usedDmcNumbers.add(dmc.number);
   }
 
-  const mapped = new Uint8ClampedArray(data.length);
+  const labCache = new Map<string, LabColor>();
+  function getRgbLab(r: number, g: number, b: number): LabColor {
+    const key = `${r},${g},${b}`;
+    if (!labCache.has(key)) {
+      labCache.set(key, rgbToLab(r, g, b));
+    }
+    return labCache.get(key)!;
+  }
+
+  const selectedDmcLab = selectedDmc.map((dmc) =>
+    getRgbLab(dmc.r, dmc.g, dmc.b)
+  );
+
+  const canvasRgbKey = `${CANVAS_COLOR.r},${CANVAS_COLOR.g},${CANVAS_COLOR.b}`;
+
   for (let i = 0; i < totalPixels; i++) {
     const idx = i * 4;
     const r = data[idx],
       g = data[idx + 1],
       b = data[idx + 2];
 
+    if (isCanvas[i]) {
+      mapped[idx] = CANVAS_COLOR.r;
+      mapped[idx + 1] = CANVAS_COLOR.g;
+      mapped[idx + 2] = CANVAS_COLOR.b;
+      mapped[idx + 3] = 255;
+      continue;
+    }
+
+    const plab = getRgbLab(r, g, b);
     let bestDmc = selectedDmc[0];
     let bestDist = Infinity;
-    for (const dmc of selectedDmc) {
-      const dist = dmcDistance(r, g, b, dmc.r, dmc.g, dmc.b);
+
+    for (let j = 0; j < selectedDmc.length; j++) {
+      const dist = deltaE76Sq(plab, selectedDmcLab[j]);
       if (dist < bestDist) {
         bestDist = dist;
-        bestDmc = dmc;
+        bestDmc = selectedDmc[j];
       }
     }
 
@@ -450,6 +588,16 @@ export function processImage(
   const initialDmcSet = new Map<string, { dmc: DmcColor; count: number }>();
   for (let i = 0; i < totalPixels; i++) {
     const idx = i * 4;
+    const key = `${pixelData[idx]},${pixelData[idx + 1]},${pixelData[idx + 2]}`;
+    if (key === canvasRgbKey) {
+      const entry = initialDmcSet.get("canvas");
+      if (entry) {
+        entry.count++;
+      } else {
+        initialDmcSet.set("canvas", { dmc: CANVAS_COLOR, count: 1 });
+      }
+      continue;
+    }
     const dmc = findNearestDmc(
       pixelData[idx],
       pixelData[idx + 1],
@@ -497,6 +645,9 @@ export function processImage(
 
   const sortedDmc = Array.from(colorCounts.entries())
     .map(([key, count]) => {
+      if (key === canvasRgbKey) {
+        return { dmc: CANVAS_COLOR, count };
+      }
       const dmc =
         dmcByRgb.get(key) ??
         findNearestDmc(
@@ -504,7 +655,11 @@ export function processImage(
         );
       return { dmc, count };
     })
-    .sort((a, b) => b.count - a.count);
+    .sort((a, b) => {
+      if (a.dmc.number === "canvas") return -1;
+      if (b.dmc.number === "canvas") return 1;
+      return b.count - a.count;
+    });
 
   return {
     colors: sortedDmc,
