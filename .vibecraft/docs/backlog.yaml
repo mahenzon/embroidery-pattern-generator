@@ -114,8 +114,16 @@ tasks:
     depends_on:
       - task-004
     related_feature: Упрощение палитры и подбор цветов
-    status: pending
-    summary: null
+    status: completed
+    summary: >-
+      Реализован шаг подбора палитры цветов (step=colors) после настройки
+      размера схемы. Алгоритм: median-cut квантование до N цветов, маппинг
+      каждого кластера в ближайший цвет из полной палитры DMC (~500 цветов) с
+      weighted Euclidean distance, очистка от мелких изолированных участков (4+
+      пикселя). Ползунок 1–50 цветов. Отображается список цветов DMC с номерами
+      и образцами. Основные файлы: lib/dmc-colors.ts, lib/color-processor.ts,
+      components/palette-config.tsx, app/upload/page.tsx,
+      components/size-config.tsx.
   - id: task-006
     phase: mvp
     title: Расширенные настройки схемы (advanced mode)

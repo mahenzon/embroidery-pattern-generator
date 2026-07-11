@@ -205,7 +205,12 @@ export function SizeConfig() {
         </Button>
         <Button
           onClick={() => {
-            router.push("/upload");
+            sessionStorage.setItem("patterncraft-stitch-width", String(width));
+            sessionStorage.setItem(
+              "patterncraft-stitch-height",
+              String(height)
+            );
+            router.push("/upload?step=colors");
           }}
           className="flex-1 gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-500 text-sm shadow-lg shadow-amber-200"
         >

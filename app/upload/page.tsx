@@ -1,6 +1,7 @@
 import { ImageUpload } from "@/components/image-upload";
 import { ImageCropper } from "@/components/image-cropper";
 import { SizeConfig } from "@/components/size-config";
+import { PaletteConfig } from "@/components/palette-config";
 
 export default async function UploadPage({
   searchParams,
@@ -16,6 +17,8 @@ export default async function UploadPage({
           <ImageCropper />
         ) : step === "size" ? (
           <SizeConfig />
+        ) : step === "colors" ? (
+          <PaletteConfig />
         ) : (
           <>
             <div className="mb-8 text-center">
