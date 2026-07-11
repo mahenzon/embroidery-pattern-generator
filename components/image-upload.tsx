@@ -25,6 +25,7 @@ const STORAGE_KEY = "patterncraft-image";
 type Tab = "upload" | "demo";
 
 const categoryLabels: Record<string, string> = {
+  simple: "Простые",
   landscape: "Пейзажи",
   insect: "Насекомые",
   tech: "Технологии",

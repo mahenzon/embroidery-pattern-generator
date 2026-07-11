@@ -1,34 +1,40 @@
 export interface DemoImage {
   id: string;
   title: string;
-  category: "landscape" | "insect" | "tech";
+  category: "simple" | "landscape" | "insect" | "tech";
   url: string;
 }
 
 export const demoImages: DemoImage[] = [
   {
+    id: "apple",
+    title: "Яблоко",
+    category: "simple",
+    url: "/demo/apple.svg",
+  },
+  {
+    id: "heart",
+    title: "Сердечко",
+    category: "simple",
+    url: "/demo/heart.svg",
+  },
+  {
+    id: "mushroom",
+    title: "Гриб",
+    category: "simple",
+    url: "/demo/mushroom.svg",
+  },
+  {
+    id: "fish",
+    title: "Рыбка",
+    category: "simple",
+    url: "/demo/fish.svg",
+  },
+  {
     id: "mountain-lake",
     title: "Горное озеро",
     category: "landscape",
     url: "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800&h=600&fit=crop&q=80",
-  },
-  {
-    id: "sunset-forest",
-    title: "Закат в лесу",
-    category: "landscape",
-    url: "https://images.unsplash.com/photo-1511497584788-876760111969?w=800&h=600&fit=crop&q=80",
-  },
-  {
-    id: "autumn-path",
-    title: "Осенняя аллея",
-    category: "landscape",
-    url: "https://images.unsplash.com/photo-1503437313881-503a912b02a1?w=800&h=600&fit=crop&q=80",
-  },
-  {
-    id: "field-flowers",
-    title: "Поле цветов",
-    category: "landscape",
-    url: "https://images.unsplash.com/photo-1490750967868-88aa4f44baee?w=800&h=600&fit=crop&q=80",
   },
   {
     id: "butterfly",
@@ -43,16 +49,10 @@ export const demoImages: DemoImage[] = [
     url: "https://images.unsplash.com/photo-1571137441495-9c68d2a2ccf8?w=800&h=600&fit=crop&q=80",
   },
   {
-    id: "ladybug",
-    title: "Божья коровка",
-    category: "insect",
-    url: "https://images.unsplash.com/photo-1592833159158-eb71f4e74e3a?w=800&h=600&fit=crop&q=80",
-  },
-  {
-    id: "circuit-board",
-    title: "Микросхема",
-    category: "tech",
-    url: "https://images.unsplash.com/photo-1518770660439-4636190af475?w=800&h=600&fit=crop&q=80",
+    id: "botanical-pattern",
+    title: "Ботанический узор",
+    category: "landscape",
+    url: "https://images.unsplash.com/photo-1518531933037-91b7d6e9b1f2?w=800&h=600&fit=crop&q=80",
   },
   {
     id: "city-night",
