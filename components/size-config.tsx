@@ -31,6 +31,7 @@ export function SizeConfig() {
     STITCH_VALUES.findIndex((v) => v >= 100)
   );
   const [canvasCount, setCanvasCount] = useState(18);
+  const previewCanvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     if (redirectedRef.current) return;
@@ -54,6 +55,39 @@ export function SizeConfig() {
     () => (height / canvasCount) * 2.54,
     [height, canvasCount]
   );
+
+  useEffect(() => {
+    const imageSrc = sessionStorage.getItem("patterncraft-image");
+    if (!imageSrc || !previewCanvasRef.current) return;
+
+    let cancelled = false;
+
+    const img = new window.Image();
+    img.onload = () => {
+      if (cancelled) return;
+
+      const offscreen = document.createElement("canvas");
+      offscreen.width = width;
+      offscreen.height = height;
+      const offCtx = offscreen.getContext("2d")!;
+      offCtx.imageSmoothingEnabled = false;
+      offCtx.drawImage(img, 0, 0, width, height);
+
+      const canvas = previewCanvasRef.current!;
+      canvas.width = width;
+      canvas.height = height;
+
+      const ctx = canvas.getContext("2d")!;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(offscreen, 0, 0);
+    };
+    img.onerror = () => {};
+    img.src = imageSrc;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [width, height]);
 
   const handleSliderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setSliderIndex(Number(e.target.value));
@@ -94,6 +128,18 @@ export function SizeConfig() {
           <span>
             Соотношение сторон: <strong>{aspectLabel}</strong>
           </span>
+        </div>
+
+        <div className="mb-6 overflow-hidden rounded-xl bg-amber-50 ring-1 ring-amber-200/40">
+          <canvas
+            ref={previewCanvasRef}
+            className="mx-auto w-full"
+            style={{
+              imageRendering: "pixelated",
+              aspectRatio: `${width} / ${height}`,
+              maxHeight: "320px",
+            }}
+          />
         </div>
 
         <div className="mb-6">
