@@ -199,5 +199,11 @@ tasks:
     depends_on:
       - task-007
     related_feature: Экспорт готовой схемы
-    status: pending
-    summary: null
+    status: completed
+    summary: >-
+      Реализован экспорт схемы в PDF и PNG. PDF формируется через jsPDF:
+      символьная сетка (6px/ячейка с Unicode-символами) на первой странице,
+      легенда цветов с номерами DMC, количеством крестиков и оценкой времени —
+      на второй. PNG — изображение пиксель-арта в натуральном разрешении.
+      Кнопки скачивания добавлены в компонент PatternPreview.
+      Основные файлы: lib/pattern-export.ts, components/pattern-preview.tsx.

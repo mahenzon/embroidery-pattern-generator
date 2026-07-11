@@ -16,6 +16,7 @@ import {
   Grid3x3,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { exportPNG, exportPDF } from "@/lib/pattern-export";
 
 interface SerializedDmcColor {
   number: string;
@@ -474,11 +475,16 @@ export function PatternPreview() {
           Назад
         </Button>
         <Button
-          disabled
-          className="flex-1 gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-500 text-sm shadow-lg shadow-amber-200 opacity-60"
+          onClick={() => exportPNG(previewData)}
+          className="flex-1 gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-500 text-sm shadow-lg shadow-amber-200"
         >
-          Экспорт
-          <EyeOff className="h-4 w-4" />
+          Скачать PNG
+        </Button>
+        <Button
+          onClick={() => exportPDF(previewData, speed, totalStitches)}
+          className="flex-1 gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-500 text-sm shadow-lg shadow-amber-200"
+        >
+          Скачать PDF
         </Button>
       </div>
     </div>
