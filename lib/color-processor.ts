@@ -1,4 +1,4 @@
-import { findNearestDmc, type DmcColor } from "./dmc-colors";
+import { DMC_COLORS, findNearestDmc, type DmcColor } from "./dmc-colors";
 
 interface PixelBox {
   rMin: number;
@@ -269,11 +269,23 @@ export interface ProcessResult {
   height: number;
 }
 
+function buildRgbToDmc(): Map<string, DmcColor> {
+  const map = new Map<string, DmcColor>();
+  for (const dmc of DMC_COLORS) {
+    const key = `${dmc.r},${dmc.g},${dmc.b}`;
+    if (!map.has(key)) {
+      map.set(key, dmc);
+    }
+  }
+  return map;
+}
+
 function applyColorFrequencies(
   data: Uint8ClampedArray,
   width: number,
   height: number,
-  colorFrequencies: Record<string, number>
+  colorFrequencies: Record<string, number>,
+  rgbToDmc: Map<string, DmcColor>
 ): void {
   const totalPixels = width * height;
 
@@ -281,7 +293,10 @@ function applyColorFrequencies(
   const dmcColorAt = new Array<DmcColor | null>(totalPixels);
   for (let i = 0; i < totalPixels; i++) {
     const idx = i * 4;
-    const dmc = findNearestDmc(data[idx], data[idx + 1], data[idx + 2]);
+    const key = `${data[idx]},${data[idx + 1]},${data[idx + 2]}`;
+    const dmc =
+      rgbToDmc.get(key) ??
+      findNearestDmc(data[idx], data[idx + 1], data[idx + 2]);
     dmcAt[i] = dmc.number;
     dmcColorAt[i] = dmc;
   }
@@ -454,60 +469,46 @@ export function processImage(
     Object.values(colorFrequencies).some((v) => v < 100);
 
   if (hasFrequencies) {
-    const freqData = new Uint8ClampedArray(pixelData.length);
-    for (let i = 0; i < totalPixels; i++) {
-      const idx = i * 4;
-      const dmc = findNearestDmc(
-        pixelData[idx],
-        pixelData[idx + 1],
-        pixelData[idx + 2]
-      );
-      freqData[idx] = dmc.r;
-      freqData[idx + 1] = dmc.g;
-      freqData[idx + 2] = dmc.b;
-      freqData[idx + 3] = 255;
-    }
-    applyColorFrequencies(freqData, width, height, colorFrequencies);
+    const freqData = new Uint8ClampedArray(pixelData);
+    applyColorFrequencies(
+      freqData,
+      width,
+      height,
+      colorFrequencies,
+      buildRgbToDmc()
+    );
     pixelData = freqData;
   }
 
-  const finalDmcSet = new Map<string, { dmc: DmcColor; count: number }>();
-  for (let i = 0; i < totalPixels; i++) {
-    const idx = i * 4;
-    const dmc = findNearestDmc(
-      pixelData[idx],
-      pixelData[idx + 1],
-      pixelData[idx + 2]
-    );
-    const entry = finalDmcSet.get(dmc.number);
-    if (entry) {
-      entry.count++;
-    } else {
-      finalDmcSet.set(dmc.number, { dmc, count: 1 });
+  const dmcByRgb = new Map<string, DmcColor>();
+  for (const dmc of DMC_COLORS) {
+    const key = `${dmc.r},${dmc.g},${dmc.b}`;
+    if (!dmcByRgb.has(key)) {
+      dmcByRgb.set(key, dmc);
     }
   }
 
-  const sortedDmc = Array.from(finalDmcSet.values()).sort(
-    (a, b) => b.count - a.count
-  );
-
-  const finalData = new Uint8ClampedArray(pixelData.length);
+  const colorCounts = new Map<string, number>();
   for (let i = 0; i < totalPixels; i++) {
     const idx = i * 4;
-    const dmc = findNearestDmc(
-      pixelData[idx],
-      pixelData[idx + 1],
-      pixelData[idx + 2]
-    );
-    finalData[idx] = dmc.r;
-    finalData[idx + 1] = dmc.g;
-    finalData[idx + 2] = dmc.b;
-    finalData[idx + 3] = 255;
+    const key = `${pixelData[idx]},${pixelData[idx + 1]},${pixelData[idx + 2]}`;
+    colorCounts.set(key, (colorCounts.get(key) ?? 0) + 1);
   }
+
+  const sortedDmc = Array.from(colorCounts.entries())
+    .map(([key, count]) => {
+      const dmc =
+        dmcByRgb.get(key) ??
+        findNearestDmc(
+          ...(key.split(",").map(Number) as [number, number, number])
+        );
+      return { dmc, count };
+    })
+    .sort((a, b) => b.count - a.count);
 
   return {
     colors: sortedDmc,
-    imageData: new ImageData(finalData, width, height),
+    imageData: new ImageData(new Uint8ClampedArray(pixelData), width, height),
     width,
     height,
   };

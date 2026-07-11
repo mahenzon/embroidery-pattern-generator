@@ -328,7 +328,7 @@ export function exportPDF(
     doc.setFontSize(8);
     doc.setFont("courier", "bold");
     const symCol =
-      pixelLuminance(c.dmc.r, c.dmc.g, c.dmc.b) > 140 ? "#333" : "#fff";
+      pixelLuminance(c.dmc.r, c.dmc.g, c.dmc.b) > 140 ? "#333333" : "#ffffff";
     doc.setTextColor(
       parseInt(symCol.slice(1, 3), 16),
       parseInt(symCol.slice(3, 5), 16),
