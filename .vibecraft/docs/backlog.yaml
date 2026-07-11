@@ -18,13 +18,12 @@ tasks:
     depends_on: []
     related_feature: Загрузка и кадрирование изображения
     status: completed
-    summary: >-
-      Создана главная страница PatternCraft — генератора схем для вышивки
+    summary: "Создана главная страница PatternCraft — генератора схем для вышивки
       крестиком. Дизайн в тёплом стиле (градиент, amber-палитра, скругления).
       Реализованы: hero-секция с заголовком и описанием, три шага работы
       (карточки), кнопка «Загрузить изображение». Основные файлы: app/page.tsx,
       app/globals.css (добавлены gradient-warm и gradient-card-craft),
-      app/layout.tsx (appName = PatternCraft).
+      app/layout.tsx (appName = PatternCraft)."
   - id: task-002
     phase: mvp
     title: Загрузка изображения и встроенный каталог демо-картинок
@@ -42,13 +41,12 @@ tasks:
       - task-001
     related_feature: Загрузка и кадрирование изображения
     status: completed
-    summary: >-
-      Реализована загрузка изображения (drag-and-drop + file picker, форматы
+    summary: "Реализована загрузка изображения (drag-and-drop + file picker, форматы
       JPEG, PNG, WebP, HEIC/HEIF, до 20 МБ) и встроенный каталог из 10
       демо-картинок с категориями (пейзажи, насекомые, технологии) и
       фильтрацией. Основные файлы: app/upload/page.tsx,
       components/image-upload.tsx, lib/demo-images.ts. Выбранное изображение
-      сохраняется в sessionStorage для передачи в редактор кадрирования.
+      сохраняется в sessionStorage для передачи в редактор кадрирования."
   - id: task-003
     phase: mvp
     title: Кадрирование изображения с пресетами соотношений сторон
@@ -64,12 +62,11 @@ tasks:
       - task-002
     related_feature: Загрузка и кадрирование изображения
     status: completed
-    summary: >-
-      Реализован редактор кадрирования на базе react-easy-crop. Пресеты
+    summary: "Реализован редактор кадрирования на базе react-easy-crop. Пресеты
       соотношений сторон: 1:1, 3:4, 4:3, свободное (исходное соотношение).
       Интерфейс адаптирован под мобильные — touch-взаимодействие, резиновый
       контейнер, минимальная высота 320px. Основные файлы:
-      components/image-cropper.tsx, app/upload/page.tsx (параметр ?step=crop).
+      components/image-cropper.tsx, app/upload/page.tsx (параметр ?step=crop)."
   - id: task-004
     phase: mvp
     title: Настройка размера схемы с нелинейным ползунком
@@ -89,12 +86,12 @@ tasks:
       - task-003
     related_feature: Настройка размера схемы
     status: completed
-    summary: >-
-      Реализован шаг настройки размера схемы после кадрирования.
-      Нелинейный ползунок ширины (10–1500 крестиков) с шагами 1 (до 100), 10
-      (100–500), 50 (500–1500). Авторасчёт высоты по соотношению сторон.
-      Выбор каунта канвы (14–28 ct). Отображение размера в см. Основные файлы:
-      components/size-config.tsx, app/upload/page.tsx, components/image-cropper.tsx.
+    summary: "Реализован шаг настройки размера схемы после кадрирования. Нелинейный
+      ползунок ширины (10–1500 крестиков) с шагами 1 (до 100), 10 (100–500), 50
+      (500–1500). Авторасчёт высоты по соотношению сторон. Выбор каунта канвы
+      (14–28 ct). Отображение размера в см. Основные файлы:
+      components/size-config.tsx, app/upload/page.tsx,
+      components/image-cropper.tsx."
   - id: task-005
     phase: mvp
     title: Упрощение палитры и подбор цветов DMC
@@ -115,20 +112,18 @@ tasks:
       - task-004
     related_feature: Упрощение палитры и подбор цветов
     status: completed
-    summary: >-
-      Реализован шаг подбора палитры цветов (step=colors) после настройки
+    summary: "Реализован шаг подбора палитры цветов (step=colors) после настройки
       размера схемы. Алгоритм: median-cut квантование до N цветов, маппинг
       каждого кластера в ближайший цвет из полной палитры DMC (~500 цветов) с
       weighted Euclidean distance, очистка от мелких изолированных участков (4+
       пикселя). Ползунок 1–50 цветов. Отображается список цветов DMC с номерами
       и образцами. Основные файлы: lib/dmc-colors.ts, lib/color-processor.ts,
       components/palette-config.tsx, app/upload/page.tsx,
-      components/size-config.tsx.
+      components/size-config.tsx."
   - id: task-006
     phase: mvp
     title: Расширенные настройки схемы (advanced mode)
-    description:
-      Реализовать свернутую по умолчанию секцию «Расширенные настройки» с
+    description: Реализовать свернутую по умолчанию секцию «Расширенные настройки» с
       ползунком порога детализации и регуляторами частоты для каждого цвета DMC.
       Пользователь может исключить отдельные цвета полностью или частично.
     priority: medium
@@ -142,15 +137,14 @@ tasks:
       - task-005
     related_feature: Расширенные настройки схемы (advanced mode)
     status: completed
-    summary: >-
-      Реализована секция «Расширенные настройки» на шаге подбора палитры
-      (components/palette-config.tsx). Секция свёрнута по умолчанию
-      (Accordion), разворачивается по клику. Ползунок порога детализации
-      (1–20, умолчание 4) управляет параметром minIslandSize в
-      lib/color-processor.ts — удаление мелких цветовых участков. У каждого
-      цвета DMC в результатах — ползунок частоты (0–100%, 0 = полностью
-      исключить). Все изменения применяются к предпросмотру в реальном
-      времени через перезапуск processImage с ProcessOptions.
+    summary: Реализована секция «Расширенные настройки» на шаге подбора палитры
+      (components/palette-config.tsx). Секция свёрнута по умолчанию (Accordion),
+      разворачивается по клику. Ползунок порога детализации (1–20, умолчание 4)
+      управляет параметром minIslandSize в lib/color-processor.ts — удаление
+      мелких цветовых участков. У каждого цвета DMC в результатах — ползунок
+      частоты (0–100%, 0 = полностью исключить). Все изменения применяются к
+      предпросмотру в реальном времени через перезапуск processImage с
+      ProcessOptions.
   - id: task-007
     phase: mvp
     title: Предпросмотр готовой схемы с зумом и символами
@@ -172,15 +166,14 @@ tasks:
       - task-005
     related_feature: Предпросмотр готовой схемы
     status: completed
-    summary: >-
-      Реализован шаг предпросмотра (step=preview) после подбора палитры.
-      Пиксель-арт рендерится на canvas через offscreen canvas + drawImage
-      с imageRendering:pixelated. Зум (4–40px на крестик) через кнопки +
-      колесо мыши. Символы цветов (50 уникальных Unicode-символов)
-      включаются/выключаются. Информация: количество крестиков, цветов,
-      размер на канве. Оценка времени вышивки с вводом скорости.
-      Основные файлы: components/pattern-preview.tsx, app/upload/page.tsx,
-      components/palette-config.tsx, components/size-config.tsx.
+    summary: "Реализован шаг предпросмотра (step=preview) после подбора палитры.
+      Пиксель-арт рендерится на canvas через offscreen canvas + drawImage с
+      imageRendering:pixelated. Зум (4–40px на крестик) через кнопки + колесо
+      мыши. Символы цветов (50 уникальных Unicode-символов)
+      включаются/выключаются. Информация: количество крестиков, цветов, размер
+      на канве. Оценка времени вышивки с вводом скорости. Основные файлы:
+      components/pattern-preview.tsx, app/upload/page.tsx,
+      components/palette-config.tsx, components/size-config.tsx."
   - id: task-008
     phase: mvp
     title: Экспорт схемы в PDF и PNG
@@ -200,10 +193,22 @@ tasks:
       - task-007
     related_feature: Экспорт готовой схемы
     status: completed
-    summary: >-
-      Реализован экспорт схемы в PDF и PNG. PDF формируется через jsPDF:
+    summary: "Реализован экспорт схемы в PDF и PNG. PDF формируется через jsPDF:
       символьная сетка (6px/ячейка с Unicode-символами) на первой странице,
       легенда цветов с номерами DMC, количеством крестиков и оценкой времени —
-      на второй. PNG — изображение пиксель-арта в натуральном разрешении.
-      Кнопки скачивания добавлены в компонент PatternPreview.
-      Основные файлы: lib/pattern-export.ts, components/pattern-preview.tsx.
+      на второй. PNG — изображение пиксель-арта в натуральном разрешении. Кнопки
+      скачивания добавлены в компонент PatternPreview. Основные файлы:
+      lib/pattern-export.ts, components/pattern-preview.tsx."
+  - id: task-009
+    phase: mvp
+    title: Исправить ошибку загрузки демо-картинок (next/image hostname)
+    description: Добавить picsum.photos в remotePatterns в next.config.ts, чтобы
+      next/image не падал при загрузке демо-картинок из каталога.
+    priority: high
+    acceptance_criteria:
+      - Демо-картинки из каталога отображаются без ошибок next/image
+      - Хост picsum.photos добавлен в remotePatterns в next.config.ts
+    depends_on: []
+    related_feature: Загрузка и кадрирование изображения
+    status: pending
+    summary: null
