@@ -88,8 +88,13 @@ tasks:
     depends_on:
       - task-003
     related_feature: Настройка размера схемы
-    status: pending
-    summary: null
+    status: completed
+    summary: >-
+      Реализован шаг настройки размера схемы после кадрирования.
+      Нелинейный ползунок ширины (10–1500 крестиков) с шагами 1 (до 100), 10
+      (100–500), 50 (500–1500). Авторасчёт высоты по соотношению сторон.
+      Выбор каунта канвы (14–28 ct). Отображение размера в см. Основные файлы:
+      components/size-config.tsx, app/upload/page.tsx, components/image-cropper.tsx.
   - id: task-005
     phase: mvp
     title: Упрощение палитры и подбор цветов DMC

@@ -1,5 +1,6 @@
 import { ImageUpload } from "@/components/image-upload";
 import { ImageCropper } from "@/components/image-cropper";
+import { SizeConfig } from "@/components/size-config";
 
 export default async function UploadPage({
   searchParams,
@@ -13,6 +14,8 @@ export default async function UploadPage({
       <div className="mx-auto max-w-5xl">
         {step === "crop" ? (
           <ImageCropper />
+        ) : step === "size" ? (
+          <SizeConfig />
         ) : (
           <>
             <div className="mb-8 text-center">

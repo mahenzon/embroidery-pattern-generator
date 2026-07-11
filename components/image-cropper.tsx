@@ -100,11 +100,16 @@ export function ImageCropper() {
 
       const croppedDataUrl = canvas.toDataURL("image/jpeg", 0.92);
       sessionStorage.setItem("patterncraft-image", croppedDataUrl);
-      router.push("/upload");
+      sessionStorage.setItem("patterncraft-aspect", String(aspect));
+      sessionStorage.setItem(
+        "patterncraft-aspect-label",
+        preset === "free" ? `~${imageAspect.toFixed(2)}:1` : preset
+      );
+      router.push("/upload?step=size");
     } catch {
       setIsProcessing(false);
     }
-  }, [imageSrc, isProcessing, router]);
+  }, [imageSrc, isProcessing, router, aspect, imageAspect, preset]);
 
   const handleCancel = useCallback(() => {
     router.push("/upload");
