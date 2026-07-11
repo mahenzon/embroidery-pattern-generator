@@ -149,6 +149,19 @@ export function PaletteConfig() {
   }, [imageSrc, stitchDims, numColors, detailThreshold, colorFrequencies]);
 
   useEffect(() => {
+    if (!result || !canvasRef.current) return;
+    const img = new window.Image();
+    img.onload = () => {
+      const ctx = canvasRef.current?.getContext("2d");
+      if (ctx) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, 0, 0);
+      }
+    };
+    img.src = result.dataUrl;
+  }, [result]);
+
+  useEffect(() => {
     if (!result) return;
     if (freqsInitializedRef.current) return;
     freqsInitializedRef.current = true;

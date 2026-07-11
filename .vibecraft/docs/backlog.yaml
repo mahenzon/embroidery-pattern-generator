@@ -366,5 +366,11 @@ tasks:
         цветов
     depends_on: []
     related_feature: Предпросмотр готовой схемы
-    status: pending
-    summary: null
+    status: completed
+    summary: "Исправлен отсутствующий предпросмотр на странице палитры цветов
+      (components/palette-config.tsx). Причина: canvas-элемент (строки 357-368)
+      отображался пустым, потому что данные из result.dataUrl никогда не
+      отрисовывались на нём. Добавлен useEffect (строка 151), который при
+      изменении result загружает dataUrl как Image и рисует его на canvas через
+      drawImage с imageSmoothingEnabled=false. Предпросмотр теперь обновляется
+      при изменении количества цветов, порога детализации и частот цветов."
