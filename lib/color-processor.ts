@@ -255,6 +255,11 @@ export interface PaletteColor {
   count: number;
 }
 
+export interface ProcessOptions {
+  minIslandSize?: number;
+  colorFrequencies?: Record<string, number>;
+}
+
 export interface ProcessResult {
   colors: PaletteColor[];
   imageData: ImageData;
@@ -262,9 +267,110 @@ export interface ProcessResult {
   height: number;
 }
 
+function applyColorFrequencies(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  colorFrequencies: Record<string, number>
+): void {
+  const totalPixels = width * height;
+
+  const dmcAt = new Array<string>(totalPixels);
+  const dmcColorAt = new Array<DmcColor | null>(totalPixels);
+  for (let i = 0; i < totalPixels; i++) {
+    const idx = i * 4;
+    const dmc = findNearestDmc(data[idx], data[idx + 1], data[idx + 2]);
+    dmcAt[i] = dmc.number;
+    dmcColorAt[i] = dmc;
+  }
+
+  const activeCounts = new Map<string, number>();
+  for (let i = 0; i < totalPixels; i++) {
+    const num = dmcAt[i];
+    const freq = colorFrequencies[num];
+    if (freq === undefined || freq > 0) {
+      activeCounts.set(num, (activeCounts.get(num) ?? 0) + 1);
+    }
+  }
+
+  if (activeCounts.size === 0) return;
+
+  let mostCommonActive = "";
+  let mostCommonCount = 0;
+  for (const [num, count] of activeCounts) {
+    if (count > mostCommonCount) {
+      mostCommonCount = count;
+      mostCommonActive = num;
+    }
+  }
+
+  const dmcByNumber = new Map<string, DmcColor>();
+  for (const dc of dmcColorAt) {
+    if (dc && !dmcByNumber.has(dc.number)) {
+      dmcByNumber.set(dc.number, dc);
+    }
+  }
+
+  const toReplace: number[] = [];
+  for (let i = 0; i < totalPixels; i++) {
+    const dmcNum = dmcAt[i];
+    const freq = colorFrequencies[dmcNum];
+
+    if (freq === undefined) continue;
+    if (freq >= 100) continue;
+    if (freq <= 0) {
+      toReplace.push(i);
+      continue;
+    }
+
+    const x = i % width;
+    const y = Math.floor(i / width);
+    const hash = Math.abs(x * 73856093 + y * 19349663) % 100;
+    if (hash >= freq) {
+      toReplace.push(i);
+    }
+  }
+
+  if (toReplace.length === 0) return;
+
+  for (const pi of toReplace) {
+    const x = pi % width;
+    const y = Math.floor(pi / width);
+
+    let replacementNum: string | null = null;
+    for (const [nx, ny] of [
+      [x - 1, y],
+      [x + 1, y],
+      [x, y - 1],
+      [x, y + 1],
+    ] as const) {
+      if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+      const npi = ny * width + nx;
+      const nNum = dmcAt[npi];
+      if (
+        (colorFrequencies[nNum] === undefined || colorFrequencies[nNum] > 0) &&
+        nNum !== dmcAt[pi]
+      ) {
+        replacementNum = nNum;
+        break;
+      }
+    }
+
+    const useNum = replacementNum ?? mostCommonActive;
+    const useDmc = dmcByNumber.get(useNum);
+    if (useDmc) {
+      const idx = pi * 4;
+      data[idx] = useDmc.r;
+      data[idx + 1] = useDmc.g;
+      data[idx + 2] = useDmc.b;
+    }
+  }
+}
+
 export function processImage(
   imageData: ImageData,
-  numColors: number
+  numColors: number,
+  options?: ProcessOptions
 ): ProcessResult {
   const { data, width, height } = imageData;
   const totalPixels = width * height;
@@ -319,35 +425,77 @@ export function processImage(
     mapped[idx + 3] = 255;
   }
 
-  const cleaned = removeIslands(mapped, width, height, 4);
+  const minIslandSize = options?.minIslandSize ?? 4;
+  const cleaned = removeIslands(mapped, width, height, minIslandSize);
 
-  const dmcSet = new Map<string, { dmc: DmcColor; count: number }>();
+  let pixelData = cleaned;
+
+  const initialDmcSet = new Map<string, { dmc: DmcColor; count: number }>();
   for (let i = 0; i < totalPixels; i++) {
     const idx = i * 4;
     const dmc = findNearestDmc(
-      cleaned[idx],
-      cleaned[idx + 1],
-      cleaned[idx + 2]
+      pixelData[idx],
+      pixelData[idx + 1],
+      pixelData[idx + 2]
     );
-    const entry = dmcSet.get(dmc.number);
+    const entry = initialDmcSet.get(dmc.number);
     if (entry) {
       entry.count++;
     } else {
-      dmcSet.set(dmc.number, { dmc, count: 1 });
+      initialDmcSet.set(dmc.number, { dmc, count: 1 });
     }
   }
 
-  const finalData = new Uint8ClampedArray(cleaned.length);
-  const sortedDmc = Array.from(dmcSet.values()).sort(
-    (a, b) => b.count - a.count
-  );
+  const colorFrequencies = options?.colorFrequencies ?? {};
+  const hasFrequencies =
+    Object.keys(colorFrequencies).length > 0 &&
+    Object.values(colorFrequencies).some((v) => v < 100);
 
+  if (hasFrequencies) {
+    const freqData = new Uint8ClampedArray(pixelData.length);
+    for (let i = 0; i < totalPixels; i++) {
+      const idx = i * 4;
+      const dmc = findNearestDmc(
+        pixelData[idx],
+        pixelData[idx + 1],
+        pixelData[idx + 2]
+      );
+      freqData[idx] = dmc.r;
+      freqData[idx + 1] = dmc.g;
+      freqData[idx + 2] = dmc.b;
+      freqData[idx + 3] = 255;
+    }
+    applyColorFrequencies(freqData, width, height, colorFrequencies);
+    pixelData = freqData;
+  }
+
+  const finalDmcSet = new Map<string, { dmc: DmcColor; count: number }>();
   for (let i = 0; i < totalPixels; i++) {
     const idx = i * 4;
     const dmc = findNearestDmc(
-      cleaned[idx],
-      cleaned[idx + 1],
-      cleaned[idx + 2]
+      pixelData[idx],
+      pixelData[idx + 1],
+      pixelData[idx + 2]
+    );
+    const entry = finalDmcSet.get(dmc.number);
+    if (entry) {
+      entry.count++;
+    } else {
+      finalDmcSet.set(dmc.number, { dmc, count: 1 });
+    }
+  }
+
+  const sortedDmc = Array.from(finalDmcSet.values()).sort(
+    (a, b) => b.count - a.count
+  );
+
+  const finalData = new Uint8ClampedArray(pixelData.length);
+  for (let i = 0; i < totalPixels; i++) {
+    const idx = i * 4;
+    const dmc = findNearestDmc(
+      pixelData[idx],
+      pixelData[idx + 1],
+      pixelData[idx + 2]
     );
     finalData[idx] = dmc.r;
     finalData[idx + 1] = dmc.g;

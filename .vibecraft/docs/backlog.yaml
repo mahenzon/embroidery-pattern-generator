@@ -141,8 +141,16 @@ tasks:
     depends_on:
       - task-005
     related_feature: Расширенные настройки схемы (advanced mode)
-    status: pending
-    summary: null
+    status: completed
+    summary: >-
+      Реализована секция «Расширенные настройки» на шаге подбора палитры
+      (components/palette-config.tsx). Секция свёрнута по умолчанию
+      (Accordion), разворачивается по клику. Ползунок порога детализации
+      (1–20, умолчание 4) управляет параметром minIslandSize в
+      lib/color-processor.ts — удаление мелких цветовых участков. У каждого
+      цвета DMC в результатах — ползунок частоты (0–100%, 0 = полностью
+      исключить). Все изменения применяются к предпросмотру в реальном
+      времени через перезапуск processImage с ProcessOptions.
   - id: task-007
     phase: mvp
     title: Предпросмотр готовой схемы с зумом и символами

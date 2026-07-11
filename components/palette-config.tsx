@@ -1,10 +1,26 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Palette, RotateCcw, ArrowRight, Paintbrush } from "lucide-react";
+import {
+  Palette,
+  RotateCcw,
+  ArrowRight,
+  Paintbrush,
+  Settings2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { processImage, type PaletteColor } from "@/lib/color-processor";
+import {
+  Accordion,
+  AccordionItem,
+  AccordionTrigger,
+  AccordionContent,
+} from "@/components/ui/accordion";
+import {
+  processImage,
+  type PaletteColor,
+  type ProcessOptions,
+} from "@/lib/color-processor";
 
 export function PaletteConfig() {
   const router = useRouter();
@@ -24,6 +40,11 @@ export function PaletteConfig() {
     height: number;
   } | null>(null);
   const counterRef = useRef(0);
+
+  const [detailThreshold, setDetailThreshold] = useState(4);
+  const [colorFrequencies, setColorFrequencies] = useState<
+    Record<string, number>
+  >({});
 
   useEffect(() => {
     const img = sessionStorage.getItem("patterncraft-image");
@@ -73,7 +94,15 @@ export function PaletteConfig() {
           stitchDims.height
         );
 
-        const proc = processImage(sourceData, numColors);
+        const options: ProcessOptions = {};
+        if (detailThreshold !== 4) {
+          options.minIslandSize = detailThreshold;
+        }
+        if (Object.keys(colorFrequencies).length > 0) {
+          options.colorFrequencies = colorFrequencies;
+        }
+
+        const proc = processImage(sourceData, numColors, options);
 
         if (currentRun !== counterRef.current) return;
 
@@ -92,6 +121,20 @@ export function PaletteConfig() {
           width: proc.width,
           height: proc.height,
         });
+
+        const freqs: Record<string, number> = {};
+        for (const c of proc.colors) {
+          freqs[c.dmc.number] = colorFrequencies[c.dmc.number] ?? 100;
+        }
+        setColorFrequencies((prev) => {
+          const merged = { ...freqs };
+          for (const key of Object.keys(prev)) {
+            if (merged[key] === undefined) {
+              merged[key] = prev[key];
+            }
+          }
+          return merged;
+        });
       } catch {
         /* ignore */
       } finally {
@@ -102,11 +145,24 @@ export function PaletteConfig() {
     };
 
     run();
-  }, [imageSrc, stitchDims, numColors]);
+  }, [imageSrc, stitchDims, numColors, detailThreshold, colorFrequencies]);
 
   const handleSliderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setNumColors(Number(e.target.value));
   };
+
+  const handleDetailThresholdChange = (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    setDetailThreshold(Number(e.target.value));
+  };
+
+  const handleFrequencyChange = useCallback(
+    (dmcNumber: string, value: number) => {
+      setColorFrequencies((prev) => ({ ...prev, [dmcNumber]: value }));
+    },
+    []
+  );
 
   const progressLabel =
     numColors <= 10
@@ -160,6 +216,101 @@ export function PaletteConfig() {
             <span>25</span>
             <span>50</span>
           </div>
+        </div>
+
+        <div className="mb-6">
+          <Accordion defaultValue={[]}>
+            <AccordionItem value="advanced">
+              <AccordionTrigger className="gap-2 text-amber-800 hover:text-amber-950 hover:no-underline">
+                <Settings2 className="h-4 w-4" />
+                <span>Расширенные настройки</span>
+              </AccordionTrigger>
+              <AccordionContent>
+                <div className="space-y-5 pt-3">
+                  <div>
+                    <div className="mb-1 flex items-baseline justify-between">
+                      <label className="text-xs font-medium text-amber-800">
+                        Порог детализации
+                      </label>
+                      <span className="text-xs text-amber-500">
+                        {detailThreshold}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1}
+                      max={20}
+                      step={1}
+                      value={detailThreshold}
+                      onChange={handleDetailThresholdChange}
+                      className="h-2 w-full cursor-pointer appearance-none rounded-full bg-amber-200 accent-amber-600"
+                    />
+                    <div className="mt-1 flex justify-between px-0.5 text-[10px] text-amber-500">
+                      <span>Меньше деталей</span>
+                      <span>Больше деталей</span>
+                    </div>
+                  </div>
+
+                  {result && result.colors.length > 0 && (
+                    <div>
+                      <div className="mb-2 text-xs font-medium text-amber-800">
+                        Частота цветов
+                      </div>
+                      <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                        {result.colors.map((c) => {
+                          const freq = colorFrequencies[c.dmc.number] ?? 100;
+                          const isExcluded = freq === 0;
+                          return (
+                            <div
+                              key={c.dmc.number}
+                              className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 ${
+                                isExcluded
+                                  ? "border-red-200/50 bg-red-50/40"
+                                  : "border-amber-200/50 bg-white/60"
+                              }`}
+                            >
+                              <div
+                                className={`h-5 w-5 flex-shrink-0 rounded-md shadow-sm ring-1 ring-black/5 ${
+                                  isExcluded ? "opacity-40" : ""
+                                }`}
+                                style={{
+                                  backgroundColor: `rgb(${c.dmc.r},${c.dmc.g},${c.dmc.b})`,
+                                }}
+                              />
+                              <span className="min-w-0 flex-shrink-0 text-[11px] font-bold text-amber-900">
+                                {c.dmc.number}
+                              </span>
+                              <input
+                                type="range"
+                                min={0}
+                                max={100}
+                                step={1}
+                                value={freq}
+                                onChange={(e) =>
+                                  handleFrequencyChange(
+                                    c.dmc.number,
+                                    Number(e.target.value)
+                                  )
+                                }
+                                className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-amber-200 accent-amber-600"
+                              />
+                              <span
+                                className={`min-w-[3ch] text-right text-xs font-bold ${
+                                  isExcluded ? "text-red-500" : "text-amber-700"
+                                }`}
+                              >
+                                {freq}%
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
         </div>
 
         {isProcessing && !result && (
