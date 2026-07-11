@@ -11,11 +11,17 @@ const nextConfig: NextConfig = {
     assetPrefix: basePath,
   }),
 
-  ...(process.env.OUTPUT_MODE === "export" && {
-    images: {
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "picsum.photos",
+      },
+    ],
+    ...(process.env.OUTPUT_MODE === "export" && {
       unoptimized: true,
-    },
-  }),
+    }),
+  },
   allowedDevOrigins: ["*"],
 
   devIndicators: false,
