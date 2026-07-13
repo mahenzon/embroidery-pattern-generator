@@ -40,6 +40,7 @@ export default function HomePage() {
           </p>
           <Link
             href="/upload"
+            prefetch={true}
             className="card-craft-hover inline-flex items-center gap-2.5 rounded-2xl bg-gradient-to-r from-amber-600 to-orange-500 px-8 py-4 text-base font-semibold text-white shadow-lg shadow-amber-200"
           >
             <Image className="h-5 w-5" />

@@ -488,8 +488,8 @@ tasks:
         и скачивают файлы
     depends_on: []
     related_feature: Экспорт готовой схемы
-    status: pending
-    summary: null
+    status: completed
+    summary: "Исправлены две проблемы: 1) навигация по кнопке 'Загрузить изображение' ускорена за счёт выноса логики шагов в клиентский компонент UploadFlow и динамического импорта компонентов шагов. Страница /upload стала статической и prefetch-совместимой. 2) Кнопки 'Скачать PNG' и 'Скачать PDF' теперь показывают toast-уведомления о процессе (loading/success/error), что даёт пользователю обратную связь. Основные файлы: components/upload-flow.tsx (новый), app/upload/page.tsx, app/page.tsx, components/pattern-preview.tsx."
   - id: task-021
     phase: mvp
     title: Заменить иконку кнопки 'Назад' на стрелку влево
