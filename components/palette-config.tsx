@@ -21,6 +21,7 @@ import {
   type PaletteColor,
   type ProcessOptions,
 } from "@/lib/color-processor";
+import type { DmcColor } from "@/lib/dmc-colors";
 
 export function PaletteConfig() {
   const router = useRouter();
@@ -47,6 +48,17 @@ export function PaletteConfig() {
     Record<string, number>
   >({});
   const freqsInitializedRef = useRef(false);
+
+  const [canvasColor] = useState<DmcColor | undefined>(() => {
+    const raw = sessionStorage.getItem("patterncraft-canvas-color");
+    if (!raw) return undefined;
+    try {
+      const { r, g, b } = JSON.parse(raw);
+      return { number: "canvas", name: "Канва", r, g, b };
+    } catch {
+      return undefined;
+    }
+  });
 
   useEffect(() => {
     const img = sessionStorage.getItem("patterncraft-image");
@@ -103,6 +115,9 @@ export function PaletteConfig() {
         if (Object.keys(colorFrequencies).length > 0) {
           options.colorFrequencies = colorFrequencies;
         }
+        if (canvasColor) {
+          options.canvasColor = canvasColor;
+        }
 
         const proc = processImage(sourceData, numColors, options);
 
@@ -146,7 +161,14 @@ export function PaletteConfig() {
     };
 
     run();
-  }, [imageSrc, stitchDims, numColors, detailThreshold, colorFrequencies]);
+  }, [
+    imageSrc,
+    stitchDims,
+    numColors,
+    detailThreshold,
+    colorFrequencies,
+    canvasColor,
+  ]);
 
   useEffect(() => {
     if (!result || !canvasRef.current) return;

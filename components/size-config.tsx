@@ -16,6 +16,20 @@ const STITCH_VALUES = (() => {
   return values;
 })();
 
+interface CanvasColorOption {
+  label: string;
+  r: number;
+  g: number;
+  b: number;
+}
+
+const CANVAS_COLORS: CanvasColorOption[] = [
+  { label: "Белый", r: 252, g: 251, b: 248 },
+  { label: "Кремовый", r: 248, g: 243, b: 227 },
+  { label: "Светло-серый", r: 225, g: 225, b: 225 },
+  { label: "Натуральный", r: 240, g: 234, b: 218 },
+];
+
 const SYMBOLS = [
   "\u25A0",
   "\u25C6",
@@ -88,6 +102,9 @@ export function SizeConfig() {
     STITCH_VALUES.findIndex((v) => v >= 100)
   );
   const [canvasCount, setCanvasCount] = useState(18);
+  const [canvasColor, setCanvasColor] = useState<CanvasColorOption>(
+    CANVAS_COLORS[0]
+  );
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -357,6 +374,37 @@ export function SizeConfig() {
           </p>
         </div>
 
+        <div className="mb-6">
+          <label className="mb-2 block text-sm font-medium text-amber-900">
+            Цвет канвы
+          </label>
+          <div className="flex flex-wrap gap-2">
+            {CANVAS_COLORS.map((color) => (
+              <button
+                key={color.label}
+                onClick={() => setCanvasColor(color)}
+                className={cn(
+                  "flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-all",
+                  canvasColor.label === color.label
+                    ? "bg-amber-600 text-white shadow-sm"
+                    : "bg-amber-100 text-amber-700 hover:bg-amber-200"
+                )}
+              >
+                <span
+                  className="h-4 w-4 rounded-full shadow-sm ring-1 ring-black/10"
+                  style={{
+                    backgroundColor: `rgb(${color.r},${color.g},${color.b})`,
+                  }}
+                />
+                {color.label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1.5 text-xs text-amber-600/70">
+            Светлые участки, близкие к цвету канвы, останутся незашитыми
+          </p>
+        </div>
+
         <div className="rounded-xl bg-gradient-to-r from-amber-100 to-orange-50 px-5 py-4 text-center ring-1 ring-amber-200/40">
           <div className="text-xs font-medium uppercase tracking-wider text-amber-600/70">
             Размер готовой вышивки
@@ -403,6 +451,14 @@ export function SizeConfig() {
             sessionStorage.setItem(
               "patterncraft-canvas-count",
               String(canvasCount)
+            );
+            sessionStorage.setItem(
+              "patterncraft-canvas-color",
+              JSON.stringify({
+                r: canvasColor.r,
+                g: canvasColor.g,
+                b: canvasColor.b,
+              })
             );
             router.push("/upload?step=colors");
           }}

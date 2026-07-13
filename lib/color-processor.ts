@@ -86,14 +86,6 @@ function findNearestDmcLab(
   return best;
 }
 
-function isCanvasPixel(r: number, g: number, b: number): boolean {
-  const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
-  if (luminance < 215) return false;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  return max - min < 40;
-}
-
 function getColorRange(box: PixelBox): number {
   return Math.max(
     box.rMax - box.rMin,
@@ -243,10 +235,12 @@ function removeIslands(
   pixels: Uint8ClampedArray,
   width: number,
   height: number,
-  minSize: number
+  minSize: number,
+  canvasColor: DmcColor
 ): Uint8ClampedArray {
   const result = new Uint8ClampedArray(pixels);
   const visited = new Uint8Array(width * height);
+  const canvasKey = `${canvasColor.r},${canvasColor.g},${canvasColor.b}`;
 
   const pi = (x: number, y: number) => y * width + x;
   const px = (x: number, y: number) => (y * width + x) * 4;
@@ -262,8 +256,7 @@ function removeIslands(
 
       const targetKey = colorKey(x, y);
 
-      if (targetKey === `${CANVAS_COLOR.r},${CANVAS_COLOR.g},${CANVAS_COLOR.b}`)
-        continue;
+      if (targetKey === canvasKey) continue;
 
       const stack: [number, number][] = [[x, y]];
       const cluster: [number, number][] = [];
@@ -334,6 +327,7 @@ export interface PaletteColor {
 export interface ProcessOptions {
   minIslandSize?: number;
   colorFrequencies?: Record<string, number>;
+  canvasColor?: DmcColor;
 }
 
 export interface ProcessResult {
@@ -359,9 +353,11 @@ function applyColorFrequencies(
   width: number,
   height: number,
   colorFrequencies: Record<string, number>,
-  rgbToDmc: Map<string, DmcColor>
+  rgbToDmc: Map<string, DmcColor>,
+  canvasColor: DmcColor
 ): void {
   const totalPixels = width * height;
+  const canvasKey = `${canvasColor.r},${canvasColor.g},${canvasColor.b}`;
 
   const dmcAt = new Array<string>(totalPixels);
   const dmcColorAt = new Array<DmcColor | null>(totalPixels);
@@ -369,8 +365,8 @@ function applyColorFrequencies(
     const idx = i * 4;
     const key = `${data[idx]},${data[idx + 1]},${data[idx + 2]}`;
     const dmc =
-      key === `${CANVAS_COLOR.r},${CANVAS_COLOR.g},${CANVAS_COLOR.b}`
-        ? CANVAS_COLOR
+      key === canvasKey
+        ? canvasColor
         : (rgbToDmc.get(key) ??
           findNearestDmc(data[idx], data[idx + 1], data[idx + 2]));
     dmcAt[i] = dmc.number;
@@ -471,6 +467,20 @@ export function processImage(
   const { data, width, height } = imageData;
   const totalPixels = width * height;
 
+  const canvasColor = options?.canvasColor ?? CANVAS_COLOR;
+  const canvasLab = rgbToLab(canvasColor.r, canvasColor.g, canvasColor.b);
+  const canvasRgbKey = `${canvasColor.r},${canvasColor.g},${canvasColor.b}`;
+  const canvasDeltaEThreshold = 196;
+
+  const labCache = new Map<string, LabColor>();
+  function getRgbLab(r: number, g: number, b: number): LabColor {
+    const key = `${r},${g},${b}`;
+    if (!labCache.has(key)) {
+      labCache.set(key, rgbToLab(r, g, b));
+    }
+    return labCache.get(key)!;
+  }
+
   const pixels: { r: number; g: number; b: number }[] = [];
   const isCanvas = new Uint8Array(totalPixels);
 
@@ -480,7 +490,8 @@ export function processImage(
       g = data[idx + 1],
       b = data[idx + 2];
     pixels.push({ r, g, b });
-    isCanvas[i] = isCanvasPixel(r, g, b) ? 1 : 0;
+    const plab = getRgbLab(r, g, b);
+    isCanvas[i] = deltaE76Sq(plab, canvasLab) < canvasDeltaEThreshold ? 1 : 0;
   }
 
   const foregroundPixels = pixels.filter((_, i) => !isCanvas[i]);
@@ -490,13 +501,13 @@ export function processImage(
   if (foregroundPixels.length === 0) {
     for (let i = 0; i < totalPixels; i++) {
       const idx = i * 4;
-      mapped[idx] = CANVAS_COLOR.r;
-      mapped[idx + 1] = CANVAS_COLOR.g;
-      mapped[idx + 2] = CANVAS_COLOR.b;
+      mapped[idx] = canvasColor.r;
+      mapped[idx + 1] = canvasColor.g;
+      mapped[idx + 2] = canvasColor.b;
       mapped[idx + 3] = 255;
     }
     return {
-      colors: [{ dmc: CANVAS_COLOR, count: totalPixels }],
+      colors: [{ dmc: canvasColor, count: totalPixels }],
       imageData: new ImageData(mapped, width, height),
       width,
       height,
@@ -533,20 +544,9 @@ export function processImage(
     usedDmcNumbers.add(dmc.number);
   }
 
-  const labCache = new Map<string, LabColor>();
-  function getRgbLab(r: number, g: number, b: number): LabColor {
-    const key = `${r},${g},${b}`;
-    if (!labCache.has(key)) {
-      labCache.set(key, rgbToLab(r, g, b));
-    }
-    return labCache.get(key)!;
-  }
-
   const selectedDmcLab = selectedDmc.map((dmc) =>
     getRgbLab(dmc.r, dmc.g, dmc.b)
   );
-
-  const canvasRgbKey = `${CANVAS_COLOR.r},${CANVAS_COLOR.g},${CANVAS_COLOR.b}`;
 
   for (let i = 0; i < totalPixels; i++) {
     const idx = i * 4;
@@ -555,9 +555,9 @@ export function processImage(
       b = data[idx + 2];
 
     if (isCanvas[i]) {
-      mapped[idx] = CANVAS_COLOR.r;
-      mapped[idx + 1] = CANVAS_COLOR.g;
-      mapped[idx + 2] = CANVAS_COLOR.b;
+      mapped[idx] = canvasColor.r;
+      mapped[idx + 1] = canvasColor.g;
+      mapped[idx + 2] = canvasColor.b;
       mapped[idx + 3] = 255;
       continue;
     }
@@ -581,7 +581,13 @@ export function processImage(
   }
 
   const minIslandSize = options?.minIslandSize ?? 4;
-  const cleaned = removeIslands(mapped, width, height, minIslandSize);
+  const cleaned = removeIslands(
+    mapped,
+    width,
+    height,
+    minIslandSize,
+    canvasColor
+  );
 
   let pixelData = cleaned;
 
@@ -594,7 +600,7 @@ export function processImage(
       if (entry) {
         entry.count++;
       } else {
-        initialDmcSet.set("canvas", { dmc: CANVAS_COLOR, count: 1 });
+        initialDmcSet.set("canvas", { dmc: canvasColor, count: 1 });
       }
       continue;
     }
@@ -623,7 +629,8 @@ export function processImage(
       width,
       height,
       colorFrequencies,
-      buildRgbToDmc()
+      buildRgbToDmc(),
+      canvasColor
     );
     pixelData = freqData;
   }
@@ -646,7 +653,7 @@ export function processImage(
   const sortedDmc = Array.from(colorCounts.entries())
     .map(([key, count]) => {
       if (key === canvasRgbKey) {
-        return { dmc: CANVAS_COLOR, count };
+        return { dmc: canvasColor, count };
       }
       const dmc =
         dmcByRgb.get(key) ??
