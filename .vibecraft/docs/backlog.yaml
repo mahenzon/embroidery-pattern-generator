@@ -504,8 +504,8 @@ tasks:
       - Иконка понятна как 'назад/вернуться'
     depends_on: []
     related_feature: Загрузка и кадрирование изображения
-    status: pending
-    summary: null
+    status: completed
+    summary: "Иконка RotateCcw (круглая стрелка) на кнопках 'Назад' заменена на ArrowLeft (прямая стрелка влево) в трёх компонентах: components/pattern-preview.tsx, components/palette-config.tsx, components/size-config.tsx. Теперь иконка визуально обозначает 'назад/вернуться', а не 'сброс'. Typecheck, lint, build проходят без ошибок."
   - id: task-022
     phase: mvp
     title: Добавить выбор цвета канвы

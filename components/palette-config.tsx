@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
   Palette,
-  RotateCcw,
+  ArrowLeft,
   ArrowRight,
   Paintbrush,
   Settings2,
@@ -432,7 +432,7 @@ export function PaletteConfig() {
           onClick={() => router.push("/upload?step=size")}
           className="flex-1 gap-2 rounded-xl text-sm"
         >
-          <RotateCcw className="h-4 w-4" />
+          <ArrowLeft className="h-4 w-4" />
           Назад
         </Button>
         <Button

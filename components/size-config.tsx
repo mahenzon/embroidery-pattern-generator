@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Ruler, ArrowRight, RotateCcw } from "lucide-react";
+import { Ruler, ArrowRight, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -390,7 +390,7 @@ export function SizeConfig() {
           onClick={() => router.push("/upload?step=crop")}
           className="flex-1 gap-2 rounded-xl text-sm"
         >
-          <RotateCcw className="h-4 w-4" />
+          <ArrowLeft className="h-4 w-4" />
           Назад
         </Button>
         <Button

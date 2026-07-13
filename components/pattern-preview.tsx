@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
-  RotateCcw,
+  ArrowLeft,
   ZoomIn,
   ZoomOut,
   Maximize2,
@@ -473,7 +473,7 @@ export function PatternPreview() {
           onClick={() => router.push("/upload?step=colors")}
           className="flex-1 gap-2 rounded-xl text-sm"
         >
-          <RotateCcw className="h-4 w-4" />
+          <ArrowLeft className="h-4 w-4" />
           Назад
         </Button>
         <Button
