@@ -478,10 +478,10 @@ export function PatternPreview() {
           Назад
         </Button>
         <Button
-          onClick={() => {
+          onClick={async () => {
             const id = toast.loading("Подготовка PNG...");
             try {
-              exportPNG(previewData);
+              await exportPNG(previewData);
               toast.success("PNG скачан", { id });
             } catch {
               toast.error("Ошибка при создании PNG", { id });
@@ -493,10 +493,10 @@ export function PatternPreview() {
           Скачать PNG
         </Button>
         <Button
-          onClick={() => {
+          onClick={async () => {
             const id = toast.loading("Подготовка PDF...");
             try {
-              exportPDF(previewData, speed, totalStitches);
+              await exportPDF(previewData, speed, totalStitches);
               toast.success("PDF скачан", { id });
             } catch {
               toast.error("Ошибка при создании PDF", { id });

@@ -736,8 +736,14 @@ tasks:
       - Файлы скачиваются с корректным содержимым
     depends_on: []
     related_feature: Экспорт готовой схемы
-    status: pending
-    summary: null
+    status: completed
+    summary: >
+      Починены кнопки «Скачать PNG» и «Скачать PDF» на странице предпросмотра.
+      exportPNG и exportPDF теперь возвращают Promise и корректно ожидают
+      завершения асинхронных операций (toBlob, doc.save). Toast об успехе
+      показывается только после реального скачивания файла. Silent early
+      returns заменены на reject. Основная реализация: lib/pattern-export.ts
+      (exportPNG, exportPDF), components/pattern-preview.tsx (onClick-обработчики).
   - id: task-031
     phase: mvp
     title: Улучшить алгоритм подбора цветов DMC
