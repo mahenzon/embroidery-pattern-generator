@@ -3,19 +3,20 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Cropper from "react-easy-crop";
-import type { Area, Point, Size } from "react-easy-crop";
+import type { Area, Point } from "react-easy-crop";
 import { Crop, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import "react-easy-crop/react-easy-crop.css";
 
-type AspectPreset = "1:1" | "3:4" | "4:3" | "free";
+type AspectPreset = "1:1" | "3:4" | "4:3" | "original" | "free";
 
 const PRESETS: { id: AspectPreset; label: string }[] = [
   { id: "1:1", label: "1:1" },
   { id: "3:4", label: "3:4" },
   { id: "4:3", label: "4:3" },
+  { id: "original", label: "Оригинал" },
   { id: "free", label: "Свободно" },
 ];
 
@@ -27,8 +28,10 @@ function getPresetAspect(id: AspectPreset, imageAspect: number): number {
       return 3 / 4;
     case "4:3":
       return 4 / 3;
-    case "free":
+    case "original":
       return imageAspect;
+    case "free":
+      return 1;
   }
 }
 
@@ -45,9 +48,8 @@ export function ImageCropper() {
   const [preset, setPreset] = useState<AspectPreset>("1:1");
   const [imageAspect, setImageAspect] = useState(1);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [freeCropSize, setFreeCropSize] = useState<Size | null>(null);
+  const [freeAspect, setFreeAspect] = useState(1);
   const cropPixelsRef = useRef<Area | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!imageSrc) {
@@ -55,22 +57,23 @@ export function ImageCropper() {
     }
   }, [imageSrc, router]);
 
+  const handleFreeAspectChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      setFreeAspect(Number(e.target.value));
+    },
+    []
+  );
+
   const isFree = preset === "free";
 
   const handlePresetChange = useCallback((id: AspectPreset) => {
     setPreset(id);
     if (id === "free") {
-      const el = containerRef.current;
-      if (el) {
-        const rect = el.getBoundingClientRect();
-        const w = Math.round(rect.width * 0.75);
-        const h = Math.round(rect.height * 0.7);
-        setFreeCropSize({ width: w, height: h });
-      }
+      setFreeAspect(1);
       setZoom(1);
       setCrop({ x: 0, y: 0 });
     } else {
-      setFreeCropSize(null);
+      setFreeAspect(1);
     }
   }, []);
 
@@ -86,7 +89,7 @@ export function ImageCropper() {
     []
   );
 
-  const aspect = getPresetAspect(preset, imageAspect);
+  const aspect = isFree ? freeAspect : getPresetAspect(preset, imageAspect);
 
   const handleConfirm = useCallback(async () => {
     if (!imageSrc || !cropPixelsRef.current || isProcessing) return;
@@ -140,22 +143,6 @@ export function ImageCropper() {
     router.push("/upload");
   }, [router]);
 
-  const handleFreeWidthChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const w = Number(e.target.value);
-      setFreeCropSize((prev) => (prev ? { ...prev, width: w } : null));
-    },
-    []
-  );
-
-  const handleFreeHeightChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const h = Number(e.target.value);
-      setFreeCropSize((prev) => (prev ? { ...prev, height: h } : null));
-    },
-    []
-  );
-
   if (!imageSrc) {
     return null;
   }
@@ -173,17 +160,13 @@ export function ImageCropper() {
         </div>
       </div>
 
-      <div
-        ref={containerRef}
-        className="relative overflow-hidden rounded-2xl bg-black/5"
-      >
+      <div className="relative overflow-hidden rounded-2xl bg-black/5">
         <div className="relative h-[50vh] min-h-[320px] w-full sm:h-[60vh]">
           <Cropper
             image={imageSrc}
             crop={crop}
             zoom={zoom}
-            aspect={isFree ? 4 / 3 : aspect}
-            cropSize={isFree ? (freeCropSize ?? undefined) : undefined}
+            aspect={aspect}
             onCropChange={setCrop}
             onZoomChange={setZoom}
             onCropComplete={onCropComplete}
@@ -225,33 +208,24 @@ export function ImageCropper() {
         ))}
       </div>
 
-      {isFree && freeCropSize && (
-        <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
-          <div className="flex flex-1 flex-col gap-1">
-            <label className="text-xs font-medium text-amber-800">
-              Ширина: {freeCropSize.width}px
-            </label>
-            <input
-              type="range"
-              min={80}
-              max={Math.round(freeCropSize.width * 2.5)}
-              value={freeCropSize.width}
-              onChange={handleFreeWidthChange}
-              className="h-2 w-full cursor-pointer appearance-none rounded-full bg-amber-200 accent-amber-600"
-            />
-          </div>
-          <div className="flex flex-1 flex-col gap-1">
-            <label className="text-xs font-medium text-amber-800">
-              Высота: {freeCropSize.height}px
-            </label>
-            <input
-              type="range"
-              min={80}
-              max={Math.round(freeCropSize.height * 2.5)}
-              value={freeCropSize.height}
-              onChange={handleFreeHeightChange}
-              className="h-2 w-full cursor-pointer appearance-none rounded-full bg-amber-200 accent-amber-600"
-            />
+      {isFree && (
+        <div className="flex flex-col gap-2">
+          <label className="text-xs font-medium text-amber-800">
+            Соотношение сторон: 1:{(1 / freeAspect).toFixed(2)}
+          </label>
+          <input
+            type="range"
+            min={0.25}
+            max={4}
+            step={0.05}
+            value={freeAspect}
+            onChange={handleFreeAspectChange}
+            className="h-2 w-full cursor-pointer appearance-none rounded-full bg-amber-200 accent-amber-600"
+          />
+          <div className="flex justify-between text-xs text-amber-600">
+            <span>1:4</span>
+            <span>1:1</span>
+            <span>4:1</span>
           </div>
         </div>
       )}
