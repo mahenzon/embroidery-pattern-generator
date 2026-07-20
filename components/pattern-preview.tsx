@@ -345,7 +345,8 @@ export function PatternPreview() {
                 className="flex-shrink-0"
                 style={{
                   imageRendering: "pixelated",
-                  maxWidth: "none",
+                  maxWidth: "100%",
+                  height: "auto",
                 }}
               />
             </div>
