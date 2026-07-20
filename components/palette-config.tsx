@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import {
   Palette,
@@ -175,12 +175,17 @@ export function PaletteConfig() {
   useEffect(() => {
     if (!result) return;
     setKnownColors((prev) => {
-      const existing = new Set(prev.map((c) => c.dmc.number));
-      const newColors = result.colors.filter(
-        (c) => !existing.has(c.dmc.number)
-      );
-      if (newColors.length === 0) return prev;
-      return [...prev, ...newColors];
+      const prevMap = new Map(prev.map((c) => [c.dmc.number, c]));
+      let changed = false;
+      for (const c of result.colors) {
+        const existing = prevMap.get(c.dmc.number);
+        if (!existing || existing.count !== c.count) {
+          changed = true;
+          prevMap.set(c.dmc.number, c);
+        }
+      }
+      if (!changed) return prev;
+      return Array.from(prevMap.values());
     });
   }, [result]);
 
@@ -245,6 +250,21 @@ export function PaletteConfig() {
     },
     [result, knownColors]
   );
+
+  const allColors = useMemo(() => {
+    if (!result) return [];
+    const resultSet = new Set(result.colors.map((c) => c.dmc.number));
+    const excluded = knownColors.filter((c) => !resultSet.has(c.dmc.number));
+    const mapped = [
+      ...result.colors.map((c) => ({ color: c, excluded: false })),
+      ...excluded.map((c) => ({ color: c, excluded: true })),
+    ];
+    mapped.sort((a, b) => {
+      if (a.excluded !== b.excluded) return a.excluded ? 1 : -1;
+      return b.color.count - a.color.count;
+    });
+    return mapped;
+  }, [result, knownColors]);
 
   const progressLabel =
     numColors <= 10
@@ -363,8 +383,8 @@ export function PaletteConfig() {
                               <span className="min-w-0 flex-shrink-0 text-[11px] font-bold text-amber-900">
                                 {c.dmc.number}
                               </span>
-                              <span className="hidden text-[10px] text-amber-500 sm:inline">
-                                {count}×
+                              <span className="text-[10px] text-amber-500">
+                                {count} крестиков
                               </span>
                               <input
                                 type="range"
@@ -445,25 +465,44 @@ export function PaletteConfig() {
               </div>
 
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {result.colors.map((c) => (
+                {allColors.map(({ color: c, excluded }) => (
                   <div
                     key={c.dmc.number}
-                    className="flex items-center gap-2.5 rounded-lg border border-amber-200/50 bg-white/60 px-3 py-2"
+                    className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 ${
+                      excluded
+                        ? "border-red-200/50 bg-red-50/40"
+                        : "border-amber-200/50 bg-white/60"
+                    }`}
                   >
                     <div
-                      className="h-6 w-6 flex-shrink-0 rounded-md shadow-sm ring-1 ring-black/5"
+                      className={`h-6 w-6 flex-shrink-0 rounded-md shadow-sm ring-1 ring-black/5 ${
+                        excluded ? "opacity-40" : ""
+                      }`}
                       style={{
                         backgroundColor: `rgb(${c.dmc.r},${c.dmc.g},${c.dmc.b})`,
                       }}
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline gap-1.5">
-                        <span className="text-xs font-bold text-amber-900">
+                        <span
+                          className={`text-xs font-bold ${
+                            excluded ? "text-red-400" : "text-amber-900"
+                          }`}
+                        >
                           {c.dmc.number}
                         </span>
-                        <span className="text-[10px] text-amber-500">
-                          {c.count}×
+                        <span
+                          className={`text-[10px] ${
+                            excluded ? "text-red-300" : "text-amber-500"
+                          }`}
+                        >
+                          {c.count} крестиков
                         </span>
+                        {excluded && (
+                          <span className="text-[9px] font-medium text-red-400">
+                            искл.
+                          </span>
+                        )}
                       </div>
                       <div className="truncate text-[10px] text-amber-600/70">
                         {c.dmc.name}
