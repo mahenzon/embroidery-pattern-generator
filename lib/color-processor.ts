@@ -206,10 +206,11 @@ function medianCutBoxes(
   return boxes;
 }
 
-function boxAverage(
+function boxDominantDmc(
   pixels: { r: number; g: number; b: number }[],
-  box: PixelBox
-): { r: number; g: number; b: number } {
+  box: PixelBox,
+  excludeSet?: Set<string>
+): { dmc: DmcColor; count: number } {
   const inBox = pixels.filter(
     (p) =>
       p.r >= box.rMin &&
@@ -219,16 +220,30 @@ function boxAverage(
       p.b >= box.bMin &&
       p.b <= box.bMax
   );
-  if (inBox.length === 0) return { r: 0, g: 0, b: 0 };
-  const sum = inBox.reduce(
-    (acc, p) => ({ r: acc.r + p.r, g: acc.g + p.g, b: acc.b + p.b }),
-    { r: 0, g: 0, b: 0 }
-  );
-  return {
-    r: Math.round(sum.r / inBox.length),
-    g: Math.round(sum.g / inBox.length),
-    b: Math.round(sum.b / inBox.length),
-  };
+  if (inBox.length === 0) {
+    const fallback = findNearestDmcLab(128, 128, 128, excludeSet);
+    return { dmc: fallback, count: 0 };
+  }
+
+  const votes = new Map<string, { dmc: DmcColor; count: number }>();
+  for (const p of inBox) {
+    const dmc = findNearestDmcLab(p.r, p.g, p.b, excludeSet);
+    const entry = votes.get(dmc.number);
+    if (entry) {
+      entry.count++;
+    } else {
+      votes.set(dmc.number, { dmc, count: 1 });
+    }
+  }
+
+  let best: { dmc: DmcColor; count: number } | null = null;
+  for (const entry of votes.values()) {
+    if (!best || entry.count > best.count) {
+      best = entry;
+    }
+  }
+
+  return best ?? { dmc: DMC_COLORS[0], count: 0 };
 }
 
 function removeIslands(
@@ -535,23 +550,33 @@ export function processImage(
         largestBox = box;
       }
     }
-    const avg = boxAverage(foregroundPixels, largestBox);
-    const dmc = findNearestDmcLab(avg.r, avg.g, avg.b);
-    selectedDmc.push(dmc);
-    usedDmcNumbers.add(dmc.number);
+    const dominant = boxDominantDmc(foregroundPixels, largestBox);
+    selectedDmc.push(dominant.dmc);
+    usedDmcNumbers.add(dominant.dmc.number);
   } else {
     const boxes = medianCutBoxes(foregroundPixels, actualNumColors);
 
+    const boxResults: { box: PixelBox; dmc: DmcColor; count: number }[] = [];
     for (const box of boxes) {
-      const avg = boxAverage(foregroundPixels, box);
+      const dominant = boxDominantDmc(foregroundPixels, box);
+      boxResults.push({ box, dmc: dominant.dmc, count: dominant.count });
+    }
 
-      let dmc = findNearestDmcLab(avg.r, avg.g, avg.b, usedDmcNumbers);
-      if (usedDmcNumbers.has(dmc.number)) {
-        dmc = findNearestDmcLab(avg.r, avg.g, avg.b, usedDmcNumbers);
+    boxResults.sort((a, b) => b.count - a.count);
+
+    for (const br of boxResults) {
+      if (usedDmcNumbers.has(br.dmc.number)) {
+        const altDominant = boxDominantDmc(
+          foregroundPixels,
+          br.box,
+          usedDmcNumbers
+        );
+        br.dmc = altDominant.dmc;
       }
-
-      usedDmcNumbers.add(dmc.number);
-      selectedDmc.push(dmc);
+      if (!usedDmcNumbers.has(br.dmc.number)) {
+        usedDmcNumbers.add(br.dmc.number);
+        selectedDmc.push(br.dmc);
+      }
     }
   }
 
