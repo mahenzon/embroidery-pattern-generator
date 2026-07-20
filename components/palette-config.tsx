@@ -60,6 +60,8 @@ export function PaletteConfig() {
     }
   });
 
+  const [knownColors, setKnownColors] = useState<PaletteColor[]>([]);
+
   useEffect(() => {
     const img = sessionStorage.getItem("patterncraft-image");
     const w = sessionStorage.getItem("patterncraft-stitch-width");
@@ -171,6 +173,18 @@ export function PaletteConfig() {
   ]);
 
   useEffect(() => {
+    if (!result) return;
+    setKnownColors((prev) => {
+      const existing = new Set(prev.map((c) => c.dmc.number));
+      const newColors = result.colors.filter(
+        (c) => !existing.has(c.dmc.number)
+      );
+      if (newColors.length === 0) return prev;
+      return [...prev, ...newColors];
+    });
+  }, [result]);
+
+  useEffect(() => {
     if (!result || !canvasRef.current) return;
     const img = new window.Image();
     img.onload = () => {
@@ -220,6 +234,16 @@ export function PaletteConfig() {
       setColorFrequencies((prev) => ({ ...prev, [dmcNumber]: value }));
     },
     []
+  );
+
+  const getColorCount = useCallback(
+    (dmcNumber: string): number => {
+      const current = result?.colors.find((c) => c.dmc.number === dmcNumber);
+      if (current) return current.count;
+      const known = knownColors.find((c) => c.dmc.number === dmcNumber);
+      return known?.count ?? 0;
+    },
+    [result, knownColors]
   );
 
   const progressLabel =
@@ -309,15 +333,16 @@ export function PaletteConfig() {
                     </div>
                   </div>
 
-                  {result && result.colors.length > 0 && (
+                  {result && knownColors.length > 0 && (
                     <div>
                       <div className="mb-2 text-xs font-medium text-amber-800">
                         Частота цветов
                       </div>
                       <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                        {result.colors.map((c) => {
+                        {knownColors.map((c) => {
                           const freq = colorFrequencies[c.dmc.number] ?? 100;
                           const isExcluded = freq === 0;
+                          const count = getColorCount(c.dmc.number);
                           return (
                             <div
                               key={c.dmc.number}
@@ -337,6 +362,9 @@ export function PaletteConfig() {
                               />
                               <span className="min-w-0 flex-shrink-0 text-[11px] font-bold text-amber-900">
                                 {c.dmc.number}
+                              </span>
+                              <span className="hidden text-[10px] text-amber-500 sm:inline">
+                                {count}×
                               </span>
                               <input
                                 type="range"
@@ -359,6 +387,11 @@ export function PaletteConfig() {
                               >
                                 {freq}%
                               </span>
+                              {isExcluded && (
+                                <span className="text-[10px] font-medium text-red-400">
+                                  искл.
+                                </span>
+                              )}
                             </div>
                           );
                         })}
@@ -423,9 +456,14 @@ export function PaletteConfig() {
                         backgroundColor: `rgb(${c.dmc.r},${c.dmc.g},${c.dmc.b})`,
                       }}
                     />
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-amber-900">
-                        {c.dmc.number}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-xs font-bold text-amber-900">
+                          {c.dmc.number}
+                        </span>
+                        <span className="text-[10px] text-amber-500">
+                          {c.count}×
+                        </span>
                       </div>
                       <div className="truncate text-[10px] text-amber-600/70">
                         {c.dmc.name}
