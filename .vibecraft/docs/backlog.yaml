@@ -720,8 +720,8 @@ tasks:
       - Предпросмотр выглядит как пиксель-арт, а не растянутая картинка
     depends_on: []
     related_feature: Предпросмотр готовой схемы
-    status: pending
-    summary: null
+    status: completed
+    summary: "Исправлен растянутый предпросмотр на странице экспорта в components/pattern-preview.tsx: удалён класс flex-shrink-0 (конфликтовал с maxWidth: 100% во flex-контейнере) и добавлено явное CSS-свойство aspectRatio, вычисляемое из пропорций исходного изображения (previewData.width / previewData.height). Canvas теперь сохраняет правильное соотношение сторон при любом зуме и не растягивается вширь. Typecheck, lint, build проходят без ошибок."
   - id: task-030
     phase: mvp
     title: Починить кнопки скачивания PNG и PDF

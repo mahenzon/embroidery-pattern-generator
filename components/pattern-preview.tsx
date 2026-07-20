@@ -342,11 +342,11 @@ export function PatternPreview() {
             >
               <canvas
                 ref={canvasRef}
-                className="flex-shrink-0"
                 style={{
                   imageRendering: "pixelated",
                   maxWidth: "100%",
                   height: "auto",
+                  aspectRatio: `${previewData.width} / ${previewData.height}`,
                 }}
               />
             </div>
