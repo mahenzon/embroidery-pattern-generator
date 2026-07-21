@@ -126,7 +126,6 @@ export function exportPNG(previewData: PreviewData): Promise<void> {
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(url);
       resolve();
     }, "image/png");
   });
@@ -359,7 +358,14 @@ export function exportPDF(
         yPos += cellH + 2;
       }
 
-      doc.save("patterncraft-schema.pdf");
+      const pdfBlob = doc.output("blob");
+      const pdfUrl = URL.createObjectURL(pdfBlob);
+      const pdfA = document.createElement("a");
+      pdfA.href = pdfUrl;
+      pdfA.download = "patterncraft-schema.pdf";
+      document.body.appendChild(pdfA);
+      pdfA.click();
+      document.body.removeChild(pdfA);
       resolve();
     } catch (e) {
       reject(e);
