@@ -1110,5 +1110,5 @@ tasks:
       - Новая картинка отображается только когда полностью готова
     depends_on: []
     related_feature: Предпросмотр готовой схемы
-    status: pending
-    summary: null
+    status: completed
+    summary: "Предпросмотр перестал дёргаться при изменении количества цветов: новый dataUrl предварительно загружается в Image перед setResult, добавлен loading-оверлей (Paintbrush + animate-pulse) поверх канваса во время обработки, добавлен cleanup в canvas-эффект для предотвращения устаревших onload. Основные изменения: components/palette-config.tsx."

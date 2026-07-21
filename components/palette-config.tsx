@@ -147,6 +147,15 @@ export function PaletteConfig() {
 
         if (currentRun !== counterRef.current) return;
 
+        const preloadImg = new window.Image();
+        await new Promise<void>((resolve, reject) => {
+          preloadImg.onload = () => resolve();
+          preloadImg.onerror = () => reject(new Error("Failed to preload"));
+          preloadImg.src = dataUrl;
+        });
+
+        if (currentRun !== counterRef.current) return;
+
         setResult({
           colors: proc.colors,
           dataUrl,
@@ -191,15 +200,20 @@ export function PaletteConfig() {
 
   useEffect(() => {
     if (!result || !canvasRef.current) return;
+    let cancelled = false;
     const img = new window.Image();
     img.onload = () => {
-      const ctx = canvasRef.current?.getContext("2d");
+      if (cancelled || !canvasRef.current) return;
+      const ctx = canvasRef.current.getContext("2d");
       if (ctx) {
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(img, 0, 0);
       }
     };
     img.src = result.dataUrl;
+    return () => {
+      cancelled = true;
+    };
   }, [result]);
 
   useEffect(() => {
@@ -435,14 +449,7 @@ export function PaletteConfig() {
 
         {result && (
           <>
-            {isProcessing && (
-              <div className="mb-3 flex items-center justify-center gap-2 rounded-lg bg-amber-50 py-2">
-                <Paintbrush className="h-4 w-4 animate-pulse text-amber-400" />
-                <span className="text-xs text-amber-600">Обновляем...</span>
-              </div>
-            )}
-
-            <div className="mb-6 overflow-hidden rounded-xl bg-amber-50 ring-1 ring-amber-200/40">
+            <div className="relative mb-6 overflow-hidden rounded-xl bg-amber-50 ring-1 ring-amber-200/40">
               <canvas
                 ref={canvasRef}
                 width={result.width}
@@ -454,6 +461,14 @@ export function PaletteConfig() {
                   aspectRatio: `${result.width} / ${result.height}`,
                 }}
               />
+              {isProcessing && (
+                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-amber-50/70 backdrop-blur-[1px]">
+                  <Paintbrush className="h-8 w-8 animate-pulse text-amber-400" />
+                  <span className="text-sm font-medium text-amber-700">
+                    Обновляем...
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="mb-6">
