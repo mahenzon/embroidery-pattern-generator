@@ -418,10 +418,10 @@ export async function exportPDF(
   const rowH = 7;
   const swatchSize = 5;
   const swatchX = margin + 3; // combined swatch+symbol column
-  const numberX = swatchX + 11; // DMC number column start
-  const countX = numberX + 33; // stitch count column start
-  const nameX = countX + 31; // color name column start
-  const nameWidth = 72; // max width for name in mm
+  const numberX = swatchX + 16; // DMC number column start (was 11)
+  const countX = numberX + 30; // stitch count column start
+  const nameX = countX + 29; // color name column start
+  const nameWidth = 68; // max width for name in mm
 
   const tableLeft = margin + 0.5;
   const tableRight = nameX + nameWidth;
@@ -433,8 +433,8 @@ export async function exportPDF(
   doc.setFontSize(6);
   doc.setFont("NotoSans", "bold");
   doc.setTextColor(120, 100, 80);
-  doc.text("Символ", swatchX, yPos + 2);
-  doc.text("Цвет", swatchX + 6, yPos + 2);
+  doc.text("Символ", swatchX + swatchSize / 2, yPos + 2, { align: "center" });
+  doc.text("Цвет", swatchX + 11, yPos + 2);
   doc.text("DMC", numberX, yPos + 2);
   doc.text("Кол-во", countX, yPos + 2);
   doc.text("Название", nameX, yPos + 2);
@@ -461,8 +461,10 @@ export async function exportPDF(
       doc.setFontSize(6);
       doc.setFont("NotoSans", "bold");
       doc.setTextColor(120, 100, 80);
-      doc.text("Символ", swatchX, yPos + 2);
-      doc.text("Цвет", swatchX + 6, yPos + 2);
+      doc.text("Символ", swatchX + swatchSize / 2, yPos + 2, {
+        align: "center",
+      });
+      doc.text("Цвет", swatchX + 11, yPos + 2);
       doc.text("DMC", numberX, yPos + 2);
       doc.text("Кол-во", countX, yPos + 2);
       doc.text("Название", nameX, yPos + 2);
@@ -511,6 +513,10 @@ export async function exportPDF(
     doc.setFontSize(7);
     doc.setTextColor(100, 80, 60);
     let nameText = c.dmc.name;
+    const maxNameChars = 25;
+    if (nameText.length > maxNameChars) {
+      nameText = nameText.slice(0, maxNameChars - 1) + "…";
+    }
     if (doc.getTextWidth(nameText) > nameWidth) {
       while (
         doc.getTextWidth(nameText + "…") > nameWidth &&
