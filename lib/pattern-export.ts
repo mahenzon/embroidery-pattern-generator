@@ -89,30 +89,51 @@ function formatTime(totalHours: number): string {
   return `${hours} ч ${mins} мин`;
 }
 
+const FONT_URLS = [
+  "https://cdn.jsdelivr.net/gh/google/fonts/ofl/notosans/NotoSans-Regular.ttf",
+  "https://github.com/google/fonts/raw/main/ofl/notosans/NotoSans-Regular.ttf",
+  "https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/NotoSans-Regular.ttf",
+];
+
+const FONT_BOLD_URLS = [
+  "https://cdn.jsdelivr.net/gh/google/fonts/ofl/notosans/NotoSans-Bold.ttf",
+  "https://github.com/google/fonts/raw/main/ofl/notosans/NotoSans-Bold.ttf",
+  "https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/NotoSans-Bold.ttf",
+];
+
 async function loadCyrillicFont(doc: jsPDF): Promise<boolean> {
-  try {
-    const fontUrl =
-      "https://cdn.jsdelivr.net/gh/google/fonts/ofl/notosans/NotoSans-Regular.ttf";
-    const boldUrl =
-      "https://cdn.jsdelivr.net/gh/google/fonts/ofl/notosans/NotoSans-Bold.ttf";
+  const toBase64 = (buf: ArrayBuffer) => {
+    const bytes = new Uint8Array(buf);
+    let binary = "";
+    for (let i = 0; i < bytes.length; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary);
+  };
 
-    const [regularRes, boldRes] = await Promise.all([
-      fetch(fontUrl),
-      fetch(boldUrl),
-    ]);
-    if (!regularRes.ok || !boldRes.ok) return false;
-
-    const regularBuffer = await regularRes.arrayBuffer();
-    const boldBuffer = await boldRes.arrayBuffer();
-
-    const toBase64 = (buf: ArrayBuffer) => {
-      const bytes = new Uint8Array(buf);
-      let binary = "";
-      for (let i = 0; i < bytes.length; i++) {
-        binary += String.fromCharCode(bytes[i]);
+  const tryFetch = async (urls: string[]): Promise<ArrayBuffer | null> => {
+    for (const url of urls) {
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+        if (res.ok) return await res.arrayBuffer();
+      } catch {
+        continue;
       }
-      return btoa(binary);
-    };
+    }
+    return null;
+  };
+
+  try {
+    const [regularBuffer, boldBuffer] = await Promise.all([
+      tryFetch(FONT_URLS),
+      tryFetch(FONT_BOLD_URLS),
+    ]);
+    if (!regularBuffer || !boldBuffer) {
+      console.warn(
+        "[pattern-export] Не удалось загрузить кириллический шрифт Noto Sans. Текст в PDF может отображаться некорректно."
+      );
+      return false;
+    }
 
     doc.addFileToVFS("NotoSans-Regular.ttf", toBase64(regularBuffer));
     doc.addFileToVFS("NotoSans-Bold.ttf", toBase64(boldBuffer));
@@ -121,6 +142,9 @@ async function loadCyrillicFont(doc: jsPDF): Promise<boolean> {
 
     return true;
   } catch {
+    console.warn(
+      "[pattern-export] Не удалось загрузить кириллический шрифт Noto Sans. Текст в PDF может отображаться некорректно."
+    );
     return false;
   }
 }
@@ -285,7 +309,7 @@ export function exportPNG(previewData: PreviewData): Promise<void> {
   return new Promise((resolve, reject) => {
     try {
       const { width, height, pixelIndices, colors } = previewData;
-      const cellSizePx = 16;
+      const cellSizePx = 20;
       const gridCanvas = buildGridCanvas(
         width,
         height,
@@ -333,7 +357,7 @@ export async function exportPDF(
   const usableW = pageW - margin * 2;
   const usableH = pageH - margin * 2;
 
-  const cellSizePx = 12;
+  const cellSizePx = 14;
   const fullCanvas = buildPixelCanvas(
     width,
     height,
