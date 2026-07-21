@@ -417,24 +417,24 @@ export async function exportPDF(
 
   const rowH = 7;
   const swatchSize = 5;
-  const symX = margin + 1;
-  const swatchX = margin + 9;
-  const numberX = swatchX + 8;
-  const countX = numberX + 28;
-  const nameX = countX + 22;
+  const swatchX = margin + 3; // combined swatch+symbol column
+  const numberX = swatchX + 11; // DMC number column start
+  const countX = numberX + 33; // stitch count column start
+  const nameX = countX + 31; // color name column start
+  const nameWidth = 72; // max width for name in mm
 
   const tableLeft = margin + 0.5;
-  const tableRight = nameX + 20;
-  const colSeps = [swatchX - 0.5, numberX - 0.5, countX - 0.5, nameX - 0.5];
+  const tableRight = nameX + nameWidth;
+  const colSeps = [numberX - 0.5, countX - 0.5, nameX - 0.5];
 
   const headerTop = yPos;
   let pageTop = headerTop;
 
-  doc.setFontSize(7);
+  doc.setFontSize(6);
   doc.setFont("NotoSans", "bold");
   doc.setTextColor(120, 100, 80);
-  doc.text("Символ", symX, yPos + 2);
-  doc.text("Цвет", swatchX + 1, yPos + 2);
+  doc.text("Символ", swatchX, yPos + 2);
+  doc.text("Цвет", swatchX + 6, yPos + 2);
   doc.text("DMC", numberX, yPos + 2);
   doc.text("Кол-во", countX, yPos + 2);
   doc.text("Название", nameX, yPos + 2);
@@ -458,11 +458,11 @@ export async function exportPDF(
       yPos = margin + 5;
       pageTop = yPos;
 
-      doc.setFontSize(7);
+      doc.setFontSize(6);
       doc.setFont("NotoSans", "bold");
       doc.setTextColor(120, 100, 80);
-      doc.text("Символ", symX, yPos + 2);
-      doc.text("Цвет", swatchX + 1, yPos + 2);
+      doc.text("Символ", swatchX, yPos + 2);
+      doc.text("Цвет", swatchX + 6, yPos + 2);
       doc.text("DMC", numberX, yPos + 2);
       doc.text("Кол-во", countX, yPos + 2);
       doc.text("Название", nameX, yPos + 2);
@@ -476,8 +476,16 @@ export async function exportPDF(
 
     const symbol = SYMBOLS[i % SYMBOLS.length];
 
-    doc.setFontSize(9);
-    doc.setFont("NotoSans", "bold");
+    const sx = swatchX;
+    const sy = yPos + 1;
+
+    // Draw color swatch
+    doc.setFillColor(c.dmc.r, c.dmc.g, c.dmc.b);
+    doc.rect(sx, sy, swatchSize, swatchSize, "F");
+    doc.setDrawColor(160, 140, 120);
+    doc.rect(sx, sy, swatchSize, swatchSize, "S");
+
+    // Draw symbol centered on top of swatch
     const symCol =
       pixelLuminance(c.dmc.r, c.dmc.g, c.dmc.b) > 140 ? "#333333" : "#ffffff";
     doc.setTextColor(
@@ -485,12 +493,11 @@ export async function exportPDF(
       parseInt(symCol.slice(3, 5), 16),
       parseInt(symCol.slice(5, 7), 16)
     );
-    doc.text(symbol, symX, yPos + 3.5);
-
-    doc.setFillColor(c.dmc.r, c.dmc.g, c.dmc.b);
-    doc.rect(swatchX, yPos, swatchSize, swatchSize, "F");
-    doc.setDrawColor(160, 140, 120);
-    doc.rect(swatchX, yPos, swatchSize, swatchSize, "S");
+    doc.setFontSize(5);
+    doc.setFont("NotoSans", "bold");
+    doc.text(symbol, sx + swatchSize / 2, sy + swatchSize / 2 + 1.5, {
+      align: "center",
+    });
 
     doc.setTextColor(0, 0, 0);
     doc.setFontSize(9);
@@ -503,7 +510,17 @@ export async function exportPDF(
 
     doc.setFontSize(7);
     doc.setTextColor(100, 80, 60);
-    doc.text(c.dmc.name, nameX, yPos + 4);
+    let nameText = c.dmc.name;
+    if (doc.getTextWidth(nameText) > nameWidth) {
+      while (
+        doc.getTextWidth(nameText + "…") > nameWidth &&
+        nameText.length > 0
+      ) {
+        nameText = nameText.slice(0, -1);
+      }
+      nameText += "…";
+    }
+    doc.text(nameText, nameX, yPos + 4);
     doc.setTextColor(0, 0, 0);
 
     const rowBottom = yPos + rowH + 2;
