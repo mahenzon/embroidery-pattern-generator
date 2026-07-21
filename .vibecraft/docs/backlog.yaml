@@ -852,8 +852,15 @@ tasks:
       - Формат PDF совместим с импортом в Cross Stitch Paradise
     depends_on: []
     related_feature: Экспорт готовой схемы
-    status: pending
-    summary: null
+    status: completed
+    summary:
+      "Доработан PDF экспорт для совместимости с Cross Stitch Paradise: 1)
+      Добавлены разделительные линии между ячейками (minor: 1px, #d4c8b8) и
+      утолщённые линии каждые 10 крестиков (major: 2px, #6b5a48). 2) Большие
+      схемы разбиваются на несколько страниц PDF вместо сжатия на одной
+      странице. 3) cellSizePx увеличен с 6 до 8 для чёткости. Основные
+      изменения: lib/pattern-export.ts — новая функция buildGridCanvas, обновлена
+      exportPDF с мультистраничным режимом и сеткой."
   - id: task-035
     phase: mvp
     title: Починить кнопки скачивания PNG и PDF
