@@ -24,8 +24,8 @@ const STORAGE_KEY = "patterncraft-image";
 
 type Tab = "upload" | "demo";
 
-const categoryLabels: Record<string, string> = {
-  simple: "Простые",
+const categoryLabels: Record<DemoImage["category"], string> = {
+  mini: "Мини-схемы",
   landscape: "Пейзажи",
   insect: "Насекомые",
   tech: "Технологии",
@@ -39,7 +39,9 @@ export function ImageUpload() {
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
-  const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const [activeCategory, setActiveCategory] = useState<
+    DemoImage["category"] | null
+  >(null);
   const [loadingDemoId, setLoadingDemoId] = useState<string | null>(null);
 
   const filteredDemos = activeCategory
@@ -106,6 +108,9 @@ export function ImageUpload() {
 
       try {
         const response = await fetch(demo.url);
+        if (!response.ok) {
+          throw new Error(`Failed to fetch demo image: ${response.status}`);
+        }
         const blob = await response.blob();
         const dataUrl = URL.createObjectURL(blob);
 

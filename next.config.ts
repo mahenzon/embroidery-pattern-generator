@@ -13,12 +13,6 @@ const nextConfig: NextConfig = {
 
   images: {
     dangerouslyAllowSVG: true,
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "images.unsplash.com",
-      },
-    ],
     ...(process.env.OUTPUT_MODE === "export" && {
       unoptimized: true,
     }),
