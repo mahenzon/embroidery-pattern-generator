@@ -988,5 +988,5 @@ tasks:
         которые нужно вышивать
     depends_on: []
     related_feature: Предпросмотр готовой схемы
-    status: pending
-    summary: null
+    status: completed
+    summary: "Исключил канву из подсчёта крестиков. В components/pattern-preview.tsx:272 заменил totalStitches = previewData.width * previewData.height на суммирование count всех цветов, кроме canvas (c.dmc.number !== 'canvas'). Теперь в предпросмотре и экспорте PDF отображается только количество реальных крестиков. Typecheck, lint, build проходят без ошибок."

@@ -269,7 +269,9 @@ export function PatternPreview() {
 
   if (!previewData) return null;
 
-  const totalStitches = previewData.width * previewData.height;
+  const totalStitches = previewData.colors
+    .filter((c) => c.dmc.number !== "canvas")
+    .reduce((sum, c) => sum + c.count, 0);
   const numColors = previewData.colors.length;
   const cc = previewData.canvasCount;
   const widthCm = (previewData.width / cc) * 2.54;
