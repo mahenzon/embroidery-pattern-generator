@@ -875,8 +875,15 @@ tasks:
       - Файлы скачиваются с корректным содержимым
     depends_on: []
     related_feature: Экспорт готовой схемы
-    status: pending
-    summary: null
+    status: completed
+    summary: >-
+      Исправлены обе функции экспорта в lib/pattern-export.ts. В exportPNG: canvas
+      теперь строится через buildGridCanvas с cellSizePx=8 (сетка + символы),
+      конвертация через синхронный toDataURL + ручной Blob для сохранения
+      контекста пользовательского жеста. В exportPDF: document.body.removeChild и
+      resolve() вынесены в setTimeout(300) — браузер успевает начать скачивание
+      до удаления элемента. Обе функции теперь создают полноценные файлы с
+      сеткой, символами и линиями разметки.
   - id: task-036
     phase: mvp
     title: Исправить ошибку зума колесиком мыши

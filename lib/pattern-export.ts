@@ -181,42 +181,35 @@ export function exportPNG(previewData: PreviewData): Promise<void> {
   return new Promise((resolve, reject) => {
     try {
       const { width, height, pixelIndices, colors } = previewData;
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        reject(new Error("Failed to get canvas context"));
-        return;
-      }
+      const cellSizePx = 8;
+      const gridCanvas = buildGridCanvas(
+        width,
+        height,
+        pixelIndices,
+        colors,
+        cellSizePx
+      );
 
-      const imgData = ctx.createImageData(width, height);
-      const out = imgData.data;
-      for (let i = 0; i < pixelIndices.length; i++) {
-        const ci = pixelIndices[i];
-        const c = colors[ci];
-        const pi = i * 4;
-        out[pi] = c.dmc.r;
-        out[pi + 1] = c.dmc.g;
-        out[pi + 2] = c.dmc.b;
-        out[pi + 3] = 255;
+      const dataUrl = gridCanvas.toDataURL("image/png");
+      const parts = dataUrl.split(",");
+      const binary = atob(parts[1]);
+      const array = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        array[i] = binary.charCodeAt(i);
       }
-      ctx.putImageData(imgData, 0, 0);
+      const blob = new Blob([array], { type: "image/png" });
 
-      canvas.toBlob((blob) => {
-        if (!blob) {
-          reject(new Error("Failed to create PNG blob"));
-          return;
-        }
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "patterncraft-schema.png";
-        document.body.appendChild(a);
-        a.click();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "patterncraft-schema.png";
+      document.body.appendChild(a);
+      a.click();
+
+      setTimeout(() => {
         document.body.removeChild(a);
         resolve();
-      }, "image/png");
+      }, 300);
     } catch (e) {
       reject(e);
     }
@@ -411,8 +404,11 @@ export function exportPDF(
       pdfA.download = "patterncraft-schema.pdf";
       document.body.appendChild(pdfA);
       pdfA.click();
-      document.body.removeChild(pdfA);
-      resolve();
+
+      setTimeout(() => {
+        document.body.removeChild(pdfA);
+        resolve();
+      }, 300);
     } catch (e) {
       reject(e);
     }
