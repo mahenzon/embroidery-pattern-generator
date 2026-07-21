@@ -253,6 +253,23 @@ function drawVectorGrid(
   }
 }
 
+function buildSymbolIconDataUrl(symbol: string): string {
+  const canvas = document.createElement("canvas");
+  const size = 80;
+  canvas.width = size;
+  canvas.height = size;
+
+  const ctx = canvas.getContext("2d")!;
+  ctx.clearRect(0, 0, size, size);
+  ctx.fillStyle = "#141414";
+  ctx.font = 'bold 52px "Courier New", "Segoe UI Symbol", sans-serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(symbol, size / 2, size / 2 + 2);
+
+  return canvas.toDataURL("image/png");
+}
+
 export function exportPNG(previewData: PreviewData): Promise<void> {
   return new Promise((resolve, reject) => {
     try {
@@ -415,29 +432,33 @@ export async function exportPDF(
   doc.setFont("NotoSans", "normal");
   doc.setTextColor(0, 0, 0);
 
-  const rowH = 7;
-  const swatchSize = 9;
-  const swatchX = margin + 5;
-  const gapAfterSwatch = 8;
-  const symbolCenterX = swatchX + swatchSize / 2;
-  const colorHeaderX = swatchX + swatchSize + gapAfterSwatch;
-  const numberX = 56;
-  const countX = 78;
-  const nameX = 100;
-  const nameWidth = 42;
-
+  const rowH = 10;
   const tableLeft = margin + 0.5;
-  const tableRight = nameX + nameWidth;
-  const colSeps = [numberX - 1, countX - 1, nameX - 1];
+  const tableRight = pageW - margin;
+  const symbolRight = 30;
+  const swatchRight = 48;
+  const numberRight = 72;
+  const countRight = 108;
+  const symbolCenterX = (tableLeft + symbolRight) / 2;
+  const swatchSize = 7;
+  const swatchX = symbolRight + (swatchRight - symbolRight - swatchSize) / 2;
+  const numberX = swatchRight + 4;
+  const countX = numberRight + 4;
+  const nameX = countRight + 4;
+  const nameWidth = tableRight - nameX - 2;
+  const colSeps = [symbolRight, swatchRight, numberRight, countRight];
 
   const headerTop = yPos;
   let pageTop = headerTop;
+  const symbolIconDataUrls = SYMBOLS.map(buildSymbolIconDataUrl);
 
   doc.setFontSize(6);
   doc.setFont("NotoSans", "bold");
   doc.setTextColor(120, 100, 80);
   doc.text("Символ", symbolCenterX, yPos + 2, { align: "center" });
-  doc.text("Цвет", colorHeaderX, yPos + 2);
+  doc.text("Цвет", (symbolRight + swatchRight) / 2, yPos + 2, {
+    align: "center",
+  });
   doc.text("DMC", numberX, yPos + 2);
   doc.text("Кол-во", countX, yPos + 2);
   doc.text("Название", nameX, yPos + 2);
@@ -467,7 +488,9 @@ export async function exportPDF(
       doc.text("Символ", symbolCenterX, yPos + 2, {
         align: "center",
       });
-      doc.text("Цвет", colorHeaderX, yPos + 2);
+      doc.text("Цвет", (symbolRight + swatchRight) / 2, yPos + 2, {
+        align: "center",
+      });
       doc.text("DMC", numberX, yPos + 2);
       doc.text("Кол-во", countX, yPos + 2);
       doc.text("Название", nameX, yPos + 2);
@@ -479,38 +502,39 @@ export async function exportPDF(
       doc.line(tableLeft, yPos, tableRight, yPos);
     }
 
-    const symbol = SYMBOLS[i % SYMBOLS.length];
-
     const sx = swatchX;
-    const sy = yPos + 1;
+    const sy = yPos + (rowH - swatchSize) / 2;
 
-    // Draw color swatch
+    // Keep symbol and color in separate cells so the legend is also useful
+    // when printed in black and white.
+    const symbolBoxSize = 7;
+    const symbolBoxX = symbolCenterX - symbolBoxSize / 2;
+    const symbolBoxY = yPos + (rowH - symbolBoxSize) / 2;
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(175, 160, 145);
+    doc.rect(symbolBoxX, symbolBoxY, symbolBoxSize, symbolBoxSize, "FD");
+    doc.addImage(
+      symbolIconDataUrls[i % symbolIconDataUrls.length],
+      "PNG",
+      symbolBoxX + 0.8,
+      symbolBoxY + 0.8,
+      symbolBoxSize - 1.6,
+      symbolBoxSize - 1.6
+    );
+
     doc.setFillColor(c.dmc.r, c.dmc.g, c.dmc.b);
     doc.rect(sx, sy, swatchSize, swatchSize, "F");
     doc.setDrawColor(160, 140, 120);
     doc.rect(sx, sy, swatchSize, swatchSize, "S");
 
-    // Draw symbol centered on top of swatch
-    const lum = pixelLuminance(c.dmc.r, c.dmc.g, c.dmc.b);
-    doc.setTextColor(
-      lum > 140 ? 20 : 255,
-      lum > 140 ? 20 : 255,
-      lum > 140 ? 20 : 255
-    );
-    doc.setFontSize(11);
-    doc.setFont("NotoSans", "bold");
-    doc.text(symbol, sx + swatchSize / 2, sy + swatchSize / 2 + 1.5, {
-      align: "center",
-    });
-
     doc.setTextColor(0, 0, 0);
     doc.setFontSize(9);
     doc.setFont("NotoSans", "bold");
-    doc.text(c.dmc.number, numberX, yPos + 4);
+    doc.text(c.dmc.number, numberX, yPos + 6.5);
 
     doc.setFontSize(8);
     doc.setFont("NotoSans", "normal");
-    doc.text(`${c.count.toLocaleString()} кр.`, countX, yPos + 4);
+    doc.text(`${c.count.toLocaleString()} кр.`, countX, yPos + 6.5);
 
     doc.setFontSize(7);
     doc.setTextColor(100, 80, 60);
@@ -532,10 +556,10 @@ export async function exportPDF(
         nameText = nameText.slice(0, maxNameChars - 1) + "…";
       }
     }
-    doc.text(nameText, nameX, yPos + 4);
+    doc.text(nameText, nameX, yPos + 6.5);
     doc.setTextColor(0, 0, 0);
 
-    const rowBottom = yPos + rowH + 2;
+    const rowBottom = yPos + rowH;
     doc.setDrawColor(210, 195, 180);
     doc.setLineWidth(0.15);
     doc.line(tableLeft, rowBottom, tableRight, rowBottom);

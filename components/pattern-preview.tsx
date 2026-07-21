@@ -466,7 +466,7 @@ export function PatternPreview() {
                         : "#fff",
                   }}
                 >
-                  {showSymbols ? SYMBOLS[i % SYMBOLS.length] : ""}
+                  {SYMBOLS[i % SYMBOLS.length]}
                 </div>
                 <span className="min-w-0 flex-shrink-0 text-[11px] font-bold text-amber-900">
                   {c.dmc.number}
