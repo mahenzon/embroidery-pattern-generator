@@ -89,6 +89,42 @@ function formatTime(totalHours: number): string {
   return `${hours} ч ${mins} мин`;
 }
 
+async function loadCyrillicFont(doc: jsPDF): Promise<boolean> {
+  try {
+    const fontUrl =
+      "https://cdn.jsdelivr.net/gh/google/fonts/ofl/notosans/NotoSans-Regular.ttf";
+    const boldUrl =
+      "https://cdn.jsdelivr.net/gh/google/fonts/ofl/notosans/NotoSans-Bold.ttf";
+
+    const [regularRes, boldRes] = await Promise.all([
+      fetch(fontUrl),
+      fetch(boldUrl),
+    ]);
+    if (!regularRes.ok || !boldRes.ok) return false;
+
+    const regularBuffer = await regularRes.arrayBuffer();
+    const boldBuffer = await boldRes.arrayBuffer();
+
+    const toBase64 = (buf: ArrayBuffer) => {
+      const bytes = new Uint8Array(buf);
+      let binary = "";
+      for (let i = 0; i < bytes.length; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      return btoa(binary);
+    };
+
+    doc.addFileToVFS("NotoSans-Regular.ttf", toBase64(regularBuffer));
+    doc.addFileToVFS("NotoSans-Bold.ttf", toBase64(boldBuffer));
+    doc.addFont("NotoSans-Regular.ttf", "NotoSans", "normal");
+    doc.addFont("NotoSans-Bold.ttf", "NotoSans", "bold");
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function buildPixelCanvas(
   width: number,
   height: number,
@@ -231,13 +267,25 @@ function drawVectorGrid(
     const yPos = margin + (gy - startRow) * cellH;
     doc.line(margin, yPos, margin + gridMmW, yPos);
   }
+
+  doc.setFontSize(5);
+  doc.setTextColor(100, 80, 60);
+  for (let x = 10; x <= width; x += 10) {
+    const xPos = margin + x * cellW;
+    doc.text(String(x), xPos, margin - 1.5, { align: "center" });
+  }
+  for (let gy = globalY; gy <= endGlobalY; gy += 10) {
+    if (gy === 0) continue;
+    const yPos = margin + (gy - startRow) * cellH;
+    doc.text(String(gy), margin - 1.5, yPos + 1.5, { align: "right" });
+  }
 }
 
 export function exportPNG(previewData: PreviewData): Promise<void> {
   return new Promise((resolve, reject) => {
     try {
       const { width, height, pixelIndices, colors } = previewData;
-      const cellSizePx = 8;
+      const cellSizePx = 16;
       const gridCanvas = buildGridCanvas(
         width,
         height,
@@ -263,208 +311,210 @@ export function exportPNG(previewData: PreviewData): Promise<void> {
   });
 }
 
-export function exportPDF(
+export async function exportPDF(
   previewData: PreviewData,
   speed: number,
   totalStitches: number
 ): Promise<void> {
-  return new Promise((resolve, reject) => {
-    try {
-      const { width, height, pixelIndices, colors } = previewData;
-      const totalColors = colors.length;
+  const { width, height, pixelIndices, colors } = previewData;
+  const totalColors = colors.length;
 
-      const doc = new jsPDF({
-        orientation: width > height ? "l" : "p",
-        unit: "mm",
-      });
-      const pageW = doc.internal.pageSize.getWidth();
-      const pageH = doc.internal.pageSize.getHeight();
-      const margin = 10;
-      const usableW = pageW - margin * 2;
-      const usableH = pageH - margin * 2;
-
-      const cellSizePx = 10;
-      const fullCanvas = buildPixelCanvas(
-        width,
-        height,
-        pixelIndices,
-        colors,
-        cellSizePx
-      );
-
-      const mmPerCell = usableW / width;
-      const gridMmW = usableW;
-      const gridMmH = height * mmPerCell;
-
-      const cellsPerPageH = Math.floor(usableH / mmPerCell);
-
-      if (gridMmH <= usableH) {
-        doc.addImage(
-          fullCanvas.toDataURL("image/png"),
-          "PNG",
-          margin,
-          margin,
-          gridMmW,
-          gridMmH
-        );
-        drawVectorGrid(doc, width, height, margin, gridMmW, gridMmH, 0);
-      } else {
-        const numPages = Math.ceil(height / cellsPerPageH);
-        for (let p = 0; p < numPages; p++) {
-          if (p > 0) doc.addPage();
-
-          const startRow = p * cellsPerPageH;
-          const endRow = Math.min(startRow + cellsPerPageH, height);
-          const tileH = endRow - startRow;
-
-          const tileCanvas = document.createElement("canvas");
-          tileCanvas.width = fullCanvas.width;
-          tileCanvas.height = tileH * cellSizePx;
-          const tileCtx = tileCanvas.getContext("2d")!;
-          tileCtx.drawImage(
-            fullCanvas,
-            0,
-            startRow * cellSizePx,
-            fullCanvas.width,
-            tileH * cellSizePx,
-            0,
-            0,
-            fullCanvas.width,
-            tileH * cellSizePx
-          );
-
-          const tileMmH = tileH * mmPerCell;
-          doc.addImage(
-            tileCanvas.toDataURL("image/png"),
-            "PNG",
-            margin,
-            margin,
-            gridMmW,
-            tileMmH
-          );
-
-          drawVectorGrid(doc, width, tileH, margin, gridMmW, tileMmH, startRow);
-
-          doc.setFontSize(7);
-          doc.setTextColor(120, 100, 80);
-          doc.text(
-            `${startRow + 1}\u2013${endRow}`,
-            pageW - margin,
-            pageH - 5,
-            { align: "right" }
-          );
-        }
-      }
-
-      doc.addPage();
-      let yPos = margin + 5;
-
-      doc.setFontSize(16);
-      doc.setFont("helvetica", "bold");
-      doc.text("Символы и цвета DMC", margin, yPos);
-      yPos += 10;
-
-      const cc = previewData.canvasCount;
-      const widthCm = (width / cc) * 2.54;
-      const heightCm = (height / cc) * 2.54;
-
-      doc.setFontSize(10);
-      doc.setFont("helvetica", "normal");
-      doc.setTextColor(80, 60, 40);
-      doc.text(`Схема: ${width}\u00D7${height} крестиков`, margin, yPos);
-      yPos += 5;
-      doc.text(
-        `Размер на канве ${cc} ct: ${widthCm.toFixed(1)}\u00D7${heightCm.toFixed(
-          1
-        )} см`,
-        margin,
-        yPos
-      );
-      yPos += 5;
-      doc.text(`Количество цветов DMC: ${totalColors}`, margin, yPos);
-      yPos += 5;
-      doc.text(
-        `Всего крестиков: ${totalStitches.toLocaleString()}`,
-        margin,
-        yPos
-      );
-      yPos += 5;
-
-      const totalHours = speed > 0 ? totalStitches / speed : 0;
-      const timeStr = speed > 0 ? formatTime(totalHours) : "\u2014";
-      doc.text(`Скорость вышивки: ${speed} кр./час`, margin, yPos);
-      yPos += 5;
-      doc.setFont("helvetica", "bold");
-      doc.text(`Оценка времени: ${timeStr}`, margin, yPos);
-      yPos += 10;
-      doc.setFont("helvetica", "normal");
-      doc.setTextColor(0, 0, 0);
-
-      const rowH = 7;
-      const swatchSize = 5;
-      const symX = margin + 1;
-      const swatchX = margin + 5;
-      const numberX = swatchX + 8;
-      const countX = numberX + 30;
-      const nameX = countX + 24;
-
-      for (let i = 0; i < colors.length; i++) {
-        const c = colors[i];
-        if (yPos + rowH > pageH - margin) {
-          doc.addPage();
-          yPos = margin + 5;
-        }
-
-        const symbol = SYMBOLS[i % SYMBOLS.length];
-
-        doc.setFontSize(9);
-        doc.setFont("courier", "bold");
-        const symCol =
-          pixelLuminance(c.dmc.r, c.dmc.g, c.dmc.b) > 140
-            ? "#333333"
-            : "#ffffff";
-        doc.setTextColor(
-          parseInt(symCol.slice(1, 3), 16),
-          parseInt(symCol.slice(3, 5), 16),
-          parseInt(symCol.slice(5, 7), 16)
-        );
-        doc.text(symbol, symX, yPos + 3.5);
-
-        doc.setFillColor(c.dmc.r, c.dmc.g, c.dmc.b);
-        doc.rect(swatchX, yPos, swatchSize, swatchSize, "F");
-        doc.setDrawColor(160, 140, 120);
-        doc.rect(swatchX, yPos, swatchSize, swatchSize, "S");
-
-        doc.setTextColor(0, 0, 0);
-        doc.setFontSize(9);
-        doc.setFont("helvetica", "bold");
-        doc.text(c.dmc.number, numberX, yPos + 4);
-
-        doc.setFontSize(8);
-        doc.setFont("helvetica", "normal");
-        doc.text(`${c.count.toLocaleString()} кр.`, countX, yPos + 4);
-
-        doc.setFontSize(7);
-        doc.setTextColor(100, 80, 60);
-        doc.text(c.dmc.name, nameX, yPos + 4);
-        doc.setTextColor(0, 0, 0);
-
-        yPos += rowH + 2;
-      }
-
-      const pdfDataUrl = doc.output("datauristring");
-      const pdfA = document.createElement("a");
-      pdfA.href = pdfDataUrl;
-      pdfA.download = "patterncraft-schema.pdf";
-      document.body.appendChild(pdfA);
-      pdfA.click();
-
-      setTimeout(() => {
-        document.body.removeChild(pdfA);
-        resolve();
-      }, 300);
-    } catch (e) {
-      reject(e);
-    }
+  const doc = new jsPDF({
+    orientation: width > height ? "l" : "p",
+    unit: "mm",
   });
+
+  await loadCyrillicFont(doc);
+  doc.setFont("NotoSans", "normal");
+
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const margin = 10;
+  const usableW = pageW - margin * 2;
+  const usableH = pageH - margin * 2;
+
+  const cellSizePx = 12;
+  const fullCanvas = buildPixelCanvas(
+    width,
+    height,
+    pixelIndices,
+    colors,
+    cellSizePx
+  );
+
+  const mmPerCell = usableW / width;
+  const gridMmW = usableW;
+  const gridMmH = height * mmPerCell;
+
+  const cellsPerPageH = Math.floor(usableH / mmPerCell);
+
+  if (gridMmH <= usableH) {
+    doc.addImage(
+      fullCanvas.toDataURL("image/png"),
+      "PNG",
+      margin,
+      margin,
+      gridMmW,
+      gridMmH
+    );
+    drawVectorGrid(doc, width, height, margin, gridMmW, gridMmH, 0);
+  } else {
+    const numPages = Math.ceil(height / cellsPerPageH);
+    for (let p = 0; p < numPages; p++) {
+      if (p > 0) doc.addPage();
+
+      const startRow = p * cellsPerPageH;
+      const endRow = Math.min(startRow + cellsPerPageH, height);
+      const tileH = endRow - startRow;
+
+      const tileCanvas = document.createElement("canvas");
+      tileCanvas.width = fullCanvas.width;
+      tileCanvas.height = tileH * cellSizePx;
+      const tileCtx = tileCanvas.getContext("2d")!;
+      tileCtx.drawImage(
+        fullCanvas,
+        0,
+        startRow * cellSizePx,
+        fullCanvas.width,
+        tileH * cellSizePx,
+        0,
+        0,
+        fullCanvas.width,
+        tileH * cellSizePx
+      );
+
+      const tileMmH = tileH * mmPerCell;
+      doc.addImage(
+        tileCanvas.toDataURL("image/png"),
+        "PNG",
+        margin,
+        margin,
+        gridMmW,
+        tileMmH
+      );
+
+      drawVectorGrid(doc, width, tileH, margin, gridMmW, tileMmH, startRow);
+
+      doc.setFontSize(7);
+      doc.setTextColor(120, 100, 80);
+      doc.text(`${startRow + 1}\u2013${endRow}`, pageW - margin, pageH - 5, {
+        align: "right",
+      });
+    }
+  }
+
+  doc.addPage();
+  let yPos = margin + 5;
+
+  doc.setFontSize(16);
+  doc.setFont("NotoSans", "bold");
+  doc.text("Символы и цвета DMC", margin, yPos);
+  yPos += 10;
+
+  const cc = previewData.canvasCount;
+  const widthCm = (width / cc) * 2.54;
+  const heightCm = (height / cc) * 2.54;
+
+  doc.setFontSize(10);
+  doc.setFont("NotoSans", "normal");
+  doc.setTextColor(80, 60, 40);
+  doc.text(`Схема: ${width}\u00D7${height} крестиков`, margin, yPos);
+  yPos += 5;
+  doc.text(
+    `Размер на канве ${cc} ct: ${widthCm.toFixed(1)}\u00D7${heightCm.toFixed(
+      1
+    )} см`,
+    margin,
+    yPos
+  );
+  yPos += 5;
+  doc.text(`Количество цветов DMC: ${totalColors}`, margin, yPos);
+  yPos += 5;
+  doc.text(`Всего крестиков: ${totalStitches.toLocaleString()}`, margin, yPos);
+  yPos += 5;
+
+  const totalHours = speed > 0 ? totalStitches / speed : 0;
+  const timeStr = speed > 0 ? formatTime(totalHours) : "\u2014";
+  doc.text(`Скорость вышивки: ${speed} кр./час`, margin, yPos);
+  yPos += 5;
+  doc.setFont("NotoSans", "bold");
+  doc.text(`Оценка времени: ${timeStr}`, margin, yPos);
+  yPos += 10;
+  doc.setFont("NotoSans", "normal");
+  doc.setTextColor(0, 0, 0);
+
+  const rowH = 7;
+  const swatchSize = 5;
+  const symX = margin + 1;
+  const swatchX = margin + 6;
+  const numberX = swatchX + 8;
+  const countX = numberX + 28;
+  const nameX = countX + 22;
+
+  doc.setFontSize(7);
+  doc.setFont("NotoSans", "bold");
+  doc.setTextColor(120, 100, 80);
+  doc.text("Символ", symX, yPos + 2);
+  doc.text("Цвет", swatchX + 1, yPos + 2);
+  doc.text("DMC", numberX, yPos + 2);
+  doc.text("Кол-во", countX, yPos + 2);
+  doc.text("Название", nameX, yPos + 2);
+  yPos += 6;
+  doc.setTextColor(0, 0, 0);
+
+  for (let i = 0; i < colors.length; i++) {
+    const c = colors[i];
+    if (yPos + rowH > pageH - margin) {
+      doc.addPage();
+      yPos = margin + 5;
+    }
+
+    const symbol = SYMBOLS[i % SYMBOLS.length];
+
+    doc.setFontSize(9);
+    doc.setFont("NotoSans", "bold");
+    const symCol =
+      pixelLuminance(c.dmc.r, c.dmc.g, c.dmc.b) > 140 ? "#333333" : "#ffffff";
+    doc.setTextColor(
+      parseInt(symCol.slice(1, 3), 16),
+      parseInt(symCol.slice(3, 5), 16),
+      parseInt(symCol.slice(5, 7), 16)
+    );
+    doc.text(symbol, symX, yPos + 3.5);
+
+    doc.setFillColor(c.dmc.r, c.dmc.g, c.dmc.b);
+    doc.rect(swatchX, yPos, swatchSize, swatchSize, "F");
+    doc.setDrawColor(160, 140, 120);
+    doc.rect(swatchX, yPos, swatchSize, swatchSize, "S");
+
+    doc.setTextColor(0, 0, 0);
+    doc.setFontSize(9);
+    doc.setFont("NotoSans", "bold");
+    doc.text(c.dmc.number, numberX, yPos + 4);
+
+    doc.setFontSize(8);
+    doc.setFont("NotoSans", "normal");
+    doc.text(`${c.count.toLocaleString()} кр.`, countX, yPos + 4);
+
+    doc.setFontSize(7);
+    doc.setTextColor(100, 80, 60);
+    doc.text(c.dmc.name, nameX, yPos + 4);
+    doc.setTextColor(0, 0, 0);
+
+    yPos += rowH + 2;
+  }
+
+  const pdfDataUrl = doc.output("datauristring");
+  const pdfA = document.createElement("a");
+  pdfA.href = pdfDataUrl;
+  pdfA.download = "patterncraft-schema.pdf";
+  document.body.appendChild(pdfA);
+  pdfA.click();
+
+  await new Promise<void>((resolve) =>
+    setTimeout(() => {
+      document.body.removeChild(pdfA);
+      resolve();
+    }, 300)
+  );
 }
