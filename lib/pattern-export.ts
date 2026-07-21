@@ -418,15 +418,18 @@ export async function exportPDF(
   const rowH = 7;
   const swatchSize = 7;
   const swatchX = margin + 3;
-  const numberX = swatchX + 35;
-  const countX = numberX + 22;
-  const nameX = countX + 22;
+  const gapAfterSwatch = 10;
+  const symbolCenterX = swatchX + swatchSize / 2;
+  const colorHeaderX = swatchX + swatchSize + gapAfterSwatch;
+  const numberX = swatchX + swatchSize + gapAfterSwatch + 20;
+  const countX = numberX + 20;
+  const nameX = countX + 20;
   const nameWidth = 55;
 
   const tableLeft = margin + 0.5;
   const tableRight = nameX + nameWidth;
   const colSeps = [
-    swatchX + swatchSize + 6,
+    swatchX + swatchSize + gapAfterSwatch - 1,
     numberX - 0.5,
     countX - 0.5,
     nameX - 0.5,
@@ -435,13 +438,10 @@ export async function exportPDF(
   const headerTop = yPos;
   let pageTop = headerTop;
 
-  const symbolHeaderX = swatchX + swatchSize / 2;
-  const colorHeaderX = swatchX + swatchSize + 3;
-
   doc.setFontSize(6);
   doc.setFont("NotoSans", "bold");
   doc.setTextColor(120, 100, 80);
-  doc.text("Символ", symbolHeaderX, yPos + 2, { align: "center" });
+  doc.text("Символ", symbolCenterX, yPos + 2, { align: "center" });
   doc.text("Цвет", colorHeaderX, yPos + 2);
   doc.text("DMC", numberX, yPos + 2);
   doc.text("Кол-во", countX, yPos + 2);
@@ -469,7 +469,7 @@ export async function exportPDF(
       doc.setFontSize(6);
       doc.setFont("NotoSans", "bold");
       doc.setTextColor(120, 100, 80);
-      doc.text("Символ", symbolHeaderX, yPos + 2, {
+      doc.text("Символ", symbolCenterX, yPos + 2, {
         align: "center",
       });
       doc.text("Цвет", colorHeaderX, yPos + 2);
@@ -496,15 +496,14 @@ export async function exportPDF(
     doc.rect(sx, sy, swatchSize, swatchSize, "S");
 
     // Draw symbol centered on top of swatch
-    const symCol =
-      pixelLuminance(c.dmc.r, c.dmc.g, c.dmc.b) > 140 ? "#1a1a1a" : "#ffffff";
+    const lum = pixelLuminance(c.dmc.r, c.dmc.g, c.dmc.b);
     doc.setTextColor(
-      parseInt(symCol.slice(1, 3), 16),
-      parseInt(symCol.slice(3, 5), 16),
-      parseInt(symCol.slice(5, 7), 16)
+      lum > 140 ? 30 : 245,
+      lum > 140 ? 30 : 245,
+      lum > 140 ? 30 : 245
     );
-    doc.setFontSize(10);
-    doc.setFont("NotoSans", "bold");
+    doc.setFontSize(9);
+    doc.setFont("courier", "bold");
     doc.text(symbol, sx + swatchSize / 2, sy + swatchSize / 2 + 1.5, {
       align: "center",
     });
@@ -521,19 +520,22 @@ export async function exportPDF(
     doc.setFontSize(7);
     doc.setTextColor(100, 80, 60);
     let nameText = c.dmc.name;
-    const maxNameChars = 18;
-    if (nameText.length > maxNameChars) {
-      nameText = nameText.slice(0, maxNameChars - 1) + "…";
-    }
     try {
-      if (doc.getTextWidth(nameText) > nameWidth) {
-        while (nameText.length > 0 && doc.getTextWidth(nameText) > nameWidth) {
+      const textW = doc.getTextWidth(nameText);
+      if (textW > nameWidth) {
+        while (
+          nameText.length > 0 &&
+          doc.getTextWidth(nameText + "…") > nameWidth
+        ) {
           nameText = nameText.slice(0, -1);
         }
-        nameText = nameText.slice(0, -1) + "…";
+        nameText += "…";
       }
     } catch {
-      // fallback: getTextWidth may fail with some fonts
+      const maxNameChars = 18;
+      if (nameText.length > maxNameChars) {
+        nameText = nameText.slice(0, maxNameChars - 1) + "…";
+      }
     }
     doc.text(nameText, nameX, yPos + 4);
     doc.setTextColor(0, 0, 0);
