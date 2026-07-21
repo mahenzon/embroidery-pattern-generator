@@ -822,3 +822,51 @@ tasks:
     related_feature: Экспорт готовой схемы
     status: pending
     summary: null
+  - id: task-035
+    phase: mvp
+    title: Починить кнопки скачивания PNG и PDF
+    description: Починить кнопки скачивания на странице предпросмотра. Сейчас toast
+      показывает «скачано», но файл не скачивается. Нужно проверить, что
+      exportPNG и exportPDF действительно создают и скачивают файлы.
+    priority: high
+    acceptance_criteria:
+      - Кнопки «Скачать PNG» и «Скачать PDF» реально скачивают файлы (не только
+        показывают toast)
+      - Файлы скачиваются с корректным содержимым
+    depends_on: []
+    related_feature: Экспорт готовой схемы
+    status: pending
+    summary: null
+  - id: task-036
+    phase: mvp
+    title: Исправить ошибку зума колесиком мыши
+    description: "Исправить ошибку 'Unable to preventDefault inside passive event
+      listener' при зуме колесиком мыши на странице предпросмотра. Нужно
+      использовать onWheelCapture или passive: false для wheel-события."
+    priority: medium
+    acceptance_criteria:
+      - Зум колесиком мыши работает без ошибок в консоли
+      - Нет предупреждения 'Unable to preventDefault inside passive event
+        listener'
+    depends_on: []
+    related_feature: Предпросмотр готовой схемы
+    status: pending
+    summary: null
+  - id: task-037
+    phase: mvp
+    title: Доработать PDF экспорт для совместимости с Cross Stitch Paradise
+    description: "Доработать экспорт PDF так, чтобы он был совместим с импортом в
+      Cross Stitch Paradise. Согласно документации, PDF должен содержать:
+      пиксельную сетку с чёткими границами ячеек, символьные обозначения цветов
+      в каждой ячейке, легенду с номерами DMC и количеством крестиков. Важно:
+      сетка должна быть чёткой, без сжатия, с разделительными линиями."
+    priority: medium
+    acceptance_criteria:
+      - PDF-схема содержит пиксельную сетку с символьными обозначениями цветов
+      - PDF-схема содержит легенду цветов с номерами DMC
+      - PDF-схема содержит список цветов с количеством крестиков
+      - Формат PDF совместим с импортом в Cross Stitch Paradise
+    depends_on: []
+    related_feature: Экспорт готовой схемы
+    status: pending
+    summary: null
