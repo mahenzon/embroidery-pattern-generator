@@ -418,10 +418,17 @@ export async function exportPDF(
   const rowH = 7;
   const swatchSize = 5;
   const symX = margin + 1;
-  const swatchX = margin + 6;
+  const swatchX = margin + 9;
   const numberX = swatchX + 8;
   const countX = numberX + 28;
   const nameX = countX + 22;
+
+  const tableLeft = margin + 0.5;
+  const tableRight = nameX + 20;
+  const colSeps = [swatchX - 0.5, numberX - 0.5, countX - 0.5, nameX - 0.5];
+
+  const headerTop = yPos;
+  let pageTop = headerTop;
 
   doc.setFontSize(7);
   doc.setFont("NotoSans", "bold");
@@ -434,11 +441,37 @@ export async function exportPDF(
   yPos += 6;
   doc.setTextColor(0, 0, 0);
 
+  doc.setDrawColor(160, 140, 120);
+  doc.setLineWidth(0.5);
+  doc.line(tableLeft, yPos, tableRight, yPos);
+
   for (let i = 0; i < colors.length; i++) {
     const c = colors[i];
     if (yPos + rowH > pageH - margin) {
+      doc.setDrawColor(160, 140, 120);
+      doc.setLineWidth(0.3);
+      doc.line(tableLeft, pageTop, tableLeft, yPos);
+      for (const x of colSeps) doc.line(x, pageTop, x, yPos);
+      doc.line(tableRight, pageTop, tableRight, yPos);
+
       doc.addPage();
       yPos = margin + 5;
+      pageTop = yPos;
+
+      doc.setFontSize(7);
+      doc.setFont("NotoSans", "bold");
+      doc.setTextColor(120, 100, 80);
+      doc.text("Символ", symX, yPos + 2);
+      doc.text("Цвет", swatchX + 1, yPos + 2);
+      doc.text("DMC", numberX, yPos + 2);
+      doc.text("Кол-во", countX, yPos + 2);
+      doc.text("Название", nameX, yPos + 2);
+      yPos += 6;
+      doc.setTextColor(0, 0, 0);
+
+      doc.setDrawColor(160, 140, 120);
+      doc.setLineWidth(0.5);
+      doc.line(tableLeft, yPos, tableRight, yPos);
     }
 
     const symbol = SYMBOLS[i % SYMBOLS.length];
@@ -473,8 +506,19 @@ export async function exportPDF(
     doc.text(c.dmc.name, nameX, yPos + 4);
     doc.setTextColor(0, 0, 0);
 
-    yPos += rowH + 2;
+    const rowBottom = yPos + rowH + 2;
+    doc.setDrawColor(210, 195, 180);
+    doc.setLineWidth(0.15);
+    doc.line(tableLeft, rowBottom, tableRight, rowBottom);
+
+    yPos = rowBottom;
   }
+
+  doc.setDrawColor(160, 140, 120);
+  doc.setLineWidth(0.3);
+  doc.line(tableLeft, pageTop, tableLeft, yPos);
+  for (const x of colSeps) doc.line(x, pageTop, x, yPos);
+  doc.line(tableRight, pageTop, tableRight, yPos);
 
   const pdfDataUrl = doc.output("datauristring");
   const pdfA = document.createElement("a");
