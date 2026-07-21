@@ -1,13 +1,12 @@
 import { DMC_COLORS, findNearestDmc, type DmcColor } from "./dmc-colors";
 
-interface PixelBox {
-  rMin: number;
-  rMax: number;
-  gMin: number;
-  gMax: number;
-  bMin: number;
-  bMax: number;
+interface ColorSample {
+  r: number;
+  g: number;
+  b: number;
   count: number;
+  lab: LabColor;
+  selectionWeight: number;
 }
 
 interface LabColor {
@@ -86,164 +85,110 @@ function findNearestDmcLab(
   return best;
 }
 
-function getColorRange(box: PixelBox): number {
-  return Math.max(
-    box.rMax - box.rMin,
-    box.gMax - box.gMin,
-    box.bMax - box.bMin
-  );
+function buildColorSamples(
+  pixels: { r: number; g: number; b: number }[]
+): ColorSample[] {
+  const histogram = new Map<
+    number,
+    { rTotal: number; gTotal: number; bTotal: number; count: number }
+  >();
+
+  for (const pixel of pixels) {
+    // Four bits per channel keep palette selection bounded to 4096 samples,
+    // even for very large patterns, while preserving hue distinctions.
+    const key = ((pixel.r >> 4) << 8) | ((pixel.g >> 4) << 4) | (pixel.b >> 4);
+    const existing = histogram.get(key);
+    if (existing) {
+      existing.rTotal += pixel.r;
+      existing.gTotal += pixel.g;
+      existing.bTotal += pixel.b;
+      existing.count++;
+    } else {
+      histogram.set(key, {
+        rTotal: pixel.r,
+        gTotal: pixel.g,
+        bTotal: pixel.b,
+        count: 1,
+      });
+    }
+  }
+
+  return Array.from(histogram.values()).map((entry) => {
+    const r = Math.round(entry.rTotal / entry.count);
+    const g = Math.round(entry.gTotal / entry.count);
+    const b = Math.round(entry.bTotal / entry.count);
+    return {
+      r,
+      g,
+      b,
+      count: entry.count,
+      lab: rgbToLab(r, g, b),
+      selectionWeight: Math.pow(entry.count, 0.85),
+    };
+  });
 }
 
-function dominantChannel(box: PixelBox): "r" | "g" | "b" {
-  const dr = box.rMax - box.rMin;
-  const dg = box.gMax - box.gMin;
-  const db = box.bMax - box.bMin;
-  if (dr >= dg && dr >= db) return "r";
-  if (dg >= db) return "g";
-  return "b";
-}
-
-function medianCutBoxes(
+function selectDmcPalette(
   pixels: { r: number; g: number; b: number }[],
   maxColors: number
-): PixelBox[] {
-  if (pixels.length === 0) return [];
-  if (maxColors <= 1) {
-    let rMin = 255,
-      rMax = 0,
-      gMin = 255,
-      gMax = 0,
-      bMin = 255,
-      bMax = 0;
-    for (const p of pixels) {
-      if (p.r < rMin) rMin = p.r;
-      if (p.r > rMax) rMax = p.r;
-      if (p.g < gMin) gMin = p.g;
-      if (p.g > gMax) gMax = p.g;
-      if (p.b < bMin) bMin = p.b;
-      if (p.b > bMax) bMax = p.b;
-    }
-    return [{ rMin, rMax, gMin, gMax, bMin, bMax, count: pixels.length }];
+): DmcColor[] {
+  const samples = buildColorSamples(pixels);
+  const candidatesByNumber = new Map<string, DmcColor>();
+  for (const sample of samples) {
+    const candidate = findNearestDmcLab(sample.r, sample.g, sample.b);
+    candidatesByNumber.set(candidate.number, candidate);
   }
 
-  let rMin = 255,
-    rMax = 0,
-    gMin = 255,
-    gMax = 0,
-    bMin = 255,
-    bMax = 0;
-  for (const p of pixels) {
-    if (p.r < rMin) rMin = p.r;
-    if (p.r > rMax) rMax = p.r;
-    if (p.g < gMin) gMin = p.g;
-    if (p.g > gMax) gMax = p.g;
-    if (p.b < bMin) bMin = p.b;
-    if (p.b > bMax) bMax = p.b;
-  }
+  const candidates = Array.from(candidatesByNumber.values());
+  if (candidates.length <= maxColors) return candidates;
 
-  let boxes: PixelBox[] = [
-    { rMin, rMax, gMin, gMax, bMin, bMax, count: pixels.length },
-  ];
+  const selected: DmcColor[] = [];
+  const selectedNumbers = new Set<string>();
+  const bestDistances = new Float64Array(samples.length);
+  bestDistances.fill(Infinity);
 
-  while (boxes.length < maxColors) {
-    boxes.sort((a, b) => getColorRange(b) - getColorRange(a));
-    const box = boxes.shift()!;
-    const channel = dominantChannel(box);
+  while (selected.length < maxColors) {
+    let bestCandidate: DmcColor | null = null;
+    let bestCandidateLab: LabColor | null = null;
+    let bestScore = selected.length === 0 ? Infinity : -Infinity;
 
-    const inBox = pixels.filter(
-      (p) =>
-        p.r >= box.rMin &&
-        p.r <= box.rMax &&
-        p.g >= box.gMin &&
-        p.g <= box.gMax &&
-        p.b >= box.bMin &&
-        p.b <= box.bMax
-    );
+    for (const candidate of candidates) {
+      if (selectedNumbers.has(candidate.number)) continue;
+      const candidateLab = rgbToLab(candidate.r, candidate.g, candidate.b);
+      let score = 0;
 
-    if (inBox.length < 2) {
-      boxes.push(box);
-      if (boxes.length >= maxColors) break;
-      continue;
-    }
-
-    inBox.sort((a, b) => {
-      const va = channel === "r" ? a.r : channel === "g" ? a.g : a.b;
-      const vb = channel === "r" ? b.r : channel === "g" ? b.g : b.b;
-      return va - vb;
-    });
-
-    const medianIdx = Math.floor(inBox.length / 2);
-    const leftPixels = inBox.slice(0, medianIdx);
-    const rightPixels = inBox.slice(medianIdx);
-
-    if (leftPixels.length === 0 || rightPixels.length === 0) {
-      boxes.push(box);
-      if (boxes.length >= maxColors) break;
-      continue;
-    }
-
-    const makeBox = (ps: typeof inBox): PixelBox => {
-      let rMin = 255,
-        rMax = 0,
-        gMin = 255,
-        gMax = 0,
-        bMin = 255,
-        bMax = 0;
-      for (const p of ps) {
-        if (p.r < rMin) rMin = p.r;
-        if (p.r > rMax) rMax = p.r;
-        if (p.g < gMin) gMin = p.g;
-        if (p.g > gMax) gMax = p.g;
-        if (p.b < bMin) bMin = p.b;
-        if (p.b > bMax) bMax = p.b;
+      for (let i = 0; i < samples.length; i++) {
+        const distance = deltaE76Sq(samples[i].lab, candidateLab);
+        // A softened frequency weight still favors common colors but prevents small,
+        // high-contrast accents (eyes, flower centers, city lights) from being
+        // completely displaced by a large background region.
+        if (selected.length === 0) {
+          score += distance * samples[i].selectionWeight;
+        } else if (distance < bestDistances[i]) {
+          score += (bestDistances[i] - distance) * samples[i].selectionWeight;
+        }
       }
-      return { rMin, rMax, gMin, gMax, bMin, bMax, count: ps.length };
-    };
 
-    boxes.push(makeBox(leftPixels), makeBox(rightPixels));
-  }
+      const isBetter =
+        selected.length === 0 ? score < bestScore : score > bestScore;
+      if (isBetter) {
+        bestScore = score;
+        bestCandidate = candidate;
+        bestCandidateLab = candidateLab;
+      }
+    }
 
-  return boxes;
-}
+    if (!bestCandidate || !bestCandidateLab) break;
 
-function boxDominantDmc(
-  pixels: { r: number; g: number; b: number }[],
-  box: PixelBox,
-  excludeSet?: Set<string>
-): { dmc: DmcColor; count: number } {
-  const inBox = pixels.filter(
-    (p) =>
-      p.r >= box.rMin &&
-      p.r <= box.rMax &&
-      p.g >= box.gMin &&
-      p.g <= box.gMax &&
-      p.b >= box.bMin &&
-      p.b <= box.bMax
-  );
-  if (inBox.length === 0) {
-    const fallback = findNearestDmcLab(128, 128, 128, excludeSet);
-    return { dmc: fallback, count: 0 };
-  }
-
-  const votes = new Map<string, { dmc: DmcColor; count: number }>();
-  for (const p of inBox) {
-    const dmc = findNearestDmcLab(p.r, p.g, p.b, excludeSet);
-    const entry = votes.get(dmc.number);
-    if (entry) {
-      entry.count++;
-    } else {
-      votes.set(dmc.number, { dmc, count: 1 });
+    selected.push(bestCandidate);
+    selectedNumbers.add(bestCandidate.number);
+    for (let i = 0; i < samples.length; i++) {
+      const distance = deltaE76Sq(samples[i].lab, bestCandidateLab);
+      if (distance < bestDistances[i]) bestDistances[i] = distance;
     }
   }
 
-  let best: { dmc: DmcColor; count: number } | null = null;
-  for (const entry of votes.values()) {
-    if (!best || entry.count > best.count) {
-      best = entry;
-    }
-  }
-
-  return best ?? { dmc: DMC_COLORS[0], count: 0 };
+  return selected;
 }
 
 function removeIslands(
@@ -486,9 +431,12 @@ export function processImage(
   const canvasColor = options?.canvasColor ?? CANVAS_COLOR;
   const canvasLab = rgbToLab(canvasColor.r, canvasColor.g, canvasColor.b);
   const canvasRgbKey = `${canvasColor.r},${canvasColor.g},${canvasColor.b}`;
-  const canvasDeltaEThreshold = 225;
-  const canvasLightnessThreshold = 82;
-  const canvasChromaThresholdSq = 900;
+  const exactCanvasDeltaEThreshold = 64;
+  const connectedCanvasDeltaEThreshold = 225;
+  const canvasLightnessThreshold = 94;
+  const canvasChromaThresholdSq = 100;
+  const connectedCanvasLightnessThreshold = 82;
+  const connectedCanvasChromaThresholdSq = 900;
 
   const labCache = new Map<string, LabColor>();
   function getRgbLab(r: number, g: number, b: number): LabColor {
@@ -501,6 +449,7 @@ export function processImage(
 
   const pixels: { r: number; g: number; b: number }[] = [];
   const isCanvas = new Uint8Array(totalPixels);
+  const canvasCandidates = new Uint8Array(totalPixels);
 
   const shouldIgnoreCanvas = options?.ignoreCanvas !== false;
 
@@ -512,12 +461,52 @@ export function processImage(
     pixels.push({ r, g, b });
     if (shouldIgnoreCanvas) {
       const plab = getRgbLab(r, g, b);
-      const isCanvasByDeltaE =
-        deltaE76Sq(plab, canvasLab) < canvasDeltaEThreshold;
-      const isCanvasByLightness =
-        plab.l > canvasLightnessThreshold &&
-        plab.a * plab.a + plab.b * plab.b < canvasChromaThresholdSq;
-      isCanvas[i] = isCanvasByDeltaE || isCanvasByLightness ? 1 : 0;
+      const distanceToCanvas = deltaE76Sq(plab, canvasLab);
+      const isExactCanvas =
+        distanceToCanvas < exactCanvasDeltaEThreshold ||
+        (plab.l > canvasLightnessThreshold &&
+          plab.a * plab.a + plab.b * plab.b < canvasChromaThresholdSq);
+      const isConnectedCanvasCandidate =
+        distanceToCanvas < connectedCanvasDeltaEThreshold ||
+        (plab.l > connectedCanvasLightnessThreshold &&
+          plab.a * plab.a + plab.b * plab.b < connectedCanvasChromaThresholdSq);
+
+      if (isExactCanvas) isCanvas[i] = 1;
+      canvasCandidates[i] = isConnectedCanvasCandidate ? 1 : 0;
+    }
+  }
+
+  if (shouldIgnoreCanvas) {
+    const visited = new Uint8Array(totalPixels);
+    const queue = new Int32Array(totalPixels);
+    let head = 0;
+    let tail = 0;
+
+    const enqueue = (index: number) => {
+      if (visited[index] || !canvasCandidates[index]) return;
+      visited[index] = 1;
+      isCanvas[index] = 1;
+      queue[tail++] = index;
+    };
+
+    for (let x = 0; x < width; x++) {
+      enqueue(x);
+      enqueue((height - 1) * width + x);
+    }
+    for (let y = 1; y < height - 1; y++) {
+      enqueue(y * width);
+      enqueue(y * width + width - 1);
+    }
+
+    while (head < tail) {
+      const index = queue[head++];
+      const x = index % width;
+      const y = Math.floor(index / width);
+
+      if (x > 0) enqueue(index - 1);
+      if (x + 1 < width) enqueue(index + 1);
+      if (y > 0) enqueue(index - width);
+      if (y + 1 < height) enqueue(index + width);
     }
   }
 
@@ -545,52 +534,11 @@ export function processImage(
 
   const actualNumColors = Math.min(numColors, foregroundPixels.length);
 
-  let selectedDmc: DmcColor[] = [];
-  const usedDmcNumbers = new Set<string>();
-
-  if (actualNumColors === 1) {
-    const internalColors = Math.min(8, foregroundPixels.length);
-    const internalBoxes = medianCutBoxes(foregroundPixels, internalColors);
-    let largestBox = internalBoxes[0];
-    for (const box of internalBoxes) {
-      if (box.count > largestBox.count) {
-        largestBox = box;
-      }
-    }
-    const dominant = boxDominantDmc(foregroundPixels, largestBox);
-    selectedDmc.push(dominant.dmc);
-    usedDmcNumbers.add(dominant.dmc.number);
-  } else {
-    const boxes = medianCutBoxes(foregroundPixels, actualNumColors);
-
-    const boxResults: { box: PixelBox; dmc: DmcColor; count: number }[] = [];
-    for (const box of boxes) {
-      const dominant = boxDominantDmc(foregroundPixels, box);
-      boxResults.push({ box, dmc: dominant.dmc, count: dominant.count });
-    }
-
-    boxResults.sort((a, b) => b.count - a.count);
-
-    for (const br of boxResults) {
-      if (usedDmcNumbers.has(br.dmc.number)) {
-        const altDominant = boxDominantDmc(
-          foregroundPixels,
-          br.box,
-          usedDmcNumbers
-        );
-        br.dmc = altDominant.dmc;
-      }
-      if (!usedDmcNumbers.has(br.dmc.number)) {
-        usedDmcNumbers.add(br.dmc.number);
-        selectedDmc.push(br.dmc);
-      }
-    }
-  }
+  const selectedDmc = selectDmcPalette(foregroundPixels, actualNumColors);
 
   if (selectedDmc.length === 0) {
     const dmc = findNearestDmc(128, 128, 128);
     selectedDmc.push(dmc);
-    usedDmcNumbers.add(dmc.number);
   }
 
   const selectedDmcLab = selectedDmc.map((dmc) =>
@@ -612,18 +560,6 @@ export function processImage(
     }
 
     const plab = getRgbLab(r, g, b);
-    if (
-      shouldIgnoreCanvas &&
-      plab.l > canvasLightnessThreshold &&
-      plab.a * plab.a + plab.b * plab.b < canvasChromaThresholdSq
-    ) {
-      mapped[idx] = canvasColor.r;
-      mapped[idx + 1] = canvasColor.g;
-      mapped[idx + 2] = canvasColor.b;
-      mapped[idx + 3] = 255;
-      if (i < isCanvas.length) isCanvas[i] = 1;
-      continue;
-    }
 
     let bestDmc = selectedDmc[0];
     let bestDist = Infinity;
