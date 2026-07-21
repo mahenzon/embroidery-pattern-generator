@@ -416,24 +416,19 @@ export async function exportPDF(
   doc.setTextColor(0, 0, 0);
 
   const rowH = 7;
-  const swatchSize = 7;
+  const swatchSize = 9;
   const swatchX = margin + 5;
-  const gapAfterSwatch = 14;
+  const gapAfterSwatch = 8;
   const symbolCenterX = swatchX + swatchSize / 2;
   const colorHeaderX = swatchX + swatchSize + gapAfterSwatch;
-  const numberX = colorHeaderX + 16;
-  const countX = numberX + 18;
-  const nameX = countX + 20;
-  const nameWidth = 50;
+  const numberX = 56;
+  const countX = 78;
+  const nameX = 100;
+  const nameWidth = 42;
 
   const tableLeft = margin + 0.5;
   const tableRight = nameX + nameWidth;
-  const colSeps = [
-    swatchX + swatchSize + gapAfterSwatch - 1,
-    numberX - 0.5,
-    countX - 0.5,
-    nameX - 0.5,
-  ];
+  const colSeps = [numberX - 1, countX - 1, nameX - 1];
 
   const headerTop = yPos;
   let pageTop = headerTop;
@@ -498,11 +493,11 @@ export async function exportPDF(
     // Draw symbol centered on top of swatch
     const lum = pixelLuminance(c.dmc.r, c.dmc.g, c.dmc.b);
     doc.setTextColor(
-      lum > 140 ? 30 : 245,
-      lum > 140 ? 30 : 245,
-      lum > 140 ? 30 : 245
+      lum > 140 ? 20 : 255,
+      lum > 140 ? 20 : 255,
+      lum > 140 ? 20 : 255
     );
-    doc.setFontSize(9);
+    doc.setFontSize(11);
     doc.setFont("NotoSans", "bold");
     doc.text(symbol, sx + swatchSize / 2, sy + swatchSize / 2 + 1.5, {
       align: "center",
