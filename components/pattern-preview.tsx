@@ -15,6 +15,7 @@ import {
   Palette,
   Grid3x3,
   Download,
+  Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { exportPNG, exportPDF } from "@/lib/pattern-export";
@@ -139,6 +140,7 @@ export function PatternPreview() {
     const saved = sessionStorage.getItem("patterncraft-preview-speed");
     return saved ? Number.parseInt(saved, 10) : 100;
   });
+  const [isExportingPDF, setIsExportingPDF] = useState(false);
 
   const zoom = ZOOM_STEPS[zoomIndex] ?? 14;
 
@@ -277,6 +279,26 @@ export function PatternPreview() {
   const widthCm = (previewData.width / cc) * 2.54;
   const heightCm = (previewData.height / cc) * 2.54;
   const totalHours = speed > 0 ? totalStitches / speed : 0;
+
+  const handleExportPDF = async () => {
+    if (isExportingPDF) return;
+
+    setIsExportingPDF(true);
+    const id = toast.loading("Подготовка PDF...");
+    try {
+      // Give React and the browser a frame to paint the loader before the
+      // CPU-heavy canvas/PDF generation starts.
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => setTimeout(resolve, 0));
+      });
+      await exportPDF(previewData, speed, totalStitches);
+      toast.success("PDF скачан", { id });
+    } catch {
+      toast.error("Ошибка при создании PDF", { id });
+    } finally {
+      setIsExportingPDF(false);
+    }
+  };
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -480,11 +502,11 @@ export function PatternPreview() {
         </div>
       </div>
 
-      <div className="mt-6 flex gap-3">
+      <div className="mt-6 grid gap-3 sm:grid-cols-3">
         <Button
           variant="outline"
           onClick={() => router.push("/upload?step=colors")}
-          className="flex-1 gap-2 rounded-xl text-sm"
+          className="w-full gap-2 rounded-xl text-sm"
         >
           <ArrowLeft className="h-4 w-4" />
           Назад
@@ -499,25 +521,23 @@ export function PatternPreview() {
               toast.error("Ошибка при создании PNG", { id });
             }
           }}
-          className="flex-1 gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-500 text-sm shadow-lg shadow-amber-200"
+          className="w-full gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-500 text-sm shadow-lg shadow-amber-200"
         >
           <Download className="h-4 w-4" />
           Скачать PNG
         </Button>
         <Button
-          onClick={async () => {
-            const id = toast.loading("Подготовка PDF...");
-            try {
-              await exportPDF(previewData, speed, totalStitches);
-              toast.success("PDF скачан", { id });
-            } catch {
-              toast.error("Ошибка при создании PDF", { id });
-            }
-          }}
-          className="flex-1 gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-500 text-sm shadow-lg shadow-amber-200"
+          onClick={handleExportPDF}
+          disabled={isExportingPDF}
+          aria-busy={isExportingPDF}
+          className="w-full gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-500 text-sm shadow-lg shadow-amber-200"
         >
-          <Download className="h-4 w-4" />
-          Скачать PDF
+          {isExportingPDF ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Download className="h-4 w-4" />
+          )}
+          {isExportingPDF ? "Создаём PDF..." : "Скачать PDF"}
         </Button>
       </div>
     </div>

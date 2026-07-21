@@ -207,9 +207,11 @@ function drawVectorGrid(
   doc: jsPDF,
   width: number,
   height: number,
-  margin: number,
+  gridX: number,
+  gridY: number,
   gridMmW: number,
   gridMmH: number,
+  startColumn: number,
   startRow: number
 ): void {
   const cellW = gridMmW / width;
@@ -218,39 +220,60 @@ function drawVectorGrid(
   doc.setDrawColor(160, 140, 120);
   doc.setLineWidth(0.08);
   for (let x = 0; x <= width; x++) {
-    const xPos = margin + x * cellW;
-    doc.line(xPos, margin, xPos, margin + gridMmH);
+    const xPos = gridX + x * cellW;
+    doc.line(xPos, gridY, xPos, gridY + gridMmH);
   }
   for (let y = 0; y <= height; y++) {
-    const yPos = margin + y * cellH;
-    doc.line(margin, yPos, margin + gridMmW, yPos);
+    const yPos = gridY + y * cellH;
+    doc.line(gridX, yPos, gridX + gridMmW, yPos);
   }
 
   doc.setDrawColor(60, 40, 30);
   doc.setLineWidth(0.25);
-  for (let x = 0; x <= width; x += 10) {
-    const xPos = margin + x * cellW;
-    doc.line(xPos, margin, xPos, margin + gridMmH);
+  const endGlobalX = startColumn + width;
+  for (let gx = startColumn; gx <= endGlobalX; gx++) {
+    if (gx % 10 !== 0) continue;
+    const xPos = gridX + (gx - startColumn) * cellW;
+    doc.line(xPos, gridY, xPos, gridY + gridMmH);
   }
   const globalY = startRow;
   const endGlobalY = startRow + height;
   for (let gy = globalY; gy <= endGlobalY; gy++) {
     if (gy % 10 !== 0) continue;
-    const yPos = margin + (gy - startRow) * cellH;
-    doc.line(margin, yPos, margin + gridMmW, yPos);
+    const yPos = gridY + (gy - startRow) * cellH;
+    doc.line(gridX, yPos, gridX + gridMmW, yPos);
   }
 
   doc.setFontSize(5);
+  doc.setFont("NotoSans", "normal");
   doc.setTextColor(100, 80, 60);
-  for (let x = 10; x <= width; x += 10) {
-    const xPos = margin + x * cellW;
-    doc.text(String(x), xPos, margin - 1.5, { align: "center" });
+  for (let gx = startColumn; gx <= endGlobalX; gx++) {
+    if (gx === 0 || gx % 10 !== 0) continue;
+    const xPos = gridX + (gx - startColumn) * cellW;
+    doc.text(String(gx), xPos, gridY - 1.5, { align: "center" });
   }
-  for (let gy = globalY; gy <= endGlobalY; gy += 10) {
-    if (gy === 0) continue;
-    const yPos = margin + (gy - startRow) * cellH;
-    doc.text(String(gy), margin - 1.5, yPos + 1.5, { align: "right" });
+  for (let gy = globalY; gy <= endGlobalY; gy++) {
+    if (gy === 0 || gy % 10 !== 0) continue;
+    const yPos = gridY + (gy - startRow) * cellH;
+    doc.text(String(gy), gridX - 1.5, yPos + 1.5, { align: "right" });
   }
+  doc.setTextColor(0, 0, 0);
+}
+
+function createTileStarts(
+  totalCells: number,
+  tileSize: number,
+  overlap: number
+): number[] {
+  if (totalCells <= tileSize) return [0];
+
+  const step = tileSize - overlap;
+  const starts: number[] = [];
+  for (let start = 0; start < totalCells; start += step) {
+    starts.push(start);
+    if (start + tileSize >= totalCells) break;
+  }
+  return starts;
 }
 
 function buildSymbolIconDataUrl(symbol: string): string {
@@ -309,8 +332,9 @@ export async function exportPDF(
   const totalColors = colors.length;
 
   const doc = new jsPDF({
-    orientation: width > height ? "l" : "p",
+    orientation: "p",
     unit: "mm",
+    format: "a4",
   });
 
   loadCyrillicFont(doc);
@@ -320,7 +344,6 @@ export async function exportPDF(
   const pageH = doc.internal.pageSize.getHeight();
   const margin = 10;
   const usableW = pageW - margin * 2;
-  const usableH = pageH - margin * 2;
 
   const cellSizePx = 14;
   const fullCanvas = buildPixelCanvas(
@@ -331,62 +354,172 @@ export async function exportPDF(
     cellSizePx
   );
 
-  const mmPerCell = usableW / width;
-  const gridMmW = usableW;
-  const gridMmH = height * mmPerCell;
+  // Overview page: keep the whole pattern visible before the detailed pages.
+  const overviewTop = 25;
+  const overviewLabelGutter = 8;
+  const overviewMaxW = usableW - overviewLabelGutter;
+  const overviewMaxH = pageH - overviewTop - margin - 8;
+  const overviewCellMm = Math.min(overviewMaxW / width, overviewMaxH / height);
+  const overviewMmW = width * overviewCellMm;
+  const overviewMmH = height * overviewCellMm;
+  const overviewX =
+    margin + overviewLabelGutter + (overviewMaxW - overviewMmW) / 2;
+  const overviewY = overviewTop + (overviewMaxH - overviewMmH) / 2;
 
-  const cellsPerPageH = Math.floor(usableH / mmPerCell);
+  doc.setFont("NotoSans", "bold");
+  doc.setFontSize(15);
+  doc.setTextColor(60, 40, 30);
+  doc.text("Обзор схемы", margin, margin + 4);
+  doc.setFont("NotoSans", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(100, 80, 60);
+  doc.text(
+    `${width}\u00D7${height} крестиков \u00B7 подробные фрагменты на следующих страницах`,
+    margin,
+    margin + 10
+  );
 
-  if (gridMmH <= usableH) {
-    doc.addImage(
-      fullCanvas.toDataURL("image/png"),
-      "PNG",
-      margin,
-      margin,
-      gridMmW,
-      gridMmH
-    );
-    drawVectorGrid(doc, width, height, margin, gridMmW, gridMmH, 0);
-  } else {
-    const numPages = Math.ceil(height / cellsPerPageH);
-    for (let p = 0; p < numPages; p++) {
-      if (p > 0) doc.addPage();
+  doc.addImage(
+    fullCanvas.toDataURL("image/png"),
+    "PNG",
+    overviewX,
+    overviewY,
+    overviewMmW,
+    overviewMmH
+  );
+  drawVectorGrid(
+    doc,
+    width,
+    height,
+    overviewX,
+    overviewY,
+    overviewMmW,
+    overviewMmH,
+    0,
+    0
+  );
 
-      const startRow = p * cellsPerPageH;
-      const endRow = Math.min(startRow + cellsPerPageH, height);
-      const tileH = endRow - startRow;
+  // Detailed pages follow established printed-chart conventions: repeated
+  // edge cells, global coordinates and stronger lines every ten stitches.
+  const tileWidth = 60;
+  const tileHeight = 80;
+  const overlap = 10;
+  const columnStarts = createTileStarts(width, tileWidth, overlap);
+  const rowStarts = createTileStarts(height, tileHeight, overlap);
+  const totalTiles = columnStarts.length * rowStarts.length;
+  const tileGridX = margin + 8;
+  const tileGridY = 24;
+  const tileMaxW = pageW - tileGridX - margin;
+  const tileMaxH = pageH - tileGridY - 19;
+  const tileCellMm = Math.min(tileMaxW / tileWidth, tileMaxH / tileHeight);
+
+  let tileNumber = 0;
+  for (let row = 0; row < rowStarts.length; row++) {
+    for (let col = 0; col < columnStarts.length; col++) {
+      doc.addPage();
+      tileNumber += 1;
+
+      const startX = columnStarts[col];
+      const startY = rowStarts[row];
+      const endX = Math.min(startX + tileWidth, width);
+      const endY = Math.min(startY + tileHeight, height);
+      const actualW = endX - startX;
+      const actualH = endY - startY;
 
       const tileCanvas = document.createElement("canvas");
-      tileCanvas.width = fullCanvas.width;
-      tileCanvas.height = tileH * cellSizePx;
+      tileCanvas.width = actualW * cellSizePx;
+      tileCanvas.height = actualH * cellSizePx;
       const tileCtx = tileCanvas.getContext("2d")!;
       tileCtx.drawImage(
         fullCanvas,
+        startX * cellSizePx,
+        startY * cellSizePx,
+        actualW * cellSizePx,
+        actualH * cellSizePx,
         0,
-        startRow * cellSizePx,
-        fullCanvas.width,
-        tileH * cellSizePx,
         0,
-        0,
-        fullCanvas.width,
-        tileH * cellSizePx
+        actualW * cellSizePx,
+        actualH * cellSizePx
       );
 
-      const tileMmH = tileH * mmPerCell;
+      // The repeated edge is shaded, as in printed commercial charts. It is
+      // reference context only and must not be stitched a second time.
+      tileCtx.fillStyle = "rgba(96, 82, 70, 0.16)";
+      if (col > 0) {
+        tileCtx.fillRect(
+          0,
+          0,
+          Math.min(overlap, actualW) * cellSizePx,
+          tileCanvas.height
+        );
+      }
+      if (row > 0) {
+        tileCtx.fillRect(
+          0,
+          0,
+          tileCanvas.width,
+          Math.min(overlap, actualH) * cellSizePx
+        );
+      }
+
+      const actualMmW = actualW * tileCellMm;
+      const actualMmH = actualH * tileCellMm;
+
+      doc.setFont("NotoSans", "bold");
+      doc.setFontSize(11);
+      doc.setTextColor(60, 40, 30);
+      doc.text(`Фрагмент ${tileNumber} из ${totalTiles}`, margin, margin + 3);
+      doc.setFont("NotoSans", "normal");
+      doc.setFontSize(7);
+      doc.setTextColor(110, 90, 75);
+      doc.text(
+        `Строки ${startY + 1}-${endY} \u00B7 столбцы ${startX + 1}-${endX}`,
+        pageW - margin,
+        margin + 3,
+        { align: "right" }
+      );
+
       doc.addImage(
         tileCanvas.toDataURL("image/png"),
         "PNG",
-        margin,
-        margin,
-        gridMmW,
-        tileMmH
+        tileGridX,
+        tileGridY,
+        actualMmW,
+        actualMmH
+      );
+      drawVectorGrid(
+        doc,
+        actualW,
+        actualH,
+        tileGridX,
+        tileGridY,
+        actualMmW,
+        actualMmH,
+        startX,
+        startY
       );
 
-      drawVectorGrid(doc, width, tileH, margin, gridMmW, tileMmH, startRow);
+      doc.setDrawColor(105, 90, 75);
+      doc.setLineWidth(0.35);
+      doc.setLineDashPattern([1.2, 0.8], 0);
+      if (col > 0 && actualW > overlap) {
+        const overlapX = tileGridX + overlap * tileCellMm;
+        doc.line(overlapX, tileGridY, overlapX, tileGridY + actualMmH);
+      }
+      if (row > 0 && actualH > overlap) {
+        const overlapY = tileGridY + overlap * tileCellMm;
+        doc.line(tileGridX, overlapY, tileGridX + actualMmW, overlapY);
+      }
+      doc.setLineDashPattern([], 0);
 
       doc.setFontSize(7);
-      doc.setTextColor(120, 100, 80);
-      doc.text(`${startRow + 1}\u2013${endRow}`, pageW - margin, pageH - 5, {
+      doc.setTextColor(100, 80, 60);
+      const footer =
+        row > 0 || col > 0
+          ? "Серая зона - нахлёст 10 клеток, не вышивайте её повторно"
+          : "Жирные линии и координаты отмечают каждый 10-й крестик";
+      doc.text(footer, margin, pageH - 8);
+      doc.text(`Лист ${row + 1}.${col + 1}`, pageW - margin, pageH - 8, {
         align: "right",
       });
     }
@@ -573,9 +706,10 @@ export async function exportPDF(
   for (const x of colSeps) doc.line(x, pageTop, x, yPos);
   doc.line(tableRight, pageTop, tableRight, yPos);
 
-  const pdfDataUrl = doc.output("datauristring");
+  const pdfBlob = doc.output("blob");
+  const pdfUrl = URL.createObjectURL(pdfBlob);
   const pdfA = document.createElement("a");
-  pdfA.href = pdfDataUrl;
+  pdfA.href = pdfUrl;
   pdfA.download = "patterncraft-schema.pdf";
   document.body.appendChild(pdfA);
   pdfA.click();
@@ -583,6 +717,7 @@ export async function exportPDF(
   await new Promise<void>((resolve) =>
     setTimeout(() => {
       document.body.removeChild(pdfA);
+      URL.revokeObjectURL(pdfUrl);
       resolve();
     }, 300)
   );
