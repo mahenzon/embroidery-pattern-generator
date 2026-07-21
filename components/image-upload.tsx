@@ -10,15 +10,9 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { demoImages, type DemoImage } from "@/lib/demo-images";
 
-const ACCEPTED_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/heic",
-  "image/heif",
-];
+const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-const ACCEPTED_EXTENSIONS = ".jpg,.jpeg,.png,.webp,.heic,.heif";
+const ACCEPTED_EXTENSIONS = ".jpg,.jpeg,.png,.webp";
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
 const STORAGE_KEY = "patterncraft-image";
 
@@ -69,15 +63,8 @@ export function ImageUpload() {
       setError(null);
 
       if (!ACCEPTED_TYPES.includes(file.type)) {
-        if (
-          !file.name.toLowerCase().endsWith(".heic") &&
-          !file.name.toLowerCase().endsWith(".heif")
-        ) {
-          setError(
-            "Неподдерживаемый формат. Используйте JPEG, PNG, WebP или HEIC."
-          );
-          return;
-        }
+        setError("Неподдерживаемый формат. Используйте JPEG, PNG или WebP.");
+        return;
       }
 
       if (file.size > MAX_FILE_SIZE) {
@@ -234,7 +221,7 @@ export function ImageUpload() {
             или перетащите изображение сюда
           </p>
           <p className="mt-4 text-xs text-amber-500/70">
-            JPEG, PNG, WebP, HEIC — до 20 МБ
+            JPEG, PNG или WebP — до 20 МБ
           </p>
           <input
             ref={fileInputRef}

@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { Palette, Image, Sliders, Download } from "lucide-react";
+import { Palette, Image as ImageIcon, Sliders, Download } from "lucide-react";
 
 const steps = [
   {
-    icon: Image,
+    icon: ImageIcon,
     title: "Загрузите фото",
     description:
       "Выберите изображение с устройства или из каталога демо-картинок",
@@ -43,7 +43,7 @@ export default function HomePage() {
             prefetch={true}
             className="card-craft-hover inline-flex items-center gap-2.5 rounded-2xl bg-gradient-to-r from-amber-600 to-orange-500 px-8 py-4 text-base font-semibold text-white shadow-lg shadow-amber-200"
           >
-            <Image className="h-5 w-5" />
+            <ImageIcon className="h-5 w-5" />
             Загрузить изображение
           </Link>
         </div>

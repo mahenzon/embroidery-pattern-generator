@@ -1386,5 +1386,9 @@ tasks:
       - Typecheck, lint и production build проходят без ошибок
     depends_on: []
     related_feature: Загрузка и кадрирование изображения
-    status: pending
-    summary: null
+    status: completed
+    summary: "Удалена runtime-зависимость от Google Fonts: интерфейс использует
+      системный sans-serif. Добавлены SVG-иконка приложения и настоящий
+      favicon.ico, Lucide Image переименован в ImageIcon для устранения
+      lint-конфликта, а загрузчик теперь честно принимает и показывает только
+      браузерные JPEG, PNG и WebP."

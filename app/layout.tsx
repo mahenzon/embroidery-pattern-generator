@@ -1,13 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import "./globals.css";
-import { Geist } from "next/font/google";
-import { cn } from "@/lib/utils";
 import { Sparkles } from "lucide-react";
 import { BridgeProvider } from "@/components/bridge-provider";
 import { Toaster } from "@/components/ui/sonner";
-
-const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 
 const appName = "PatternCraft";
 
@@ -22,7 +18,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ru" className={cn("font-sans", geist.variable)}>
+    <html lang="ru" className="font-sans">
       <body className="antialiased min-h-screen bg-background flex flex-col">
         <BridgeProvider />
         <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-md">
