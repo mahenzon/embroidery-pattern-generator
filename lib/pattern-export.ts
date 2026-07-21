@@ -247,17 +247,8 @@ export function exportPNG(previewData: PreviewData): Promise<void> {
       );
 
       const dataUrl = gridCanvas.toDataURL("image/png");
-      const parts = dataUrl.split(",");
-      const binary = atob(parts[1]);
-      const array = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) {
-        array[i] = binary.charCodeAt(i);
-      }
-      const blob = new Blob([array], { type: "image/png" });
-
-      const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = url;
+      a.href = dataUrl;
       a.download = "patterncraft-schema.png";
       document.body.appendChild(a);
       a.click();
@@ -461,10 +452,9 @@ export function exportPDF(
         yPos += rowH + 2;
       }
 
-      const pdfBlob = doc.output("blob");
-      const pdfUrl = URL.createObjectURL(pdfBlob);
+      const pdfDataUrl = doc.output("datauristring");
       const pdfA = document.createElement("a");
-      pdfA.href = pdfUrl;
+      pdfA.href = pdfDataUrl;
       pdfA.download = "patterncraft-schema.pdf";
       document.body.appendChild(pdfA);
       pdfA.click();
