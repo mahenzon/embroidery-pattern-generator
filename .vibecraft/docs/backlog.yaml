@@ -898,8 +898,13 @@ tasks:
         listener'
     depends_on: []
     related_feature: Предпросмотр готовой схемы
-    status: pending
-    summary: null
+    status: completed
+    summary: "Исправлена ошибка 'Unable to preventDefault inside passive event
+      listener' при зуме колёсиком мыши на странице предпросмотра. Вместо
+      React onWheelCapture (который использует passive listener по умолчанию)
+      добавлен ручной addEventListener с { passive: false } через useRef и
+      useEffect в components/pattern-preview.tsx. Так e.preventDefault()
+      работает без предупреждений браузера."
   - id: task-037
     phase: mvp
     title: Доработать PDF экспорт для совместимости с Cross Stitch Paradise

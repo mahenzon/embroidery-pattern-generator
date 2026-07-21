@@ -115,6 +115,7 @@ export function PatternPreview() {
   const router = useRouter();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const offscreenRef = useRef<HTMLCanvasElement | null>(null);
+  const wheelContainerRef = useRef<HTMLDivElement>(null);
 
   const [previewData] = useState<PreviewData | null>(() => {
     try {
@@ -233,13 +234,20 @@ export function PatternPreview() {
     }
   }, [previewData, zoom, showSymbols, buildOffscreen]);
 
-  const handleWheel = useCallback((e: React.WheelEvent) => {
+  const handleWheel = useCallback((e: WheelEvent) => {
     e.preventDefault();
     setZoomIndex((prev) => {
       const delta = e.deltaY > 0 ? -1 : 1;
       return Math.max(0, Math.min(ZOOM_STEPS.length - 1, prev + delta));
     });
   }, []);
+
+  useEffect(() => {
+    const el = wheelContainerRef.current;
+    if (!el) return;
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    return () => el.removeEventListener("wheel", handleWheel);
+  }, [handleWheel]);
 
   const zoomIn = () =>
     setZoomIndex((p) => Math.min(ZOOM_STEPS.length - 1, p + 1));
@@ -282,8 +290,8 @@ export function PatternPreview() {
       <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
         <div className="min-w-0">
           <div
+            ref={wheelContainerRef}
             className="gradient-card-craft overflow-hidden rounded-2xl shadow-sm ring-1 ring-amber-200/40"
-            onWheelCapture={handleWheel}
           >
             <div className="flex items-center justify-between border-b border-amber-200/40 px-4 py-2">
               <div className="flex items-center gap-1">
