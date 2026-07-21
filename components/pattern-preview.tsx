@@ -352,8 +352,10 @@ export function PatternPreview() {
                 ref={canvasRef}
                 style={{
                   imageRendering: "pixelated",
+                  width: "100%",
                   maxWidth: "100%",
                   height: "auto",
+                  display: "block",
                   aspectRatio: `${previewData.width} / ${previewData.height}`,
                 }}
               />

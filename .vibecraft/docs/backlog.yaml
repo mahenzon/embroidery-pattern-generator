@@ -966,8 +966,15 @@ tasks:
       - Предпросмотр выглядит как пиксель-арт, а не растянутая картинка
     depends_on: []
     related_feature: Предпросмотр готовой схемы
-    status: pending
-    summary: null
+    status: completed
+    summary: "Исправлен растянутый предпросмотр на странице экспорта
+      (components/pattern-preview.tsx:353-361). Причина: canvas (replaced element)
+      не имел явного CSS width и display: block — в flex-контейнере intrinsic
+      размеры из canvas.width/canvas.height доминировали, из-за чего maxWidth:
+      100% не всегда корректно ограничивал ширину, и canvas растягивался. Решение:
+      добавлены width: 100%, display: block, maxWidth: 100% — canvas теперь
+      явно заполняет контейнер по ширине, а aspectRatio + height: auto сохраняют
+      правильные пропорции. Typecheck, lint, build проходят без ошибок."
   - id: task-040
     phase: mvp
     title: Не считать канву в количестве крестиков
