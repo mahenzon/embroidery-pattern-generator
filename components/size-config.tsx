@@ -105,6 +105,7 @@ export function SizeConfig() {
   const [canvasColor, setCanvasColor] = useState<CanvasColorOption>(
     CANVAS_COLORS[0]
   );
+  const [embroiderCanvas, setEmbroiderCanvas] = useState(false);
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -405,6 +406,33 @@ export function SizeConfig() {
           </p>
         </div>
 
+        <div className="mb-6">
+          <div className="flex items-center justify-between rounded-xl bg-amber-50 px-4 py-3 ring-1 ring-amber-200/40">
+            <div>
+              <label className="text-sm font-medium text-amber-900">
+                Вышивать канву
+              </label>
+              <p className="text-xs text-amber-600/70">
+                {embroiderCanvas
+                  ? "Белые участки будут вышиты ближайшим DMC-цветом"
+                  : "Канва остаётся незашитой"}
+              </p>
+            </div>
+            <button
+              onClick={() => setEmbroiderCanvas((v) => !v)}
+              className={`relative h-6 w-11 rounded-full transition-colors ${
+                embroiderCanvas ? "bg-amber-600" : "bg-amber-200"
+              }`}
+            >
+              <span
+                className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+                  embroiderCanvas ? "translate-x-5" : "translate-x-0"
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+
         <div className="rounded-xl bg-gradient-to-r from-amber-100 to-orange-50 px-5 py-4 text-center ring-1 ring-amber-200/40">
           <div className="text-xs font-medium uppercase tracking-wider text-amber-600/70">
             Размер готовой вышивки
@@ -459,6 +487,10 @@ export function SizeConfig() {
                 g: canvasColor.g,
                 b: canvasColor.b,
               })
+            );
+            sessionStorage.setItem(
+              "patterncraft-embroider-canvas",
+              String(embroiderCanvas)
             );
             router.push("/upload?step=colors");
           }}

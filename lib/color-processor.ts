@@ -343,6 +343,7 @@ export interface ProcessOptions {
   minIslandSize?: number;
   colorFrequencies?: Record<string, number>;
   canvasColor?: DmcColor;
+  ignoreCanvas?: boolean;
 }
 
 export interface ProcessResult {
@@ -501,22 +502,28 @@ export function processImage(
   const pixels: { r: number; g: number; b: number }[] = [];
   const isCanvas = new Uint8Array(totalPixels);
 
+  const shouldIgnoreCanvas = options?.ignoreCanvas !== false;
+
   for (let i = 0; i < totalPixels; i++) {
     const idx = i * 4;
     const r = data[idx],
       g = data[idx + 1],
       b = data[idx + 2];
     pixels.push({ r, g, b });
-    const plab = getRgbLab(r, g, b);
-    const isCanvasByDeltaE =
-      deltaE76Sq(plab, canvasLab) < canvasDeltaEThreshold;
-    const isCanvasByLightness =
-      plab.l > canvasLightnessThreshold &&
-      plab.a * plab.a + plab.b * plab.b < canvasChromaThresholdSq;
-    isCanvas[i] = isCanvasByDeltaE || isCanvasByLightness ? 1 : 0;
+    if (shouldIgnoreCanvas) {
+      const plab = getRgbLab(r, g, b);
+      const isCanvasByDeltaE =
+        deltaE76Sq(plab, canvasLab) < canvasDeltaEThreshold;
+      const isCanvasByLightness =
+        plab.l > canvasLightnessThreshold &&
+        plab.a * plab.a + plab.b * plab.b < canvasChromaThresholdSq;
+      isCanvas[i] = isCanvasByDeltaE || isCanvasByLightness ? 1 : 0;
+    }
   }
 
-  const foregroundPixels = pixels.filter((_, i) => !isCanvas[i]);
+  const foregroundPixels = shouldIgnoreCanvas
+    ? pixels.filter((_, i) => !isCanvas[i])
+    : pixels;
 
   const mapped = new Uint8ClampedArray(data.length);
 
@@ -596,7 +603,7 @@ export function processImage(
       g = data[idx + 1],
       b = data[idx + 2];
 
-    if (isCanvas[i]) {
+    if (shouldIgnoreCanvas && isCanvas[i]) {
       mapped[idx] = canvasColor.r;
       mapped[idx + 1] = canvasColor.g;
       mapped[idx + 2] = canvasColor.b;
@@ -605,10 +612,11 @@ export function processImage(
     }
 
     const plab = getRgbLab(r, g, b);
-    const nearCanvas =
+    if (
+      shouldIgnoreCanvas &&
       plab.l > canvasLightnessThreshold &&
-      plab.a * plab.a + plab.b * plab.b < canvasChromaThresholdSq;
-    if (nearCanvas) {
+      plab.a * plab.a + plab.b * plab.b < canvasChromaThresholdSq
+    ) {
       mapped[idx] = canvasColor.r;
       mapped[idx + 1] = canvasColor.g;
       mapped[idx + 2] = canvasColor.b;
@@ -706,7 +714,7 @@ export function processImage(
 
   const sortedDmc = Array.from(colorCounts.entries())
     .map(([key, count]) => {
-      if (key === canvasRgbKey) {
+      if (shouldIgnoreCanvas && key === canvasRgbKey) {
         return { dmc: canvasColor, count };
       }
       const dmc =
@@ -717,8 +725,8 @@ export function processImage(
       return { dmc, count };
     })
     .sort((a, b) => {
-      if (a.dmc.number === "canvas") return -1;
-      if (b.dmc.number === "canvas") return 1;
+      if (shouldIgnoreCanvas && a.dmc.number === "canvas") return -1;
+      if (shouldIgnoreCanvas && b.dmc.number === "canvas") return 1;
       return b.count - a.count;
     });
 

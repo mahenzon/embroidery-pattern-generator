@@ -60,6 +60,11 @@ export function PaletteConfig() {
     }
   });
 
+  const [ignoreCanvas] = useState(() => {
+    const raw = sessionStorage.getItem("patterncraft-embroider-canvas");
+    return raw !== "true";
+  });
+
   const [knownColors, setKnownColors] = useState<PaletteColor[]>([]);
 
   useEffect(() => {
@@ -120,6 +125,9 @@ export function PaletteConfig() {
         if (canvasColor) {
           options.canvasColor = canvasColor;
         }
+        if (!ignoreCanvas) {
+          options.ignoreCanvas = false;
+        }
 
         const proc = processImage(sourceData, numColors, options);
 
@@ -179,6 +187,7 @@ export function PaletteConfig() {
     detailThreshold,
     colorFrequencies,
     canvasColor,
+    ignoreCanvas,
   ]);
 
   useEffect(() => {
