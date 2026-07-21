@@ -1,4 +1,5 @@
 import jsPDF from "jspdf";
+import { NOTO_SANS_REGULAR_BASE64, NOTO_SANS_BOLD_BASE64 } from "./fonts";
 
 interface SerializedDmcColor {
   number: string;
@@ -89,64 +90,11 @@ function formatTime(totalHours: number): string {
   return `${hours} ч ${mins} мин`;
 }
 
-const FONT_URLS = [
-  "https://cdn.jsdelivr.net/gh/google/fonts/ofl/notosans/NotoSans-Regular.ttf",
-  "https://github.com/google/fonts/raw/main/ofl/notosans/NotoSans-Regular.ttf",
-  "https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/NotoSans-Regular.ttf",
-];
-
-const FONT_BOLD_URLS = [
-  "https://cdn.jsdelivr.net/gh/google/fonts/ofl/notosans/NotoSans-Bold.ttf",
-  "https://github.com/google/fonts/raw/main/ofl/notosans/NotoSans-Bold.ttf",
-  "https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/NotoSans-Bold.ttf",
-];
-
-async function loadCyrillicFont(doc: jsPDF): Promise<boolean> {
-  const toBase64 = (buf: ArrayBuffer) => {
-    const bytes = new Uint8Array(buf);
-    let binary = "";
-    for (let i = 0; i < bytes.length; i++) {
-      binary += String.fromCharCode(bytes[i]);
-    }
-    return btoa(binary);
-  };
-
-  const tryFetch = async (urls: string[]): Promise<ArrayBuffer | null> => {
-    for (const url of urls) {
-      try {
-        const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
-        if (res.ok) return await res.arrayBuffer();
-      } catch {
-        continue;
-      }
-    }
-    return null;
-  };
-
-  try {
-    const [regularBuffer, boldBuffer] = await Promise.all([
-      tryFetch(FONT_URLS),
-      tryFetch(FONT_BOLD_URLS),
-    ]);
-    if (!regularBuffer || !boldBuffer) {
-      console.warn(
-        "[pattern-export] Не удалось загрузить кириллический шрифт Noto Sans. Текст в PDF может отображаться некорректно."
-      );
-      return false;
-    }
-
-    doc.addFileToVFS("NotoSans-Regular.ttf", toBase64(regularBuffer));
-    doc.addFileToVFS("NotoSans-Bold.ttf", toBase64(boldBuffer));
-    doc.addFont("NotoSans-Regular.ttf", "NotoSans", "normal");
-    doc.addFont("NotoSans-Bold.ttf", "NotoSans", "bold");
-
-    return true;
-  } catch {
-    console.warn(
-      "[pattern-export] Не удалось загрузить кириллический шрифт Noto Sans. Текст в PDF может отображаться некорректно."
-    );
-    return false;
-  }
+function loadCyrillicFont(doc: jsPDF): void {
+  doc.addFileToVFS("NotoSans-Regular.ttf", NOTO_SANS_REGULAR_BASE64);
+  doc.addFileToVFS("NotoSans-Bold.ttf", NOTO_SANS_BOLD_BASE64);
+  doc.addFont("NotoSans-Regular.ttf", "NotoSans", "normal");
+  doc.addFont("NotoSans-Bold.ttf", "NotoSans", "bold");
 }
 
 function buildPixelCanvas(
@@ -348,7 +296,7 @@ export async function exportPDF(
     unit: "mm",
   });
 
-  await loadCyrillicFont(doc);
+  loadCyrillicFont(doc);
   doc.setFont("NotoSans", "normal");
 
   const pageW = doc.internal.pageSize.getWidth();
