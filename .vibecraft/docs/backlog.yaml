@@ -829,8 +829,12 @@ tasks:
         listener'
     depends_on: []
     related_feature: Предпросмотр готовой схемы
-    status: pending
-    summary: null
+    status: completed
+    summary:
+      "Замена onWheel на onWheelCapture в components/pattern-preview.tsx:286.
+      Capture-фаза wheel-события не помечена как passive, поэтому
+      preventDefault() работает без предупреждения. Typecheck, lint и build
+      проходят без ошибок."
   - id: task-034
     phase: mvp
     title: Доработать PDF экспорт для совместимости с Cross Stitch Paradise

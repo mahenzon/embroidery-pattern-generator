@@ -283,7 +283,7 @@ export function PatternPreview() {
         <div className="min-w-0">
           <div
             className="gradient-card-craft overflow-hidden rounded-2xl shadow-sm ring-1 ring-amber-200/40"
-            onWheel={handleWheel}
+            onWheelCapture={handleWheel}
           >
             <div className="flex items-center justify-between border-b border-amber-200/40 px-4 py-2">
               <div className="flex items-center gap-1">
