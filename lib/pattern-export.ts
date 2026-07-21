@@ -417,14 +417,14 @@ export async function exportPDF(
 
   const rowH = 7;
   const swatchSize = 7;
-  const swatchX = margin + 3;
-  const gapAfterSwatch = 10;
+  const swatchX = margin + 5;
+  const gapAfterSwatch = 14;
   const symbolCenterX = swatchX + swatchSize / 2;
   const colorHeaderX = swatchX + swatchSize + gapAfterSwatch;
-  const numberX = swatchX + swatchSize + gapAfterSwatch + 20;
-  const countX = numberX + 20;
+  const numberX = colorHeaderX + 16;
+  const countX = numberX + 18;
   const nameX = countX + 20;
-  const nameWidth = 55;
+  const nameWidth = 50;
 
   const tableLeft = margin + 0.5;
   const tableRight = nameX + nameWidth;
@@ -503,7 +503,7 @@ export async function exportPDF(
       lum > 140 ? 30 : 245
     );
     doc.setFontSize(9);
-    doc.setFont("courier", "bold");
+    doc.setFont("NotoSans", "bold");
     doc.text(symbol, sx + swatchSize / 2, sy + swatchSize / 2 + 1.5, {
       align: "center",
     });
