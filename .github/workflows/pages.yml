@@ -33,7 +33,7 @@ jobs:
       - name: Select site path
         shell: bash
         env:
-          REPOSITORY: ${{ github.repository }}
+          REPOSITORY: ${{ github.event.repository.full_name || github.repository }}
           PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
