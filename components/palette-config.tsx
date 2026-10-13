@@ -21,13 +21,25 @@ import {
   type PaletteColor,
   type ProcessOptions,
 } from "@/lib/color-processor";
-import type { DmcColor } from "@/lib/dmc-colors";
+import { DMC_COLORS, type DmcColor } from "@/lib/dmc-colors";
+import { toast } from "sonner";
+import {
+  canvasColorSchema,
+  paletteSettingsSchema,
+  readSession,
+  readSettings,
+  sizeSettingsSchema,
+  writeSession,
+} from "@/lib/pattern-state";
 
 export function PaletteConfig() {
   const router = useRouter();
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  const [numColors, setNumColors] = useState(12);
+  const [saved] = useState(() =>
+    readSettings("patterncraft-palette-settings", paletteSettingsSchema)
+  );
+  const [numColors, setNumColors] = useState(saved?.numColors ?? 12);
   const [result, setResult] = useState<{
     colors: PaletteColor[];
     dataUrl: string;
@@ -43,44 +55,46 @@ export function PaletteConfig() {
   const counterRef = useRef(0);
   const pixelIndicesRef = useRef<Uint8Array | null>(null);
 
-  const [detailThreshold, setDetailThreshold] = useState(4);
+  const [detailThreshold, setDetailThreshold] = useState(
+    saved?.detailThreshold ?? 4
+  );
   const [colorFrequencies, setColorFrequencies] = useState<
     Record<string, number>
-  >({});
+  >(saved?.colorFrequencies ?? {});
   const freqsInitializedRef = useRef(false);
 
   const [canvasColor] = useState<DmcColor | undefined>(() => {
-    const raw = sessionStorage.getItem("patterncraft-canvas-color");
-    if (!raw) return undefined;
-    try {
-      const { r, g, b } = JSON.parse(raw);
-      return { number: "canvas", name: "Канва", r, g, b };
-    } catch {
-      return undefined;
-    }
+    const color = readSettings("patterncraft-canvas-color", canvasColorSchema);
+    return color ? { number: "canvas", name: "Канва", ...color } : undefined;
   });
 
   const [ignoreCanvas] = useState(() => {
-    const raw = sessionStorage.getItem("patterncraft-embroider-canvas");
+    const raw = readSession("patterncraft-embroider-canvas");
     return raw !== "true";
   });
 
-  const [knownColors, setKnownColors] = useState<PaletteColor[]>([]);
+  const [knownColors, setKnownColors] = useState<PaletteColor[]>(() =>
+    DMC_COLORS.filter(
+      (color) => color.number in (saved?.colorFrequencies ?? {})
+    ).map((dmc) => ({ dmc, count: 0 }))
+  );
 
   useEffect(() => {
-    const img = sessionStorage.getItem("patterncraft-image");
-    const w = sessionStorage.getItem("patterncraft-stitch-width");
-    const h = sessionStorage.getItem("patterncraft-stitch-height");
+    const img = readSession("patterncraft-image");
+    const settings = readSettings(
+      "patterncraft-size-settings",
+      sizeSettingsSchema
+    );
 
-    if (!img || !w || !h) {
-      router.replace("/upload");
+    if (!img || !settings) {
+      router.replace("/upload?step=size");
       return;
     }
 
     setImageSrc(img);
     setStitchDims({
-      width: Number.parseInt(w, 10),
-      height: Number.parseInt(h, 10),
+      width: settings.width,
+      height: settings.height,
     });
   }, [router]);
 
@@ -88,10 +102,13 @@ export function PaletteConfig() {
     if (!imageSrc || !stitchDims) return;
 
     const currentRun = ++counterRef.current;
+    const counter = counterRef;
     setIsProcessing(true);
+    pixelIndicesRef.current = null;
 
     const run = async () => {
       try {
+        writeSession({ "patterncraft-preview": null });
         const img = new window.Image();
         await new Promise<void>((resolve, reject) => {
           img.onload = () => resolve();
@@ -151,7 +168,6 @@ export function PaletteConfig() {
           const key = `${pxData[idx]},${pxData[idx + 1]},${pxData[idx + 2]}`;
           indices[i] = colorLookup.get(key) ?? 0;
         }
-        pixelIndicesRef.current = indices;
 
         if (currentRun !== counterRef.current) return;
 
@@ -164,6 +180,7 @@ export function PaletteConfig() {
 
         if (currentRun !== counterRef.current) return;
 
+        pixelIndicesRef.current = indices;
         setResult({
           colors: proc.colors,
           dataUrl,
@@ -171,7 +188,13 @@ export function PaletteConfig() {
           height: proc.height,
         });
       } catch {
-        /* ignore */
+        if (currentRun === counterRef.current) {
+          pixelIndicesRef.current = null;
+          setResult(null);
+          toast.error(
+            "Не удалось обработать изображение. Измените настройки или выберите меньшее изображение."
+          );
+        }
       } finally {
         if (currentRun === counterRef.current) {
           setIsProcessing(false);
@@ -180,6 +203,9 @@ export function PaletteConfig() {
     };
 
     run();
+    return () => {
+      counter.current++;
+    };
   }, [
     imageSrc,
     stitchDims,
@@ -196,6 +222,7 @@ export function PaletteConfig() {
       const prevMap = new Map(prev.map((c) => [c.dmc.number, c]));
       let changed = false;
       for (const c of result.colors) {
+        if (c.dmc.number === "canvas") continue;
         const existing = prevMap.get(c.dmc.number);
         if (!existing || existing.count !== c.count) {
           changed = true;
@@ -232,6 +259,7 @@ export function PaletteConfig() {
 
     const freqs: Record<string, number> = {};
     for (const c of result.colors) {
+      if (c.dmc.number === "canvas") continue;
       freqs[c.dmc.number] = 100;
     }
     setColorFrequencies((prev) => {
@@ -248,17 +276,23 @@ export function PaletteConfig() {
   }, [result]);
 
   const handleSliderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    pixelIndicesRef.current = null;
+    setIsProcessing(true);
     setNumColors(Number(e.target.value));
   };
 
   const handleDetailThresholdChange = (
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
+    pixelIndicesRef.current = null;
+    setIsProcessing(true);
     setDetailThreshold(Number(e.target.value));
   };
 
   const handleFrequencyChange = useCallback(
     (dmcNumber: string, value: number) => {
+      pixelIndicesRef.current = null;
+      setIsProcessing(true);
       setColorFrequencies((prev) => ({ ...prev, [dmcNumber]: value }));
     },
     []
@@ -279,7 +313,9 @@ export function PaletteConfig() {
     const resultSet = new Set(result.colors.map((c) => c.dmc.number));
     const excluded = knownColors.filter((c) => !resultSet.has(c.dmc.number));
     const mapped = [
-      ...result.colors.map((c) => ({ color: c, excluded: false })),
+      ...result.colors
+        .filter((c) => c.dmc.number !== "canvas")
+        .map((c) => ({ color: c, excluded: false })),
       ...excluded.map((c) => ({ color: c, excluded: true })),
     ];
     mapped.sort((a, b) => {
@@ -323,6 +359,7 @@ export function PaletteConfig() {
           <div className="mb-1 flex items-center gap-3">
             <input
               type="range"
+              aria-label="Количество цветов DMC"
               min={1}
               max={50}
               step={1}
@@ -363,6 +400,7 @@ export function PaletteConfig() {
                     </div>
                     <input
                       type="range"
+                      aria-label="Порог детализации"
                       min={1}
                       max={20}
                       step={1}
@@ -411,6 +449,7 @@ export function PaletteConfig() {
                               </span>
                               <input
                                 type="range"
+                                aria-label={`Частота цвета DMC ${c.dmc.number}`}
                                 min={0}
                                 max={100}
                                 step={1}
@@ -484,7 +523,13 @@ export function PaletteConfig() {
               <div className="mb-3 flex items-center gap-2">
                 <Palette className="h-4 w-4 text-amber-600" />
                 <span className="text-sm font-medium text-amber-900">
-                  Цвета DMC ({result.colors.length})
+                  Цвета DMC (
+                  {
+                    result.colors.filter(
+                      (color) => color.dmc.number !== "canvas"
+                    ).length
+                  }
+                  )
                 </span>
               </div>
 
@@ -552,7 +597,21 @@ export function PaletteConfig() {
       <div className="mt-6 flex gap-3">
         <Button
           variant="outline"
-          onClick={() => router.push("/upload?step=size")}
+          onClick={() => {
+            try {
+              const settings = paletteSettingsSchema.parse({
+                numColors,
+                detailThreshold,
+                colorFrequencies,
+              });
+              writeSession({
+                "patterncraft-palette-settings": JSON.stringify(settings),
+              });
+              router.push("/upload?step=size");
+            } catch {
+              toast.error("Не удалось сохранить настройки палитры.");
+            }
+          }}
           className="flex-1 gap-2 rounded-xl text-sm"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -562,29 +621,41 @@ export function PaletteConfig() {
           disabled={!result || isProcessing}
           onClick={() => {
             if (!result || !pixelIndicesRef.current) return;
-            const cc = sessionStorage.getItem("patterncraft-canvas-count");
-            const canvasCount = cc ? Number.parseInt(cc, 10) : 18;
-            const previewData = {
-              width: result.width,
-              height: result.height,
-              pixelIndices: Array.from(pixelIndicesRef.current),
-              colors: result.colors.map((c) => ({
-                dmc: {
-                  number: c.dmc.number,
-                  name: c.dmc.name,
-                  r: c.dmc.r,
-                  g: c.dmc.g,
-                  b: c.dmc.b,
-                },
-                count: c.count,
-              })),
-              canvasCount,
-            };
-            sessionStorage.setItem(
-              "patterncraft-preview",
-              JSON.stringify(previewData)
-            );
-            router.push("/upload?step=preview");
+            try {
+              const settings = paletteSettingsSchema.parse({
+                numColors,
+                detailThreshold,
+                colorFrequencies,
+              });
+              const canvasCount =
+                readSettings("patterncraft-size-settings", sizeSettingsSchema)
+                  ?.canvasCount ?? 18;
+              const previewData = {
+                width: result.width,
+                height: result.height,
+                pixelIndices: Array.from(pixelIndicesRef.current),
+                colors: result.colors.map((c) => ({
+                  dmc: {
+                    number: c.dmc.number,
+                    name: c.dmc.name,
+                    r: c.dmc.r,
+                    g: c.dmc.g,
+                    b: c.dmc.b,
+                  },
+                  count: c.count,
+                })),
+                canvasCount,
+              };
+              writeSession({
+                "patterncraft-preview": JSON.stringify(previewData),
+                "patterncraft-palette-settings": JSON.stringify(settings),
+              });
+              router.push("/upload?step=preview");
+            } catch {
+              toast.error(
+                "Не удалось сохранить схему. Уменьшите размер изображения."
+              );
+            }
           }}
           className="flex-1 gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-500 text-sm shadow-lg shadow-amber-200"
         >
