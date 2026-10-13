@@ -10,16 +10,26 @@ Use Node.js 24 and npm. Install dependencies with `npm ci`.
 If `.env.docker` does not exist, copy `.env.docker.example` to it. The example
 configures the local DynamoDB container; keep real environment settings private.
 
-Start the development containers with `docker compose up -d`, then open
+Start the development containers with `docker compose up -d --build`, then open
 <http://localhost:8080>. On the installed Podman/Compose setup, the compatible
 startup command is:
 
 ```sh
-COMPOSE_BAKE=false DOCKER_BUILDKIT=0 docker compose up -d
+COMPOSE_BAKE=false DOCKER_BUILDKIT=0 docker compose up -d --build
 ```
 
 The app port is 8080. Existing DynamoDB and health-check infrastructure is used
 for Docker development; GitHub Pages is a separate static build.
+
+The dev image installs its own Linux dependencies; host `node_modules` stays
+separate. After changing `package.json` or the lockfile, rebuild the image and
+renew the app's dependency/build cache volumes:
+
+```sh
+COMPOSE_BAKE=false DOCKER_BUILDKIT=0 docker compose up -d --build --force-recreate --renew-anon-volumes app
+```
+
+This recreates the app and its caches while keeping the DynamoDB container.
 
 Run checks on the host:
 
@@ -37,6 +47,31 @@ The workflow targets `master`; make it the GitHub repository's default branch.
 requests targeting `master`, and builds and deploys on pushes to `master` or a
 manual run from that branch. Choose **GitHub Actions** in the repository's
 **Settings → Pages → Build and deployment → Source** before the first deploy.
+
+### First GitHub push
+
+The prepared destination is `mahenzon/embroidery-pattern-generator`. Local
+`origin` points to GitHub over SSH; the previous remote is retained as
+`sourcecraft`. GitHub CLI authentication is not needed for these steps:
+
+1. Create an empty GitHub repository named `embroidery-pattern-generator` under
+   `mahenzon`, without a README, license, or `.gitignore`. For GitHub Free,
+   choose public visibility.
+2. Push the existing commits:
+
+   ```sh
+   git push -u origin master
+   ```
+
+3. In GitHub **Settings → General → Default branch**, select `master`.
+4. In **Settings → Pages**, select **GitHub Actions** as the source.
+5. Open **Actions → Checks and GitHub Pages → Run workflow** and choose `master`.
+   Run this after enabling Pages if the initial push ran before configuration.
+
+The project-site URL will be
+<https://mahenzon.github.io/embroidery-pattern-generator/> once deployment
+succeeds. The hosted repository and Pages settings are changed by the person
+performing the push/setup; local preparation does not create or publish them.
 
 The hosted workflow obtains the site path from GitHub's Pages configuration,
 including custom domains. Pull-request checks infer the repository path. For a

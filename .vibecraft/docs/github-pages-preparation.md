@@ -1,9 +1,12 @@
 # GitHub Pages preparation
 
 The local branch is `master`. Previous fixes were committed by concern, followed
-by static export, Actions, and navigation changes. The SourceCraft `origin` is
-preserved. GitHub destination and authentication are required to change a
-remote repository's default branch.
+by static export, Actions, and navigation changes. The selected GitHub
+destination is `mahenzon/embroidery-pattern-generator`; local `origin` points
+to it over SSH. SourceCraft is preserved as the `sourcecraft` remote. The owner
+will create/push the GitHub repository and configure its default branch and
+Pages source manually, without GitHub CLI authentication. README contains the
+exact handoff steps.
 
 ## Implemented and checked
 
@@ -53,8 +56,8 @@ An initial reused container lacked the Node cache completion marker. The stale
 CI container was removed, and the rebuilt runner's installed Node/npm versions
 and marker were verified. The first full run then exposed `act` deriving
 `github.repository` from the SourceCraft origin. The workflow now prefers the
-event's repository metadata, with `github.repository` as fallback; the origin
-was preserved.
+event's repository metadata, with `github.repository` as fallback; the
+SourceCraft remote was preserved.
 
 All three events passed with `act 0.2.89` and the verified Node 24 runner:
 
@@ -79,13 +82,24 @@ credentials. No site was published during preparation.
 
 ## Local dev recovery
 
-The running Next.js dev process loaded the previous version before the host
-dependency update. Because development bind-mounts host `node_modules`, it now
-reports missing old Next internal modules and returns HTTP 500. The production
-build and exported artifact pass independently. Compose still reports the app
-as `Up`; AGENTS.md permits recreation only when it explicitly reports
-`unhealthy`. An exception for one `docker compose up -d --force-recreate app`
-was requested; no container was restarted without that exception.
+The previous dev process retained old Next.js internals after the dependency
+update. The owner explicitly authorized stopping/recreating containers as
+needed. Recreation loaded the patched Next version but exposed missing Linux
+Tailwind bindings: Docker had been sharing macOS host `node_modules`.
+
+The dev image now installs locked Linux dependencies and clears npm's download
+cache in the same layer. Compose isolates `/app/node_modules` from the host;
+dependency and Next build caches are renewed after manifest changes. The esbuild
+installer workaround is no longer needed. README documents the rebuild/renew
+command.
+
+The first image save ran out of Podman disk space. Only this task's failed
+builder and the broken app's generated cache were removed. DynamoDB and unrelated
+resources were preserved. The smaller image then built and the app started
+successfully. Home and the protected health route return HTTP 200. Live browser
+smoke passed demo upload, crop, size, palette, preview, PNG export, and reload,
+with no missing requests or browser errors. Host tests remain 15/15; Compose
+configuration and formatting checks pass. Lazarus reviewed the Docker fix.
 
 ## Primary sources
 
