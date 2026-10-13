@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
+import { toast } from "sonner";
+import { saveSource } from "@/lib/pattern-state";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { Upload, ImageIcon, X, Check, ArrowRight } from "lucide-react";
@@ -14,7 +16,6 @@ const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 const ACCEPTED_EXTENSIONS = ".jpg,.jpeg,.png,.webp";
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
-const STORAGE_KEY = "patterncraft-image";
 
 type Tab = "upload" | "demo";
 
@@ -28,6 +29,14 @@ const categoryLabels: Record<DemoImage["category"], string> = {
 export function ImageUpload() {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const selectionRef = useRef(0);
+  const [stored, setStored] = useState(false);
+  useEffect(
+    () => () => {
+      selectionRef.current++;
+    },
+    []
+  );
   const [tab, setTab] = useState<Tab>("upload");
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,10 +56,14 @@ export function ImageUpload() {
   const storeAndNavigate = useCallback(
     (dataUrl: string, fileName: string) => {
       try {
-        sessionStorage.setItem(STORAGE_KEY, dataUrl);
-        sessionStorage.setItem("patterncraft-image-name", fileName);
+        saveSource(dataUrl, fileName);
+        setStored(true);
       } catch {
+        setStored(false);
         setError("Не удалось сохранить изображение. Попробуйте другое.");
+        toast.error(
+          "Не удалось сохранить изображение. Попробуйте меньшее изображение."
+        );
         return;
       }
       router.push("/upload?step=crop");
@@ -60,6 +73,10 @@ export function ImageUpload() {
 
   const handleFile = useCallback(
     (file: File) => {
+      const selection = ++selectionRef.current;
+      setStored(false);
+      setPreview(null);
+      setLoadingDemoId(null);
       setError(null);
 
       if (!ACCEPTED_TYPES.includes(file.type)) {
@@ -75,13 +92,30 @@ export function ImageUpload() {
       setSelectedFileName(file.name);
 
       const reader = new FileReader();
-      reader.onload = (e) => {
+      reader.onload = async (e) => {
+        if (selection !== selectionRef.current) return;
         const dataUrl = e.target?.result as string;
+        try {
+          const image = new window.Image();
+          await new Promise<void>((resolve, reject) => {
+            image.onload = () => resolve();
+            image.onerror = () => reject(new Error("Invalid image"));
+            image.src = dataUrl;
+          });
+        } catch {
+          if (selection !== selectionRef.current) return;
+          setError("Не удалось открыть изображение. Выберите другой файл.");
+          toast.error("Не удалось открыть изображение. Выберите другой файл.");
+          return;
+        }
+        if (selection !== selectionRef.current) return;
         setPreview(dataUrl);
         storeAndNavigate(dataUrl, file.name);
       };
       reader.onerror = () => {
+        if (selection !== selectionRef.current) return;
         setError("Не удалось прочитать файл.");
+        toast.error("Не удалось прочитать файл.");
       };
       reader.readAsDataURL(file);
     },
@@ -90,8 +124,11 @@ export function ImageUpload() {
 
   const handleDemoSelect = useCallback(
     async (demo: DemoImage) => {
+      const selection = ++selectionRef.current;
+      setStored(false);
       setLoadingDemoId(demo.id);
       setError(null);
+      let dataUrl: string | undefined;
 
       try {
         const response = await fetch(demo.url);
@@ -99,30 +136,35 @@ export function ImageUpload() {
           throw new Error(`Failed to fetch demo image: ${response.status}`);
         }
         const blob = await response.blob();
-        const dataUrl = URL.createObjectURL(blob);
-
-        setPreview(dataUrl);
-        setSelectedFileName(demo.title);
+        const objectUrl = URL.createObjectURL(blob);
+        dataUrl = objectUrl;
 
         const canvas = document.createElement("canvas");
         const img = new window.Image();
         await new Promise<void>((resolve, reject) => {
           img.onload = () => resolve();
           img.onerror = () => reject(new Error("Failed to load image"));
-          img.src = dataUrl;
+          img.src = objectUrl;
         });
         canvas.width = img.width;
         canvas.height = img.height;
-        const ctx = canvas.getContext("2d")!;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("Canvas unavailable");
+        ctx.fillStyle = "#fcfbf8";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0);
         const dataUrlStr = canvas.toDataURL("image/jpeg", 0.92);
-        URL.revokeObjectURL(dataUrl);
-
+        if (selection !== selectionRef.current) return;
+        setPreview(dataUrlStr);
+        setSelectedFileName(demo.title);
         storeAndNavigate(dataUrlStr, demo.title);
       } catch {
+        if (selection !== selectionRef.current) return;
         setError("Не удалось загрузить демо-картинку. Попробуйте другую.");
+        toast.error("Не удалось загрузить демо-картинку. Попробуйте другую.");
       } finally {
-        setLoadingDemoId(null);
+        if (dataUrl) URL.revokeObjectURL(dataUrl);
+        if (selection === selectionRef.current) setLoadingDemoId(null);
       }
     },
     [storeAndNavigate]
@@ -158,6 +200,9 @@ export function ImageUpload() {
   );
 
   const handleReset = useCallback(() => {
+    selectionRef.current++;
+    setStored(false);
+    setLoadingDemoId(null);
     setPreview(null);
     setSelectedFileName(null);
     setError(null);
@@ -200,6 +245,15 @@ export function ImageUpload() {
 
       {tab === "upload" && !preview && (
         <div
+          role="button"
+          tabIndex={0}
+          aria-label="Выбрать изображение"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              fileInputRef.current?.click();
+            }
+          }}
           onDrop={handleDrop}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
@@ -226,6 +280,7 @@ export function ImageUpload() {
           <input
             ref={fileInputRef}
             type="file"
+            aria-label="Файл изображения"
             accept={ACCEPTED_EXTENSIONS}
             onChange={handleInputChange}
             className="hidden"
@@ -348,6 +403,7 @@ export function ImageUpload() {
           <div className="mt-6 flex justify-center">
             <Button
               size="lg"
+              disabled={!stored}
               onClick={() => router.push("/upload?step=crop")}
               className="gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-500 px-8 text-base shadow-lg shadow-amber-200"
             >

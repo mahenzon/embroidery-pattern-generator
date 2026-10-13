@@ -7,6 +7,8 @@ import type { Area, Point } from "react-easy-crop";
 import { Crop, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import { readSession, writeSession } from "@/lib/pattern-state";
 
 import "react-easy-crop/react-easy-crop.css";
 
@@ -37,11 +39,13 @@ function getPresetAspect(id: AspectPreset, imageAspect: number): number {
 
 export function ImageCropper() {
   const router = useRouter();
-  const [imageSrc] = useState<string | null>(() =>
-    sessionStorage.getItem("patterncraft-image")
+  const [imageSrc] = useState<string | null>(
+    () =>
+      readSession("patterncraft-original-image") ??
+      readSession("patterncraft-image")
   );
   const [imageName] = useState<string | null>(() =>
-    sessionStorage.getItem("patterncraft-image-name")
+    readSession("patterncraft-image-name")
   );
   const [crop, setCrop] = useState<Point>({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
@@ -50,6 +54,14 @@ export function ImageCropper() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [freeAspect, setFreeAspect] = useState(1);
   const cropPixelsRef = useRef<Area | null>(null);
+  const operationRef = useRef(0);
+
+  useEffect(() => {
+    const operations = operationRef;
+    return () => {
+      operations.current++;
+    };
+  }, []);
 
   useEffect(() => {
     if (!imageSrc) {
@@ -94,6 +106,7 @@ export function ImageCropper() {
   const handleConfirm = useCallback(async () => {
     if (!imageSrc || !cropPixelsRef.current || isProcessing) return;
     setIsProcessing(true);
+    const operation = ++operationRef.current;
 
     const pixels = cropPixelsRef.current;
     const img = new window.Image();
@@ -105,11 +118,15 @@ export function ImageCropper() {
         img.onerror = () => reject(new Error("Failed to load"));
         img.src = imageSrc;
       });
+      if (operation !== operationRef.current) return;
 
       const canvas = document.createElement("canvas");
       canvas.width = Math.round(pixels.width);
       canvas.height = Math.round(pixels.height);
-      const ctx = canvas.getContext("2d")!;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas unavailable");
+      ctx.fillStyle = "#fcfbf8";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(
         img,
         Math.round(pixels.x),
@@ -123,23 +140,32 @@ export function ImageCropper() {
       );
 
       const croppedDataUrl = canvas.toDataURL("image/jpeg", 0.92);
-      sessionStorage.setItem("patterncraft-image", croppedDataUrl);
       const cropAspect =
         pixels.width > 0 && pixels.height > 0
           ? pixels.width / pixels.height
           : aspect;
-      sessionStorage.setItem("patterncraft-aspect", String(cropAspect));
-      sessionStorage.setItem(
-        "patterncraft-aspect-label",
-        isFree ? `~${cropAspect.toFixed(2)}:1` : preset
-      );
+      if (operation !== operationRef.current) return;
+      writeSession({
+        "patterncraft-image": croppedDataUrl,
+        "patterncraft-aspect": String(cropAspect),
+        "patterncraft-aspect-label": isFree
+          ? `~${cropAspect.toFixed(2)}:1`
+          : preset,
+        "patterncraft-preview": null,
+      });
+      if (operation !== operationRef.current) return;
       router.push("/upload?step=size");
     } catch {
+      if (operation !== operationRef.current) return;
+      toast.error(
+        "Не удалось обработать или сохранить изображение. Попробуйте меньшее изображение."
+      );
       setIsProcessing(false);
     }
   }, [imageSrc, isProcessing, router, aspect, isFree, preset]);
 
   const handleCancel = useCallback(() => {
+    operationRef.current++;
     router.push("/upload");
   }, [router]);
 
@@ -215,6 +241,7 @@ export function ImageCropper() {
           </label>
           <input
             type="range"
+            aria-label="Соотношение сторон"
             min={0.25}
             max={4}
             step={0.05}
