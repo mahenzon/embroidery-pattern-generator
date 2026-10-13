@@ -4,7 +4,9 @@ RUN apk add --no-cache openssl
 
 WORKDIR /app
 
-# Код и node_modules будут примаунчены с хоста
+COPY package.json package-lock.json ./
+RUN npm ci && npm cache clean --force
+
 EXPOSE 8080
 
 CMD ["npm", "run", "dev:docker"]
