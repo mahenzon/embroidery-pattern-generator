@@ -19,6 +19,11 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { exportPNG, exportPDF } from "@/lib/pattern-export";
+import {
+  getPatternSymbols,
+  getRenderScale,
+  getFitScale,
+} from "@/lib/pattern-rendering";
 import { toast } from "sonner";
 
 interface SerializedDmcColor {
@@ -42,59 +47,6 @@ interface PreviewData {
   canvasCount: number;
 }
 
-const SYMBOLS = [
-  "\u25A0",
-  "\u25C6",
-  "\u25CF",
-  "\u2605",
-  "\u25B2",
-  "\u25BC",
-  "\u25C7",
-  "\u25CB",
-  "\u2660",
-  "\u2665",
-  "\u2666",
-  "\u2663",
-  "\u2606",
-  "\u25B3",
-  "\u25BD",
-  "\u25C8",
-  "\u2726",
-  "\u2736",
-  "\u2729",
-  "\u2733",
-  "\u2734",
-  "\u25CE",
-  "\u25A1",
-  "\u25AA",
-  "\u25AB",
-  "\u25AD",
-  "\u2661",
-  "\u2662",
-  "\u2664",
-  "\u2667",
-  "\u2B1C",
-  "\u2B1B",
-  "\u25A3",
-  "\u25A4",
-  "\u25A5",
-  "\u25A6",
-  "\u25A7",
-  "\u25A8",
-  "\u25A9",
-  "\u25D0",
-  "\u25D1",
-  "\u25C9",
-  "\u25CD",
-  "\u25CA",
-  "\u2756",
-  "\u2B24",
-  "\u25FE",
-  "\u25D7",
-  "\u25D6",
-  "\u25D4",
-];
-
 const ZOOM_STEPS = [4, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 36, 40];
 
 function formatTime(totalHours: number): string {
@@ -117,6 +69,7 @@ export function PatternPreview() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const offscreenRef = useRef<HTMLCanvasElement | null>(null);
   const wheelContainerRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
 
   const [previewData] = useState<PreviewData | null>(() => {
     try {
@@ -141,8 +94,9 @@ export function PatternPreview() {
     return saved ? Number.parseInt(saved, 10) : 100;
   });
   const [isExportingPDF, setIsExportingPDF] = useState(false);
+  const [fitZoom, setFitZoom] = useState<number | null>(null);
 
-  const zoom = ZOOM_STEPS[zoomIndex] ?? 14;
+  const zoom = fitZoom ?? ZOOM_STEPS[zoomIndex] ?? 14;
 
   useEffect(() => {
     if (!previewData && !initializedRef.current) {
@@ -195,9 +149,13 @@ export function PatternPreview() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const pixelSize = zoom;
-    const cw = previewData.width * pixelSize;
-    const ch = previewData.height * pixelSize;
+    const pixelSize = getRenderScale(
+      previewData.width,
+      previewData.height,
+      zoom
+    );
+    const cw = Math.floor(previewData.width * pixelSize);
+    const ch = Math.floor(previewData.height * pixelSize);
     canvas.width = cw;
     canvas.height = ch;
 
@@ -209,8 +167,9 @@ export function PatternPreview() {
 
     ctx.drawImage(offscreen, 0, 0, cw, ch);
 
-    if (showSymbols && pixelSize >= 10) {
-      const fontSize = Math.max(8, Math.round(pixelSize * 0.55));
+    if (showSymbols && zoom >= 10 && pixelSize >= 8) {
+      const symbols = getPatternSymbols(previewData.colors);
+      const fontSize = pixelSize * 0.55;
       ctx.font = `bold ${fontSize}px "Courier New", monospace`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -222,27 +181,38 @@ export function PatternPreview() {
           const idx = y * previewData.width + x;
           const ci = previewData.pixelIndices[idx];
           const c = previewData.colors[ci];
-          const symbol = SYMBOLS[ci % SYMBOLS.length];
+          const symbol = symbols[ci];
+          if (symbol === null) continue;
 
           const lum = pixelLuminance(c.dmc.r, c.dmc.g, c.dmc.b);
           ctx.fillStyle = lum > 140 ? "#1a1a1a" : "#f5f5f5";
-          ctx.fillText(
-            symbol,
-            x * pixelSize + halfPx,
-            y * pixelSize + halfPx + 1
-          );
+          ctx.fillText(symbol, x * pixelSize + halfPx, y * pixelSize + halfPx);
         }
       }
     }
   }, [previewData, zoom, showSymbols, buildOffscreen]);
 
-  const handleWheel = useCallback((e: WheelEvent) => {
-    e.preventDefault();
-    setZoomIndex((prev) => {
-      const delta = e.deltaY > 0 ? -1 : 1;
-      return Math.max(0, Math.min(ZOOM_STEPS.length - 1, prev + delta));
-    });
-  }, []);
+  const changeZoom = useCallback(
+    (direction: number) => {
+      const nextIndex =
+        direction > 0
+          ? ZOOM_STEPS.findIndex((step) => step > zoom)
+          : ZOOM_STEPS.findLastIndex((step) => step < zoom);
+      if (nextIndex < 0) return;
+      setFitZoom(null);
+      setZoomIndex(nextIndex);
+    },
+    [zoom]
+  );
+
+  const handleWheel = useCallback(
+    (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      changeZoom(e.deltaY > 0 ? -1 : 1);
+    },
+    [changeZoom]
+  );
 
   useEffect(() => {
     const el = wheelContainerRef.current;
@@ -251,22 +221,20 @@ export function PatternPreview() {
     return () => el.removeEventListener("wheel", handleWheel);
   }, [handleWheel]);
 
-  const zoomIn = () =>
-    setZoomIndex((p) => Math.min(ZOOM_STEPS.length - 1, p + 1));
-  const zoomOut = () => setZoomIndex((p) => Math.max(0, p - 1));
+  const zoomIn = () => changeZoom(1);
+  const zoomOut = () => changeZoom(-1);
   const fitToView = () => {
-    if (!previewData || !canvasRef.current?.parentElement) return;
-    const parent = canvasRef.current.parentElement;
-    const pw = parent.clientWidth - 32;
-    const ph = parent.clientHeight - 32;
-    const fitX = pw / previewData.width;
-    const fitY = ph / previewData.height;
-    const fitPx = Math.floor(Math.min(fitX, fitY));
-    let best = 0;
-    for (let i = 0; i < ZOOM_STEPS.length; i++) {
-      if (ZOOM_STEPS[i] <= fitPx) best = i;
-    }
-    setZoomIndex(best);
+    const viewport = viewportRef.current;
+    if (!previewData || !viewport) return;
+    setFitZoom(
+      getFitScale(
+        previewData.width,
+        previewData.height,
+        viewport.clientWidth - 32,
+        viewport.clientHeight - 32
+      )
+    );
+    viewport.scrollTo(0, 0);
   };
 
   if (!previewData) return null;
@@ -274,7 +242,8 @@ export function PatternPreview() {
   const totalStitches = previewData.colors
     .filter((c) => c.dmc.number !== "canvas")
     .reduce((sum, c) => sum + c.count, 0);
-  const numColors = previewData.colors.length;
+  const symbols = getPatternSymbols(previewData.colors);
+  const numColors = symbols.filter((symbol) => symbol !== null).length;
   const cc = previewData.canvasCount;
   const widthCm = (previewData.width / cc) * 2.54;
   const heightCm = (previewData.height / cc) * 2.54;
@@ -321,17 +290,19 @@ export function PatternPreview() {
               <div className="flex items-center gap-1">
                 <button
                   onClick={zoomOut}
-                  disabled={zoomIndex <= 0}
+                  disabled={zoom <= ZOOM_STEPS[0]}
                   className="rounded-lg p-1.5 text-amber-700 transition-colors hover:bg-amber-100 disabled:opacity-30"
                   title="Отдалить"
+                  aria-label="Отдалить"
                 >
                   <ZoomOut className="h-4 w-4" />
                 </button>
                 <button
                   onClick={zoomIn}
-                  disabled={zoomIndex >= ZOOM_STEPS.length - 1}
+                  disabled={zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
                   className="rounded-lg p-1.5 text-amber-700 transition-colors hover:bg-amber-100 disabled:opacity-30"
                   title="Приблизить"
+                  aria-label="Приблизить"
                 >
                   <ZoomIn className="h-4 w-4" />
                 </button>
@@ -339,11 +310,12 @@ export function PatternPreview() {
                   onClick={fitToView}
                   className="rounded-lg p-1.5 text-amber-700 transition-colors hover:bg-amber-100"
                   title="По размеру экрана"
+                  aria-label="По размеру экрана"
                 >
                   <Maximize2 className="h-4 w-4" />
                 </button>
                 <span className="ml-1 min-w-[4rem] text-xs font-medium text-amber-600">
-                  {zoom}px
+                  {Number(zoom.toFixed(2))}px
                 </span>
                 <span className="text-xs text-amber-400">/</span>
                 <span className="text-xs text-amber-600">
@@ -369,18 +341,19 @@ export function PatternPreview() {
             </div>
 
             <div
-              className="flex justify-center overflow-auto p-4"
-              style={{ maxHeight: "calc(100vh - 320px)" }}
+              ref={viewportRef}
+              className="overflow-auto p-4"
+              style={{ height: "max(240px, calc(100dvh - 320px))" }}
             >
               <canvas
                 ref={canvasRef}
                 style={{
                   imageRendering: "pixelated",
-                  width: "100%",
-                  maxWidth: "100%",
-                  height: "auto",
+                  width: previewData.width * zoom,
+                  maxWidth: "none",
+                  height: previewData.height * zoom,
                   display: "block",
-                  aspectRatio: `${previewData.width} / ${previewData.height}`,
+                  marginInline: "auto",
                 }}
               />
             </div>
@@ -473,31 +446,33 @@ export function PatternPreview() {
               <Palette className="h-3.5 w-3.5" />
               Цвета ({numColors})
             </h3>
-            {previewData.colors.map((c, i) => (
-              <div
-                key={c.dmc.number}
-                className="flex items-center gap-2 rounded-lg border border-amber-200/50 bg-white/60 px-2.5 py-1.5"
-              >
+            {previewData.colors.map((c, i) =>
+              symbols[i] === null ? null : (
                 <div
-                  className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md text-[9px] font-bold shadow-sm ring-1 ring-black/5"
-                  style={{
-                    backgroundColor: `rgb(${c.dmc.r},${c.dmc.g},${c.dmc.b})`,
-                    color:
-                      pixelLuminance(c.dmc.r, c.dmc.g, c.dmc.b) > 140
-                        ? "#333"
-                        : "#fff",
-                  }}
+                  key={c.dmc.number}
+                  className="flex items-center gap-2 rounded-lg border border-amber-200/50 bg-white/60 px-2.5 py-1.5"
                 >
-                  {SYMBOLS[i % SYMBOLS.length]}
+                  <div
+                    className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md text-[9px] font-bold shadow-sm ring-1 ring-black/5"
+                    style={{
+                      backgroundColor: `rgb(${c.dmc.r},${c.dmc.g},${c.dmc.b})`,
+                      color:
+                        pixelLuminance(c.dmc.r, c.dmc.g, c.dmc.b) > 140
+                          ? "#333"
+                          : "#fff",
+                    }}
+                  >
+                    {symbols[i]}
+                  </div>
+                  <span className="min-w-0 flex-shrink-0 text-[11px] font-bold text-amber-900">
+                    {c.dmc.number}
+                  </span>
+                  <span className="ml-auto text-[10px] text-amber-600/70">
+                    {c.count} кр.
+                  </span>
                 </div>
-                <span className="min-w-0 flex-shrink-0 text-[11px] font-bold text-amber-900">
-                  {c.dmc.number}
-                </span>
-                <span className="ml-auto text-[10px] text-amber-600/70">
-                  {c.count} кр.
-                </span>
-              </div>
-            ))}
+              )
+            )}
           </div>
         </div>
       </div>

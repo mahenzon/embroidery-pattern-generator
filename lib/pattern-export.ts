@@ -1,5 +1,6 @@
 import jsPDF from "jspdf";
 import { NOTO_SANS_REGULAR_BASE64, NOTO_SANS_BOLD_BASE64 } from "./fonts";
+import { getPatternSymbols, getRenderScale } from "./pattern-rendering";
 
 interface SerializedDmcColor {
   number: string;
@@ -21,59 +22,6 @@ interface PreviewData {
   colors: SerializedPaletteColor[];
   canvasCount: number;
 }
-
-const SYMBOLS = [
-  "\u25A0",
-  "\u25C6",
-  "\u25CF",
-  "\u2605",
-  "\u25B2",
-  "\u25BC",
-  "\u25C7",
-  "\u25CB",
-  "\u2660",
-  "\u2665",
-  "\u2666",
-  "\u2663",
-  "\u2606",
-  "\u25B3",
-  "\u25BD",
-  "\u25C8",
-  "\u2726",
-  "\u2736",
-  "\u2729",
-  "\u2733",
-  "\u2734",
-  "\u25CE",
-  "\u25A1",
-  "\u25AA",
-  "\u25AB",
-  "\u25AD",
-  "\u2661",
-  "\u2662",
-  "\u2664",
-  "\u2667",
-  "\u2B1C",
-  "\u2B1B",
-  "\u25A3",
-  "\u25A4",
-  "\u25A5",
-  "\u25A6",
-  "\u25A7",
-  "\u25A8",
-  "\u25A9",
-  "\u25D0",
-  "\u25D1",
-  "\u25C9",
-  "\u25CD",
-  "\u25CA",
-  "\u2756",
-  "\u2B24",
-  "\u25FE",
-  "\u25D7",
-  "\u25D6",
-  "\u25D4",
-];
 
 function pixelLuminance(r: number, g: number, b: number): number {
   return 0.299 * r + 0.587 * g + 0.114 * b;
@@ -104,8 +52,8 @@ function buildPixelCanvas(
   colors: SerializedPaletteColor[],
   cellSizePx: number
 ): HTMLCanvasElement {
-  const canvasW = width * cellSizePx;
-  const canvasH = height * cellSizePx;
+  const canvasW = Math.floor(width * cellSizePx);
+  const canvasH = Math.floor(height * cellSizePx);
 
   const canvas = document.createElement("canvas");
   canvas.width = canvasW;
@@ -131,7 +79,10 @@ function buildPixelCanvas(
   offCtx.putImageData(imgData, 0, 0);
   ctx.drawImage(offscreen, 0, 0, canvasW, canvasH);
 
-  const fontSize = Math.max(4, Math.round(cellSizePx * 0.5));
+  if (cellSizePx < 8) return canvas;
+
+  const symbols = getPatternSymbols(colors);
+  const fontSize = cellSizePx * 0.5;
   ctx.font = `bold ${fontSize}px "Courier New", monospace`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -142,14 +93,11 @@ function buildPixelCanvas(
       const idx = y * width + x;
       const ci = pixelIndices[idx];
       const c = colors[ci];
-      const symbol = SYMBOLS[ci % SYMBOLS.length];
+      const symbol = symbols[ci];
+      if (symbol === null) continue;
       const lum = pixelLuminance(c.dmc.r, c.dmc.g, c.dmc.b);
       ctx.fillStyle = lum > 140 ? "#1a1a1a" : "#f5f5f5";
-      ctx.fillText(
-        symbol,
-        x * cellSizePx + halfPx,
-        y * cellSizePx + halfPx + 1
-      );
+      ctx.fillText(symbol, x * cellSizePx + halfPx, y * cellSizePx + halfPx);
     }
   }
 
@@ -297,7 +245,7 @@ export function exportPNG(previewData: PreviewData): Promise<void> {
   return new Promise((resolve, reject) => {
     try {
       const { width, height, pixelIndices, colors } = previewData;
-      const cellSizePx = 20;
+      const cellSizePx = getRenderScale(width, height, 20);
       const gridCanvas = buildGridCanvas(
         width,
         height,
@@ -329,7 +277,8 @@ export async function exportPDF(
   totalStitches: number
 ): Promise<void> {
   const { width, height, pixelIndices, colors } = previewData;
-  const totalColors = colors.length;
+  const symbols = getPatternSymbols(colors);
+  const totalColors = symbols.filter((symbol) => symbol !== null).length;
 
   const doc = new jsPDF({
     orientation: "p",
@@ -351,7 +300,7 @@ export async function exportPDF(
     height,
     pixelIndices,
     colors,
-    cellSizePx
+    getRenderScale(width, height, cellSizePx)
   );
 
   // Overview page: keep the whole pattern visible before the detailed pages.
@@ -426,21 +375,20 @@ export async function exportPDF(
       const actualW = endX - startX;
       const actualH = endY - startY;
 
-      const tileCanvas = document.createElement("canvas");
-      tileCanvas.width = actualW * cellSizePx;
-      tileCanvas.height = actualH * cellSizePx;
-      const tileCtx = tileCanvas.getContext("2d")!;
-      tileCtx.drawImage(
-        fullCanvas,
-        startX * cellSizePx,
-        startY * cellSizePx,
-        actualW * cellSizePx,
-        actualH * cellSizePx,
-        0,
-        0,
-        actualW * cellSizePx,
-        actualH * cellSizePx
+      const tileIndices: number[] = [];
+      for (let y = startY; y < endY; y++) {
+        tileIndices.push(
+          ...pixelIndices.slice(y * width + startX, y * width + endX)
+        );
+      }
+      const tileCanvas = buildPixelCanvas(
+        actualW,
+        actualH,
+        tileIndices,
+        colors,
+        cellSizePx
       );
+      const tileCtx = tileCanvas.getContext("2d")!;
 
       // The repeated edge is shaded, as in printed commercial charts. It is
       // reference context only and must not be stitched a second time.
@@ -583,7 +531,9 @@ export async function exportPDF(
 
   const headerTop = yPos;
   let pageTop = headerTop;
-  const symbolIconDataUrls = SYMBOLS.map(buildSymbolIconDataUrl);
+  const symbolIconDataUrls = symbols.map((symbol) =>
+    symbol === null ? null : buildSymbolIconDataUrl(symbol)
+  );
 
   doc.setFontSize(6);
   doc.setFont("NotoSans", "bold");
@@ -604,6 +554,8 @@ export async function exportPDF(
 
   for (let i = 0; i < colors.length; i++) {
     const c = colors[i];
+    const symbolIcon = symbolIconDataUrls[i];
+    if (symbolIcon === null) continue;
     if (yPos + rowH > pageH - margin) {
       doc.setDrawColor(160, 140, 120);
       doc.setLineWidth(0.3);
@@ -647,7 +599,7 @@ export async function exportPDF(
     doc.setDrawColor(175, 160, 145);
     doc.rect(symbolBoxX, symbolBoxY, symbolBoxSize, symbolBoxSize, "FD");
     doc.addImage(
-      symbolIconDataUrls[i % symbolIconDataUrls.length],
+      symbolIcon,
       "PNG",
       symbolBoxX + 0.8,
       symbolBoxY + 0.8,
