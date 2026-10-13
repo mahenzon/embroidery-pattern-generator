@@ -2,9 +2,7 @@ node_modules
 npm-debug.log
 .next
 out
-.env
-.env.local
-.env*.local
+.env*
 .git
 .gitignore
 README.md
