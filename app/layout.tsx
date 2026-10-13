@@ -25,6 +25,7 @@ export default function RootLayout({
           <div className="container mx-auto px-4 h-14 flex items-center">
             <Link
               href="/"
+              prefetch={false}
               className="flex items-center gap-2 text-lg font-semibold tracking-tight"
             >
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
