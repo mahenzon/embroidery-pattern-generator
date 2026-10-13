@@ -5,6 +5,13 @@ import { useRouter } from "next/navigation";
 import { Ruler, ArrowRight, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import {
+  readSession,
+  readSettings,
+  sizeSettingsSchema,
+  writeSession,
+} from "@/lib/pattern-state";
 
 const CANVAS_COUNTS = [14, 16, 18, 20, 22, 25, 28];
 
@@ -90,27 +97,39 @@ function pixelLuminance(r: number, g: number, b: number): number {
 export function SizeConfig() {
   const router = useRouter();
   const redirectedRef = useRef(false);
+  const [saved] = useState(() =>
+    readSettings("patterncraft-size-settings", sizeSettingsSchema)
+  );
 
   const [aspect] = useState(() => {
-    const raw = sessionStorage.getItem("patterncraft-aspect");
-    return raw ? Number.parseFloat(raw) : 1;
+    const value = Number(readSession("patterncraft-aspect"));
+    return Number.isFinite(value) && value > 0 ? value : 1;
   });
   const [aspectLabel] = useState(
-    () => sessionStorage.getItem("patterncraft-aspect-label") ?? "1:1"
+    () => readSession("patterncraft-aspect-label") ?? "1:1"
   );
   const [sliderIndex, setSliderIndex] = useState(() =>
-    STITCH_VALUES.findIndex((v) => v >= 100)
+    STITCH_VALUES.findIndex((v) => v >= (saved?.width ?? 100))
   );
-  const [canvasCount, setCanvasCount] = useState(18);
+  const [canvasCount, setCanvasCount] = useState<number>(
+    saved?.canvasCount ?? 18
+  );
   const [canvasColor, setCanvasColor] = useState<CanvasColorOption>(
-    CANVAS_COLORS[0]
+    CANVAS_COLORS.find(
+      (color) =>
+        color.r === saved?.canvasColor.r &&
+        color.g === saved.canvasColor.g &&
+        color.b === saved.canvasColor.b
+    ) ?? CANVAS_COLORS[0]
   );
-  const [embroiderCanvas, setEmbroiderCanvas] = useState(false);
+  const [embroiderCanvas, setEmbroiderCanvas] = useState(
+    saved?.embroiderCanvas ?? false
+  );
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     if (redirectedRef.current) return;
-    const image = sessionStorage.getItem("patterncraft-image");
+    const image = readSession("patterncraft-image");
     if (!image) {
       redirectedRef.current = true;
       router.replace("/upload");
@@ -132,8 +151,15 @@ export function SizeConfig() {
   );
 
   useEffect(() => {
-    const imageSrc = sessionStorage.getItem("patterncraft-image");
+    const imageSrc = readSession("patterncraft-image");
     if (!imageSrc || !previewCanvasRef.current) return;
+    if (height > 6000) {
+      previewCanvasRef.current.width = 0;
+      toast.error(
+        "Высота схемы превышает 6000 крестиков. Уменьшите ширину или измените кадрирование."
+      );
+      return;
+    }
 
     let cancelled = false;
 
@@ -141,109 +167,116 @@ export function SizeConfig() {
     img.onload = () => {
       if (cancelled) return;
       if (!previewCanvasRef.current) return;
+      try {
+        const offscreen = document.createElement("canvas");
+        offscreen.width = width;
+        offscreen.height = height;
+        const offCtx = offscreen.getContext("2d")!;
+        offCtx.imageSmoothingEnabled = false;
+        offCtx.drawImage(img, 0, 0, width, height);
 
-      const offscreen = document.createElement("canvas");
-      offscreen.width = width;
-      offscreen.height = height;
-      const offCtx = offscreen.getContext("2d")!;
-      offCtx.imageSmoothingEnabled = false;
-      offCtx.drawImage(img, 0, 0, width, height);
+        const imageData = offCtx.getImageData(0, 0, width, height);
+        const { data } = imageData;
 
-      const imageData = offCtx.getImageData(0, 0, width, height);
-      const { data } = imageData;
+        const colorMap = new Map<string, number>();
+        const pixelColorIndices: number[] = [];
+        for (let i = 0; i < data.length; i += 4) {
+          const key = `${data[i]},${data[i + 1]},${data[i + 2]}`;
+          if (!colorMap.has(key)) colorMap.set(key, colorMap.size);
+          pixelColorIndices.push(colorMap.get(key)!);
+        }
+        const uniqueColors = Array.from(colorMap.entries()).map(([key]) => {
+          const [r, g, b] = key.split(",").map(Number);
+          return { r, g, b };
+        });
 
-      const colorMap = new Map<string, number>();
-      const pixelColorIndices: number[] = [];
-      for (let i = 0; i < data.length; i += 4) {
-        const key = `${data[i]},${data[i + 1]},${data[i + 2]}`;
-        if (!colorMap.has(key)) colorMap.set(key, colorMap.size);
-        pixelColorIndices.push(colorMap.get(key)!);
-      }
-      const uniqueColors = Array.from(colorMap.entries()).map(([key]) => {
-        const [r, g, b] = key.split(",").map(Number);
-        return { r, g, b };
-      });
-
-      const container = previewCanvasRef.current.parentElement;
-      const containerWidth = container?.clientWidth ?? 500;
-      let pixelSize = Math.max(
-        8,
-        Math.min(20, Math.floor(containerWidth / Math.max(width, 1)))
-      );
-      const maxCanvasDim = 3000;
-      if (
-        width * pixelSize > maxCanvasDim ||
-        height * pixelSize > maxCanvasDim
-      ) {
-        pixelSize = Math.max(
-          4,
-          Math.floor(maxCanvasDim / Math.max(width, height, 1))
+        const container = previewCanvasRef.current.parentElement;
+        const containerWidth = container?.clientWidth ?? 500;
+        let pixelSize = Math.max(
+          8,
+          Math.min(20, Math.floor(containerWidth / Math.max(width, 1)))
         );
-      }
+        const maxCanvasDim = 3000;
+        if (
+          width * pixelSize > maxCanvasDim ||
+          height * pixelSize > maxCanvasDim
+        ) {
+          pixelSize = Math.max(
+            4,
+            Math.floor(maxCanvasDim / Math.max(width, height, 1))
+          );
+        }
 
-      const canvas = previewCanvasRef.current!;
-      canvas.width = width * pixelSize;
-      canvas.height = height * pixelSize;
+        const canvas = previewCanvasRef.current!;
+        canvas.width = width * pixelSize;
+        canvas.height = height * pixelSize;
 
-      const ctx = canvas.getContext("2d")!;
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(offscreen, 0, 0, canvas.width, canvas.height);
+        const ctx = canvas.getContext("2d")!;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(offscreen, 0, 0, canvas.width, canvas.height);
 
-      ctx.strokeStyle = "rgba(0,0,0,0.08)";
-      ctx.lineWidth = 0.5;
-      for (let x = 0; x <= width; x++) {
-        ctx.beginPath();
-        ctx.moveTo(x * pixelSize, 0);
-        ctx.lineTo(x * pixelSize, canvas.height);
-        ctx.stroke();
-      }
-      for (let y = 0; y <= height; y++) {
-        ctx.beginPath();
-        ctx.moveTo(0, y * pixelSize);
-        ctx.lineTo(canvas.width, y * pixelSize);
-        ctx.stroke();
-      }
+        ctx.strokeStyle = "rgba(0,0,0,0.08)";
+        ctx.lineWidth = 0.5;
+        for (let x = 0; x <= width; x++) {
+          ctx.beginPath();
+          ctx.moveTo(x * pixelSize, 0);
+          ctx.lineTo(x * pixelSize, canvas.height);
+          ctx.stroke();
+        }
+        for (let y = 0; y <= height; y++) {
+          ctx.beginPath();
+          ctx.moveTo(0, y * pixelSize);
+          ctx.lineTo(canvas.width, y * pixelSize);
+          ctx.stroke();
+        }
 
-      ctx.strokeStyle = "rgba(0,0,0,0.2)";
-      ctx.lineWidth = 1;
-      for (let x = 0; x <= width; x += 10) {
-        ctx.beginPath();
-        ctx.moveTo(x * pixelSize, 0);
-        ctx.lineTo(x * pixelSize, canvas.height);
-        ctx.stroke();
-      }
-      for (let y = 0; y <= height; y += 10) {
-        ctx.beginPath();
-        ctx.moveTo(0, y * pixelSize);
-        ctx.lineTo(canvas.width, y * pixelSize);
-        ctx.stroke();
-      }
+        ctx.strokeStyle = "rgba(0,0,0,0.2)";
+        ctx.lineWidth = 1;
+        for (let x = 0; x <= width; x += 10) {
+          ctx.beginPath();
+          ctx.moveTo(x * pixelSize, 0);
+          ctx.lineTo(x * pixelSize, canvas.height);
+          ctx.stroke();
+        }
+        for (let y = 0; y <= height; y += 10) {
+          ctx.beginPath();
+          ctx.moveTo(0, y * pixelSize);
+          ctx.lineTo(canvas.width, y * pixelSize);
+          ctx.stroke();
+        }
 
-      if (pixelSize >= 8) {
-        const fontSize = Math.max(6, Math.round(pixelSize * 0.55));
-        ctx.font = `bold ${fontSize}px "Courier New", monospace`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        const halfPx = pixelSize / 2;
+        if (pixelSize >= 8) {
+          const fontSize = Math.max(6, Math.round(pixelSize * 0.55));
+          ctx.font = `bold ${fontSize}px "Courier New", monospace`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          const halfPx = pixelSize / 2;
 
-        for (let y = 0; y < height; y++) {
-          for (let x = 0; x < width; x++) {
-            const idx = y * width + x;
-            const ci = pixelColorIndices[idx];
-            const c = uniqueColors[ci];
-            const symbol = SYMBOLS[ci % SYMBOLS.length];
-            const lum = pixelLuminance(c.r, c.g, c.b);
-            ctx.fillStyle = lum > 140 ? "#1a1a1a" : "#f5f5f5";
-            ctx.fillText(
-              symbol,
-              x * pixelSize + halfPx,
-              y * pixelSize + halfPx + 1
-            );
+          for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+              const idx = y * width + x;
+              const ci = pixelColorIndices[idx];
+              const c = uniqueColors[ci];
+              const symbol = SYMBOLS[ci % SYMBOLS.length];
+              const lum = pixelLuminance(c.r, c.g, c.b);
+              ctx.fillStyle = lum > 140 ? "#1a1a1a" : "#f5f5f5";
+              ctx.fillText(
+                symbol,
+                x * pixelSize + halfPx,
+                y * pixelSize + halfPx + 1
+              );
+            }
           }
         }
+      } catch {
+        toast.error(
+          "Не удалось построить предпросмотр. Уменьшите размер схемы."
+        );
       }
     };
-    img.onerror = () => {};
+    img.onerror = () => {
+      if (!cancelled) toast.error("Не удалось загрузить предпросмотр.");
+    };
     img.src = imageSrc;
 
     return () => {
@@ -269,6 +302,45 @@ export function SizeConfig() {
       }
     }
     setSliderIndex(best);
+  };
+
+  const saveAndNavigate = (step: "crop" | "colors") => {
+    const parsed = sizeSettingsSchema.safeParse({
+      width,
+      height,
+      canvasCount,
+      canvasColor,
+      embroiderCanvas,
+    });
+    if (!parsed.success) {
+      if (step === "crop") {
+        router.push("/upload?step=crop");
+        return;
+      }
+      toast.error(
+        height > 6000
+          ? "Высота превышает 6000 крестиков. Уменьшите ширину или измените кадрирование."
+          : "Проверьте настройки размера схемы."
+      );
+      return;
+    }
+    try {
+      writeSession({
+        "patterncraft-size-settings": JSON.stringify(parsed.data),
+        "patterncraft-stitch-width": String(width),
+        "patterncraft-stitch-height": String(height),
+        "patterncraft-canvas-count": String(canvasCount),
+        "patterncraft-canvas-color": JSON.stringify(parsed.data.canvasColor),
+        "patterncraft-embroider-canvas": String(embroiderCanvas),
+        "patterncraft-preview": null,
+      });
+      router.push(`/upload?step=${step}`);
+    } catch {
+      toast.error(
+        "Не удалось сохранить настройки. Освободите место или выберите меньшее изображение."
+      );
+      if (step === "crop") router.push("/upload?step=crop");
+    }
   };
 
   if (sliderIndex < 0) return null;
@@ -312,6 +384,7 @@ export function SizeConfig() {
           </div>
           <input
             type="text"
+            aria-label="Ширина схемы, крестиков"
             inputMode="numeric"
             value={width}
             onChange={handleInputChange}
@@ -320,6 +393,7 @@ export function SizeConfig() {
           <div className="relative px-0.5">
             <input
               type="range"
+              aria-label="Ширина схемы, крестиков"
               min={0}
               max={STITCH_VALUES.length - 1}
               step={1}
@@ -419,6 +493,9 @@ export function SizeConfig() {
               </p>
             </div>
             <button
+              role="switch"
+              aria-label="Вышивать канву"
+              aria-checked={embroiderCanvas}
               onClick={() => setEmbroiderCanvas((v) => !v)}
               className={`relative h-6 w-11 rounded-full transition-colors ${
                 embroiderCanvas ? "bg-amber-600" : "bg-amber-200"
@@ -463,37 +540,14 @@ export function SizeConfig() {
       <div className="mt-6 flex gap-3">
         <Button
           variant="outline"
-          onClick={() => router.push("/upload?step=crop")}
+          onClick={() => saveAndNavigate("crop")}
           className="flex-1 gap-2 rounded-xl text-sm"
         >
           <ArrowLeft className="h-4 w-4" />
           Назад
         </Button>
         <Button
-          onClick={() => {
-            sessionStorage.setItem("patterncraft-stitch-width", String(width));
-            sessionStorage.setItem(
-              "patterncraft-stitch-height",
-              String(height)
-            );
-            sessionStorage.setItem(
-              "patterncraft-canvas-count",
-              String(canvasCount)
-            );
-            sessionStorage.setItem(
-              "patterncraft-canvas-color",
-              JSON.stringify({
-                r: canvasColor.r,
-                g: canvasColor.g,
-                b: canvasColor.b,
-              })
-            );
-            sessionStorage.setItem(
-              "patterncraft-embroider-canvas",
-              String(embroiderCanvas)
-            );
-            router.push("/upload?step=colors");
-          }}
+          onClick={() => saveAndNavigate("colors")}
           className="flex-1 gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-500 text-sm shadow-lg shadow-amber-200"
         >
           Далее
