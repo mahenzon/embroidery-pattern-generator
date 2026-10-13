@@ -316,7 +316,7 @@ function applyColorFrequencies(
   colorFrequencies: Record<string, number>,
   rgbToDmc: Map<string, DmcColor>,
   canvasColor: DmcColor
-): void {
+): boolean {
   const totalPixels = width * height;
   const canvasKey = `${canvasColor.r},${canvasColor.g},${canvasColor.b}`;
 
@@ -344,7 +344,16 @@ function applyColorFrequencies(
     }
   }
 
-  if (activeCounts.size === 0) return;
+  if (activeCounts.size === 0) {
+    for (let i = 0; i < totalPixels; i++) {
+      const idx = i * 4;
+      data[idx] = canvasColor.r;
+      data[idx + 1] = canvasColor.g;
+      data[idx + 2] = canvasColor.b;
+      data[idx + 3] = 255;
+    }
+    return true;
+  }
 
   let mostCommonActive = "";
   let mostCommonCount = 0;
@@ -383,7 +392,7 @@ function applyColorFrequencies(
     }
   }
 
-  if (toReplace.length === 0) return;
+  if (toReplace.length === 0) return false;
 
   for (const pi of toReplace) {
     const x = pi % width;
@@ -418,6 +427,7 @@ function applyColorFrequencies(
       data[idx + 2] = useDmc.b;
     }
   }
+  return false;
 }
 
 export function processImage(
@@ -589,32 +599,6 @@ export function processImage(
 
   let pixelData = cleaned;
 
-  const initialDmcSet = new Map<string, { dmc: DmcColor; count: number }>();
-  for (let i = 0; i < totalPixels; i++) {
-    const idx = i * 4;
-    const key = `${pixelData[idx]},${pixelData[idx + 1]},${pixelData[idx + 2]}`;
-    if (key === canvasRgbKey) {
-      const entry = initialDmcSet.get("canvas");
-      if (entry) {
-        entry.count++;
-      } else {
-        initialDmcSet.set("canvas", { dmc: canvasColor, count: 1 });
-      }
-      continue;
-    }
-    const dmc = findNearestDmc(
-      pixelData[idx],
-      pixelData[idx + 1],
-      pixelData[idx + 2]
-    );
-    const entry = initialDmcSet.get(dmc.number);
-    if (entry) {
-      entry.count++;
-    } else {
-      initialDmcSet.set(dmc.number, { dmc, count: 1 });
-    }
-  }
-
   const colorFrequencies = options?.colorFrequencies ?? {};
   const hasFrequencies =
     Object.keys(colorFrequencies).length > 0 &&
@@ -622,7 +606,7 @@ export function processImage(
 
   if (hasFrequencies) {
     const freqData = new Uint8ClampedArray(pixelData);
-    applyColorFrequencies(
+    const allThreadsExcluded = applyColorFrequencies(
       freqData,
       width,
       height,
@@ -630,6 +614,14 @@ export function processImage(
       buildRgbToDmc(),
       canvasColor
     );
+    if (allThreadsExcluded) {
+      return {
+        colors: [{ dmc: canvasColor, count: totalPixels }],
+        imageData: new ImageData(freqData, width, height),
+        width,
+        height,
+      };
+    }
     pixelData = freqData;
   }
 

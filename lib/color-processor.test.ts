@@ -113,3 +113,42 @@ test("does not erase a pale cream detail as canvas", () => {
 
   assert.ok(!isCanvas(cream), `cream detail became canvas: ${cream}`);
 });
+
+for (const ignoreCanvas of [true, false]) {
+  test(`excluding every thread leaves blank canvas (ignoreCanvas=${ignoreCanvas})`, () => {
+    const source = stripedImage([{ rows: 100, color: [210, 40, 50] }]);
+    const initial = processImage(source, 1, { minIslandSize: 1, ignoreCanvas });
+    const colorFrequencies = Object.fromEntries(
+      initial.colors.map((color) => [color.dmc.number, 0])
+    );
+    const result = processImage(source, 1, {
+      minIslandSize: 1,
+      ignoreCanvas,
+      colorFrequencies,
+    });
+
+    assert.deepEqual(
+      result.colors.map((color) => [color.dmc.number, color.count]),
+      [["canvas", source.width * source.height]]
+    );
+    assert.ok(isCanvas(colorAt(result.imageData, 50, 50)));
+  });
+}
+
+test("excluding one thread preserves the remaining thread", () => {
+  const source = stripedImage([
+    { rows: 50, color: [210, 40, 50] },
+    { rows: 50, color: [48, 194, 236] },
+  ]);
+  const initial = processImage(source, 2, { minIslandSize: 1 });
+  assert.equal(initial.colors.length, 2);
+  const excluded = initial.colors[0].dmc.number;
+  const result = processImage(source, 2, {
+    minIslandSize: 1,
+    colorFrequencies: { [excluded]: 0 },
+  });
+  assert.equal(result.colors.length, 1);
+  assert.notEqual(result.colors[0].dmc.number, excluded);
+  assert.notEqual(result.colors[0].dmc.number, "canvas");
+  assert.equal(result.colors[0].count, source.width * source.height);
+});
