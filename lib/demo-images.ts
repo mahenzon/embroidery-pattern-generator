@@ -5,7 +5,7 @@ export interface DemoImage {
   url: string;
 }
 
-export const demoImages: DemoImage[] = [
+const images: DemoImage[] = [
   {
     id: "simple-star",
     title: "Звезда",
@@ -67,6 +67,11 @@ export const demoImages: DemoImage[] = [
     url: "/assets/demo/friendly-robot.png",
   },
 ];
+
+export const demoImages: DemoImage[] = images.map((image) => ({
+  ...image,
+  url: `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}${image.url}`,
+}));
 
 export function getDemoImageById(id: string): DemoImage | undefined {
   return demoImages.find((img) => img.id === id);

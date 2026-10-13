@@ -2,10 +2,13 @@ import type { NextConfig } from "next";
 
 const basePath =
   process.env.BASE_PATH !== undefined ? process.env.BASE_PATH : "";
+const staticExport = process.env.OUTPUT_MODE === "export";
 
 const nextConfig: NextConfig = {
   turbopack: { root: process.cwd() },
-  output: process.env.OUTPUT_MODE === "export" ? "export" : undefined,
+  output: staticExport ? "export" : undefined,
+  trailingSlash: staticExport,
+  env: { NEXT_PUBLIC_BASE_PATH: basePath },
 
   ...(basePath && {
     basePath,
@@ -14,7 +17,7 @@ const nextConfig: NextConfig = {
 
   images: {
     dangerouslyAllowSVG: true,
-    ...(process.env.OUTPUT_MODE === "export" && {
+    ...(staticExport && {
       unoptimized: true,
     }),
   },

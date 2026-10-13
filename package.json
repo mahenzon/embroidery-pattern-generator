@@ -6,6 +6,8 @@
     "dev": "next dev -p 8080",
     "dev:docker": "next dev -p 8080",
     "build": "next build",
+    "build:pages": "node scripts/build-pages.mjs",
+    "check:pages": "node scripts/check-pages.mjs",
     "start": "next start -p 8080",
     "check": "npm run lint && npm run typecheck",
     "lint": "eslint .",
@@ -15,7 +17,7 @@
     "format": "prettier --write \"**/*.{js,jsx,ts,tsx,json,md}\"",
     "db:migrate": "tsx scripts/migrate.ts",
     "docker:dev": "docker compose up -d",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.758.0",
