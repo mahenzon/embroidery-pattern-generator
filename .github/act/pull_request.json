@@ -1,0 +1,15 @@
+{
+  "number": 1,
+  "action": "synchronize",
+  "repository": {
+    "name": "embroidery-pattern-generator",
+    "full_name": "local-test/embroidery-pattern-generator",
+    "default_branch": "master",
+    "owner": { "login": "local-test" }
+  },
+  "pull_request": {
+    "number": 1,
+    "head": { "ref": "pages-preparation" },
+    "base": { "ref": "master" }
+  }
+}

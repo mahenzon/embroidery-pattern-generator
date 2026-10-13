@@ -1,0 +1,9 @@
+{
+  "ref": "refs/heads/master",
+  "repository": {
+    "name": "embroidery-pattern-generator",
+    "full_name": "local-test/embroidery-pattern-generator",
+    "default_branch": "master",
+    "owner": { "login": "local-test" }
+  }
+}

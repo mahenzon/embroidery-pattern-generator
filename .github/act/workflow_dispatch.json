@@ -1,0 +1,10 @@
+{
+  "ref": "refs/heads/master",
+  "inputs": {},
+  "repository": {
+    "name": "local-test.github.io",
+    "full_name": "local-test/local-test.github.io",
+    "default_branch": "master",
+    "owner": { "login": "local-test" }
+  }
+}
