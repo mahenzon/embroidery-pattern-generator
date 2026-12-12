@@ -3,9 +3,11 @@
 import Image from "next/image";
 import { ChevronsLeftRight } from "lucide-react";
 import { useRef, useState } from "react";
-import { getDemoImageById } from "@/lib/demo-images";
+import { demoSize, getDemoImageById } from "@/lib/demo-images";
+import { sampleImage } from "@/lib/source-image";
 
 const demo = getDemoImageById("butterfly")!;
+const { width, height } = demoSize(demo);
 
 // Draw crossed strands from the same DMC conversion used by the editor.
 async function stitchSample(
@@ -13,16 +15,13 @@ async function stitchSample(
   canvas: HTMLCanvasElement
 ) {
   const { processImage } = await import("@/lib/color-processor");
-  const width = 72,
-    height = 54,
-    cell = 16;
-  const sample = document.createElement("canvas");
-  sample.width = width;
-  sample.height = height;
+  const cell = 16;
+  const sample = await sampleImage(image, width, height, demo);
   const source = sample.getContext("2d")!;
-  source.imageSmoothingQuality = "high";
-  source.drawImage(image, 0, 0, width, height);
-  const pattern = processImage(source.getImageData(0, 0, width, height), 16);
+  const pattern = processImage(
+    source.getImageData(0, 0, width, height),
+    demo.threads.length
+  );
   canvas.width = width * cell;
   canvas.height = height * cell;
   const ctx = canvas.getContext("2d")!;
@@ -108,7 +107,7 @@ export function PatternComparison() {
         </div>
         <figcaption className="flex items-center justify-between px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground sm:text-sm">
           <span>Оригинал</span>
-          <span>{ready ? "Вышивка · 72 × 54" : "Бабочка на цветке"}</span>
+          <span>{ready ? `Вышивка · ${width} × ${height}` : demo.title}</span>
         </figcaption>
       </div>
     </figure>

@@ -85,12 +85,14 @@ export function writeSession(
 export function saveSource(
   dataUrl: string,
   name: string,
+  demoId: string | null,
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">
 ): void {
   writeSession(
     {
       "patterncraft-original-image": dataUrl,
       "patterncraft-image-name": name,
+      "patterncraft-demo-id": demoId,
       ...Object.fromEntries(
         [
           "image",

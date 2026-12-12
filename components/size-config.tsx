@@ -6,6 +6,7 @@ import { ArrowRight, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { readCrop, sampleCrop } from "@/lib/source-image";
+import { demoSize } from "@/lib/demo-images";
 import { toast } from "sonner";
 import {
   readSession,
@@ -44,7 +45,9 @@ export function SizeConfig() {
   const [saved] = useState(() =>
     readSettings("patterncraft-size-settings", sizeSettingsSchema)
   );
-  const [value, setValue] = useState(String(saved?.width ?? 100));
+  const [value, setValue] = useState(() =>
+    String(saved?.width ?? (source?.demo ? demoSize(source.demo).width : 100))
+  );
   const [canvasCount, setCanvasCount] = useState<number>(
     saved?.canvasCount ?? 18
   );

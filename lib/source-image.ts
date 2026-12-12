@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getDemoImageById, type DemoImage } from "./demo-images";
 import { readSession, readSettings, saveSource } from "./pattern-state";
 
 export const cropSchema = z.object({
@@ -69,9 +70,9 @@ export function releaseSource(src: string | null) {
   if (src?.startsWith("blob:")) URL.revokeObjectURL(src);
 }
 
-export function selectSource(src: string, name: string) {
+export function selectSource(src: string, name: string, demoId: string | null) {
   const previous = readSession("patterncraft-original-image");
-  saveSource(src, name);
+  saveSource(src, name, demoId);
   releaseSource(previous);
 }
 
@@ -80,7 +81,8 @@ export function readCrop() {
   const src = readSession(
     crop ? "patterncraft-original-image" : "patterncraft-image"
   );
-  return src ? { src, crop } : null;
+  const demo = getDemoImageById(readSession("patterncraft-demo-id"));
+  return src ? { src, crop, demo } : null;
 }
 
 export async function sampleCrop(
@@ -89,7 +91,17 @@ export async function sampleCrop(
   height: number
 ) {
   const image = await decodeImage(source.src);
-  const area = source.crop ?? {
+  return sampleImage(image, width, height, source.demo, source.crop);
+}
+
+export async function sampleImage(
+  image: HTMLImageElement,
+  width: number,
+  height: number,
+  demo?: DemoImage,
+  crop?: Crop
+) {
+  const area = crop ?? {
     x: 0,
     y: 0,
     width: image.naturalWidth,
@@ -98,12 +110,24 @@ export async function sampleCrop(
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { willReadFrequently: !!demo });
   if (!ctx) throw new Error("Canvas unavailable");
-  ctx.imageSmoothingEnabled = width < area.width || height < area.height;
+  // SVGs drawn directly at stitch size blend the colors on each side of a
+  // boundary. Sample the center of each stitch from the full-size design.
+  let original: HTMLImageElement | HTMLCanvasElement = image;
+  if (demo) {
+    original = document.createElement("canvas");
+    original.width = image.naturalWidth;
+    original.height = image.naturalHeight;
+    const fullSize = original.getContext("2d");
+    if (!fullSize) throw new Error("Canvas unavailable");
+    fullSize.drawImage(image, 0, 0);
+  }
+  ctx.imageSmoothingEnabled =
+    !demo && (width < area.width || height < area.height);
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(
-    image,
+    original,
     area.x,
     area.y,
     area.width,
@@ -113,5 +137,11 @@ export async function sampleCrop(
     width,
     height
   );
+  if (demo) {
+    const { snapDemoColors } = await import("./demo-sampling");
+    const pixels = ctx.getImageData(0, 0, width, height);
+    snapDemoColors(pixels.data, demo.threads);
+    ctx.putImageData(pixels, 0, 0);
+  }
   return canvas;
 }

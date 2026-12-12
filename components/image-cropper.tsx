@@ -26,6 +26,7 @@ export function ImageCropper() {
       readSession("patterncraft-image")
   );
   const [name] = useState(() => readSession("patterncraft-image-name"));
+  const [demo] = useState(() => readSession("patterncraft-demo-id"));
   const [saved] = useState(() => readSettings("patterncraft-crop", cropSchema));
   const [preset, setPreset] = useState<Crop["preset"]>(
     saved?.preset ?? "original"
@@ -175,9 +176,12 @@ export function ImageCropper() {
         </label>
       )}
       <div className="mt-1 flex justify-between gap-3">
-        <Button variant="outline" onClick={() => router.push("/upload")}>
+        <Button
+          variant="outline"
+          onClick={() => router.push(demo ? "/upload?tab=demo" : "/upload")}
+        >
           <ArrowLeft data-icon="inline-start" />
-          Другое фото
+          {demo ? "Другой пример" : "Другое фото"}
         </Button>
         <Button disabled={!pixels} onClick={apply}>
           <Check data-icon="inline-start" />

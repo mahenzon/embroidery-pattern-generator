@@ -6,16 +6,22 @@ import Image from "next/image";
 import { ArrowRight, Images, Loader2, LockKeyhole, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { demoImages, type DemoImage } from "@/lib/demo-images";
+import { demoImages, demoSize, type DemoImage } from "@/lib/demo-images";
 import { prepareSource, releaseSource, selectSource } from "@/lib/source-image";
 import { cn } from "@/lib/utils";
 
 const categoryLabels: Record<DemoImage["category"], string> = {
   mini: "Мини-схемы",
-  landscape: "Пейзажи",
+  landscape: "Природа",
   insect: "Насекомые",
-  tech: "Технологии",
+  tech: "Город и техника",
 };
+
+function demoDetails(demo: DemoImage) {
+  const { width, height } = demoSize(demo);
+  const count = demo.threads.length;
+  return `${width} × ${height} · ${count} ${count < 5 ? "цвета" : "цветов"}`;
+}
 
 export function ImageUpload({ showDemos = false }: { showDemos?: boolean }) {
   const router = useRouter();
@@ -59,7 +65,11 @@ export function ImageUpload({ showDemos = false }: { showDemos?: boolean }) {
       src = await prepareSource(blob, isDemo);
       if (selection.current !== id) return;
       try {
-        selectSource(src, isDemo ? item.title : item.name);
+        selectSource(
+          src,
+          isDemo ? item.title : item.name,
+          isDemo ? item.id : null
+        );
       } catch {
         throw new Error(
           "Не удалось сохранить данные вкладки. Разрешите браузеру использовать хранилище сайта."
@@ -186,34 +196,41 @@ export function ImageUpload({ showDemos = false }: { showDemos?: boolean }) {
               )
             )}
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-5">
             {demoImages
               .filter((img) => !category || category === img.category)
-              .map((img, index) => (
+              .map((img) => (
                 <button
                   key={img.id}
                   aria-label={`Выбрать: ${img.title}`}
+                  aria-describedby={`details-${img.id}`}
                   disabled={busy === img.id}
                   onClick={() => choose(img)}
-                  className="group cursor-pointer overflow-hidden rounded-xl border bg-card text-left shadow-sm hover:border-primary focus-visible:ring-2"
+                  className="flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-card text-left shadow-sm hover:border-primary focus-visible:ring-2"
                 >
-                  <span className="relative block aspect-[4/3] bg-muted">
+                  <span className="relative block aspect-[4/3] w-full bg-muted">
                     <Image
                       src={img.url}
-                      loading={index < 2 ? "eager" : "lazy"}
+                      loading="eager"
                       alt=""
                       fill
+                      unoptimized
                       className="object-contain"
-                      sizes="(max-width:640px) 50vw, 300px"
                     />
                   </span>
-                  <span className="flex items-center justify-between gap-1 p-3 text-sm font-medium">
+                  <span className="flex w-full items-center justify-between gap-1 px-3 pt-3 text-sm font-medium">
                     {img.title}
                     {busy === img.id ? (
                       <Loader2 className="size-4 animate-spin" />
                     ) : (
                       <ArrowRight className="size-4 shrink-0 text-primary" />
                     )}
+                  </span>
+                  <span
+                    id={`details-${img.id}`}
+                    className="mt-auto px-3 pt-1 pb-3 text-xs text-muted-foreground tabular-nums"
+                  >
+                    {demoDetails(img)}
                   </span>
                 </button>
               ))}

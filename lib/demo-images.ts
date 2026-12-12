@@ -3,6 +3,7 @@ export interface DemoImage {
   title: string;
   category: "mini" | "landscape" | "insect" | "tech";
   url: string;
+  threads: string[];
 }
 
 const images: DemoImage[] = [
@@ -11,60 +12,70 @@ const images: DemoImage[] = [
     title: "Звезда",
     category: "mini",
     url: "/assets/demo/simple-star.svg",
+    threads: ["725", "721"],
   },
   {
     id: "simple-house",
     title: "Домик",
     category: "mini",
     url: "/assets/demo/simple-house.svg",
+    threads: ["820", "725", "321", "3847"],
   },
   {
     id: "simple-flower",
     title: "Простой цветок",
     category: "mini",
     url: "/assets/demo/simple-flower.svg",
+    threads: ["3847", "350", "725"],
   },
   {
     id: "simple-kite",
     title: "Воздушный змей",
     category: "mini",
     url: "/assets/demo/simple-kite.svg",
+    threads: ["820", "3847", "350", "725"],
   },
   {
     id: "mountain-lake",
     title: "Горное озеро",
     category: "landscape",
-    url: "/assets/demo/mountain-lake.png",
+    url: "/assets/demo/mountain-lake.svg",
+    threads: ["3856", "721", "825", "824", "3811", "807", "820"],
   },
   {
     id: "butterfly",
     title: "Бабочка на цветке",
     category: "insect",
-    url: "/assets/demo/butterfly-flower.png",
+    url: "/assets/demo/butterfly-flower.svg",
+    threads: ["3847", "351", "327", "350", "725", "939"],
   },
   {
     id: "dragonfly",
     title: "Стрекоза",
     category: "insect",
-    url: "/assets/demo/dragonfly-pond.png",
+    url: "/assets/demo/dragonfly-pond.svg",
+    threads: ["744", "958", "3765", "820"],
   },
   {
     id: "botanical-pattern",
     title: "Ботанический узор",
     category: "landscape",
-    url: "/assets/demo/botanical-pattern.png",
+    url: "/assets/demo/botanical-pattern.svg",
+    threads: ["501", "350", "725", "321"],
   },
   {
     id: "city-night",
     title: "Ночной город",
     category: "tech",
-    url: "/assets/demo/city-night.png",
+    url: "/assets/demo/city-night.svg",
+    threads: ["31", "744", "3839", "939", "725"],
   },
   {
     id: "robot",
     title: "Робот",
     category: "tech",
-    url: "/assets/demo/friendly-robot.png",
+    url: "/assets/demo/friendly-robot.svg",
+    threads: ["820", "350", "806", "725", "3766"],
   },
 ];
 
@@ -73,6 +84,12 @@ export const demoImages: DemoImage[] = images.map((image) => ({
   url: `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}${image.url}`,
 }));
 
-export function getDemoImageById(id: string): DemoImage | undefined {
+export function getDemoImageById(id: string | null): DemoImage | undefined {
   return demoImages.find((img) => img.id === id);
+}
+
+export function demoSize(demo: DemoImage) {
+  return demo.category === "mini"
+    ? { width: 40, height: 30 }
+    : { width: 72, height: 54 };
 }

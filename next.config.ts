@@ -15,12 +15,7 @@ const nextConfig: NextConfig = {
     assetPrefix: basePath,
   }),
 
-  images: {
-    dangerouslyAllowSVG: true,
-    ...(staticExport && {
-      unoptimized: true,
-    }),
-  },
+  images: { unoptimized: staticExport },
   allowedDevOrigins: ["*"],
 
   devIndicators: false,

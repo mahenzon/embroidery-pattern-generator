@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 80 60">
+  <g id="sprig">
+    <path fill="#396f52" d="M40 55Q17 53 15 28H19Q22 48 40 51Z"/>
+    <path fill="#396f52" d="M40 48Q26 46 25 31Q39 33 40 48M27 51Q13 54 7 42Q21 39 27 51"/>
+    <path fill="#e04848" d="M18 33Q8 31 8 20L14 22 17 15 20 22 26 20Q26 31 18 33Z"/>
+    <circle fill="#ffc840" cx="17" cy="28" r="4"/>
+  </g>
+  <use href="#sprig" transform="translate(80 0) scale(-1 1)"/>
+  <path fill="#396f52" d="M38 24H42V55H38Z"/>
+  <path fill="#ffc840" d="M40 4Q51 12 40 23Q29 12 40 4"/>
+  <path fill="#c72b3b" d="M40 30Q26 28 26 9Q36 11 40 19Q44 11 54 9Q54 28 40 30"/>
+</svg>

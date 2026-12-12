@@ -29,11 +29,13 @@ test("a new source clears derived image/settings but retains the original for re
     "patterncraft-size-settings": "old size",
     "patterncraft-palette-settings": "old colors",
     "patterncraft-preview": "old preview",
+    "patterncraft-demo-id": "butterfly",
   });
-  saveSource("source", "image.png", storage);
+  saveSource("source", "image.png", null, storage);
   assert.equal(storage.getItem("patterncraft-original-image"), "source");
   assert.equal(storage.getItem("patterncraft-image-name"), "image.png");
   for (const key of [
+    "demo-id",
     "image",
     "crop",
     "size-settings",
