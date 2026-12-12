@@ -1,6 +1,11 @@
 import { z } from "zod";
+import { prepareArtwork } from "./artwork-sampling";
 import { getDemoImageById, type DemoImage } from "./demo-images";
 import { readSession, readSettings, saveSource } from "./pattern-state";
+
+// Demo artwork already has clean edges. A pair of stitches can be a
+// deliberate feature, such as a stem or an antenna.
+export const DEMO_MIN_STITCHES = 2;
 
 export const cropSchema = z.object({
   x: z.number().int().nonnegative(),
@@ -82,66 +87,94 @@ export function readCrop() {
     crop ? "patterncraft-original-image" : "patterncraft-image"
   );
   const demo = getDemoImageById(readSession("patterncraft-demo-id"));
-  return src ? { src, crop, demo } : null;
+  if (!src) return null;
+  // Keep the decoded crop and its ink map local to this editor step. A new
+  // crop gets a new sampler, even when it uses the same original image.
+  let sampler: Promise<ImageSampler> | undefined;
+  return {
+    crop,
+    demo,
+    async sample(width: number, height: number) {
+      sampler ??= decodeImage(src).then((image) =>
+        prepareSampler(image, demo, crop)
+      );
+      return (await sampler)(width, height);
+    },
+  };
 }
 
-export async function sampleCrop(
-  source: NonNullable<ReturnType<typeof readCrop>>,
-  width: number,
-  height: number
-) {
-  const image = await decodeImage(source.src);
-  return sampleImage(image, width, height, source.demo, source.crop);
-}
+type ImageSampler = (width: number, height: number) => ImageData;
 
-export async function sampleImage(
+export async function prepareSampler(
   image: HTMLImageElement,
-  width: number,
-  height: number,
   demo?: DemoImage,
   crop?: Crop
-) {
+): Promise<ImageSampler> {
   const area = crop ?? {
     x: 0,
     y: 0,
     width: image.naturalWidth,
     height: image.naturalHeight,
   };
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d", { willReadFrequently: !!demo });
-  if (!ctx) throw new Error("Canvas unavailable");
-  // SVGs drawn directly at stitch size blend the colors on each side of a
-  // boundary. Sample the center of each stitch from the full-size design.
-  let original: HTMLImageElement | HTMLCanvasElement = image;
-  if (demo) {
-    original = document.createElement("canvas");
-    original.width = image.naturalWidth;
-    original.height = image.naturalHeight;
-    const fullSize = original.getContext("2d");
-    if (!fullSize) throw new Error("Canvas unavailable");
-    fullSize.drawImage(image, 0, 0);
+  if (
+    area.x + area.width > image.naturalWidth ||
+    area.y + area.height > image.naturalHeight
+  )
+    throw new Error("Crop exceeds image bounds");
+
+  // The cropper rounds its origin to whole pixels. On a centered, odd-sized
+  // crop this shifts vector artwork by half a pixel. SVG supports rendering
+  // at the exact center without resampling any raster pixels.
+  function origin(start: number, length: number, original: number) {
+    const center = (original - length) / 2;
+    return demo && Math.abs(center - start) === 0.5 ? center : start;
   }
-  ctx.imageSmoothingEnabled =
-    !demo && (width < area.width || height < area.height);
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(
-    original,
-    area.x,
-    area.y,
-    area.width,
-    area.height,
-    0,
-    0,
-    width,
-    height
+
+  function raster(width: number, height: number, smooth: boolean) {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) throw new Error("Canvas unavailable");
+    ctx.imageSmoothingEnabled = smooth;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(
+      image,
+      origin(area.x, area.width, image.naturalWidth),
+      origin(area.y, area.height, image.naturalHeight),
+      area.width,
+      area.height,
+      0,
+      0,
+      width,
+      height
+    );
+    return ctx.getImageData(0, 0, width, height);
+  }
+
+  // Inspect the crop before scaling to stitches. Bound the analysis bitmap
+  // for camera images and sample photographs directly from the original.
+  const scale = Math.min(
+    1,
+    8192 / Math.max(area.width, area.height),
+    Math.sqrt(4_000_000 / (area.width * area.height))
   );
+  const pixels = raster(
+    Math.max(1, Math.round(area.width * scale)),
+    Math.max(1, Math.round(area.height * scale)),
+    false
+  );
+  let palette;
   if (demo) {
-    const { snapDemoColors } = await import("./demo-sampling");
-    const pixels = ctx.getImageData(0, 0, width, height);
-    snapDemoColors(pixels.data, demo.threads);
-    ctx.putImageData(pixels, 0, 0);
+    const { DMC_COLORS } = await import("./dmc-colors");
+    palette = DMC_COLORS.filter((color) => demo.threads.includes(color.number));
+    if (palette.length !== demo.threads.length)
+      throw new Error("Missing demo palette");
   }
-  return canvas;
+  const sample = prepareArtwork(pixels, palette);
+  return (width, height) => {
+    const data = sample?.(width, height);
+    if (data) return new ImageData(data, width, height);
+    return raster(width, height, width < area.width || height < area.height);
+  };
 }

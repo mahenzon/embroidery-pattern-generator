@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { ArrowRight, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { readCrop, sampleCrop } from "@/lib/source-image";
+import { readCrop } from "@/lib/source-image";
 import { demoSize } from "@/lib/demo-images";
 import { toast } from "sonner";
 import {
@@ -88,14 +88,14 @@ export function SizeConfig() {
     let cancelled = false;
     const timeout = setTimeout(async () => {
       try {
-        const image = await sampleCrop(source, width, height);
+        const image = await source.sample(width, height);
         if (cancelled || !preview.current) return;
         const canvas = preview.current;
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext("2d");
         if (!ctx) throw new Error("Canvas unavailable");
-        ctx.drawImage(image, 0, 0);
+        ctx.putImageData(image, 0, 0);
         setFailed(false);
       } catch {
         if (!cancelled) setFailed(true);

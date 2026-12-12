@@ -18,7 +18,7 @@ import {
   AccordionContent,
 } from "@/components/ui/accordion";
 import { Skeleton } from "@/components/ui/skeleton";
-import { readCrop, sampleCrop } from "@/lib/source-image";
+import { readCrop, DEMO_MIN_STITCHES } from "@/lib/source-image";
 import {
   goToStep,
   paletteSettingsSchema,
@@ -43,8 +43,8 @@ const defaults = {
 };
 type Settings = typeof defaults;
 
-function usePattern(settings: Settings) {
-  const [source] = useState(readCrop);
+function usePattern(settings: Settings, source: ReturnType<typeof readCrop>) {
+  const grid = useRef<Promise<ImageData> | null>(null);
   const [size] = useState(() =>
     readSettings("patterncraft-size-settings", sizeSettingsSchema)
   );
@@ -70,12 +70,11 @@ function usePattern(settings: Settings) {
     const timer = setTimeout(async () => {
       try {
         const { width, height, canvasColor, embroiderCanvas } = size;
-        const canvas = await sampleCrop(source, width, height);
+        grid.current ??= source.sample(width, height);
+        const image = await grid.current;
         if (cancelled) return;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) throw new Error("Canvas unavailable");
         const request: PatternRequest = {
-          image: ctx.getImageData(0, 0, width, height),
+          image,
           numColors: settings.numColors,
           options: {
             canvasColor: { ...canvasColor, number: "canvas", name: "Канва" },
@@ -92,7 +91,6 @@ function usePattern(settings: Settings) {
           try {
             const { processImage } = await import("@/lib/color-processor");
             if (cancelled) return;
-            const image = ctx!.getImageData(0, 0, width, height);
             const pattern = processImage(
               image,
               request.numColors,
@@ -116,7 +114,8 @@ function usePattern(settings: Settings) {
             event.preventDefault();
             void fallback();
           };
-          worker.postMessage(request, [request.image.data.buffer]);
+          // The same sampled grid is reused for every palette adjustment.
+          worker.postMessage(request);
         } catch {
           await fallback();
         }
@@ -139,13 +138,19 @@ function usePattern(settings: Settings) {
 }
 
 export function PaletteConfig({ preview }: { preview: boolean }) {
+  const [source] = useState(readCrop);
+  const detailDefault = source?.demo
+    ? DEMO_MIN_STITCHES
+    : defaults.detailThreshold;
   const [settings, setSettings] = useState(
     () =>
-      readSettings("patterncraft-palette-settings", paletteSettingsSchema) ??
-      defaults
+      readSettings("patterncraft-palette-settings", paletteSettingsSchema) ?? {
+        ...defaults,
+        detailThreshold: detailDefault,
+      }
   );
   const { numColors, detailThreshold, colorFrequencies } = settings;
-  const { size, pattern, busy, failed } = usePattern(settings);
+  const { size, pattern, busy, failed } = usePattern(settings, source);
   const canvas = useRef<HTMLCanvasElement>(null);
   const threads =
     pattern?.colors.filter((c) => c.dmc.number !== "canvas") ?? [];
@@ -360,7 +365,7 @@ export function PaletteConfig({ preview }: { preview: boolean }) {
                     onClick={() =>
                       setSettings({
                         ...settings,
-                        detailThreshold: 4,
+                        detailThreshold: detailDefault,
                         colorFrequencies: {},
                       })
                     }

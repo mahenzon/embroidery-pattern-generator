@@ -4,7 +4,7 @@ import Image from "next/image";
 import { ChevronsLeftRight } from "lucide-react";
 import { useRef, useState } from "react";
 import { demoSize, getDemoImageById } from "@/lib/demo-images";
-import { sampleImage } from "@/lib/source-image";
+import { DEMO_MIN_STITCHES, prepareSampler } from "@/lib/source-image";
 
 const demo = getDemoImageById("butterfly")!;
 const { width, height } = demoSize(demo);
@@ -16,12 +16,10 @@ async function stitchSample(
 ) {
   const { processImage } = await import("@/lib/color-processor");
   const cell = 16;
-  const sample = await sampleImage(image, width, height, demo);
-  const source = sample.getContext("2d")!;
-  const pattern = processImage(
-    source.getImageData(0, 0, width, height),
-    demo.threads.length
-  );
+  const sample = await prepareSampler(image, demo);
+  const pattern = processImage(sample(width, height), demo.threads.length, {
+    minIslandSize: DEMO_MIN_STITCHES,
+  });
   canvas.width = width * cell;
   canvas.height = height * cell;
   const ctx = canvas.getContext("2d")!;

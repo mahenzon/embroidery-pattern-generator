@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import test from "node:test";
 import { demoImages } from "./demo-images";
-import { snapDemoColors } from "./demo-sampling";
 import { DMC_COLORS } from "./dmc-colors";
 
 test("the published designs use exactly their listed DMC colors", () => {
@@ -28,16 +27,4 @@ test("the published designs use exactly their listed DMC colors", () => {
     assert.deepEqual(fills, new Set(swatches), demo.id);
     assert.ok(fills.size <= (demo.category === "mini" ? 4 : 7), demo.id);
   }
-});
-
-test("blended edges use a single design color or leave the fabric bare", () => {
-  const pixels = new Uint8ClampedArray([
-    255, 200, 64, 127, 255, 200, 64, 128, 244, 132, 66, 255, 255, 200, 64, 255,
-  ]);
-  snapDemoColors(pixels, ["725", "721"]);
-  assert.equal(pixels[3], 0);
-  assert.deepEqual(
-    [...pixels.slice(4)],
-    [255, 200, 64, 255, 242, 120, 66, 255, 255, 200, 64, 255]
-  );
 });
