@@ -227,7 +227,8 @@ function reduceThreads(
 export function processImage(
   imageData: ImageData,
   numColors: number,
-  options: ProcessOptions = {}
+  options: ProcessOptions = {},
+  onProgress?: (percent: number) => void
 ): ProcessResult {
   const { width, height } = imageData;
   const fabric = options.canvasColor ?? CANVAS_COLOR;
@@ -240,9 +241,19 @@ export function processImage(
     options.ignoreCanvas !== false,
     queue
   );
-  const selected = matchThreads(data, cells, numColors, options.standardOnly);
+  // Reserve the first and last 10% for preparing and finishing the grid.
+  onProgress?.(10);
+  const selected = matchThreads(
+    data,
+    cells,
+    numColors,
+    options.standardOnly,
+    onProgress && ((fraction) => onProgress(10 + Math.floor(80 * fraction)))
+  );
+  onProgress?.(90);
   const palette = [fabric, ...selected];
   removeIslands(cells, width, options.minIslandSize ?? 4, queue);
+  onProgress?.(95);
   const availableThreads = countCells(cells, palette)
     .filter((c) => c.dmc !== fabric)
     .sort((a, b) => b.count - a.count);
@@ -267,7 +278,7 @@ export function processImage(
     data[i * 4 + 2] = c.b;
     data[i * 4 + 3] = 255;
   }
-  return {
+  const result = {
     colors,
     availableThreads,
     pixelIndices: cells,
@@ -275,4 +286,6 @@ export function processImage(
     width,
     height,
   };
+  onProgress?.(100);
+  return result;
 }

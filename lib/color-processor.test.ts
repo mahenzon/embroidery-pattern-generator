@@ -278,7 +278,7 @@ test("a limited palette preserves a small red accent alongside a blue field", ()
   assert.equal(result.colors.find((c) => c.dmc.number === "666")?.count, 200);
 });
 
-test("a dense photo keeps exact stitches and consistent assignments across the grid", () => {
+test("a dense photo reports progress and keeps exact stitches across the grid", () => {
   const width = 257,
     height = 256;
   const data = new Uint8ClampedArray(width * height * 4);
@@ -291,10 +291,20 @@ test("a dense photo keeps exact stitches and consistent assignments across the g
       );
     }
   }
-  const result = processImage(new ImageData(data, width, height), 12, {
-    ignoreCanvas: false,
-    minIslandSize: 1,
-  });
+  const progress: number[] = [];
+  const result = processImage(
+    new ImageData(data, width, height),
+    12,
+    { ignoreCanvas: false, minIslandSize: 1 },
+    (percent) => progress.push(percent)
+  );
+  assert.ok(progress.some((percent) => percent > 10 && percent < 70));
+  assert.equal(progress.at(-1), 100);
+  for (const [i, percent] of progress.entries()) {
+    assert.ok(Number.isInteger(percent) && percent >= 0);
+    if (i) assert.ok(percent >= progress[i - 1]);
+    if (i < progress.length - 1) assert.ok(percent < 100);
+  }
   assert.equal(result.colors.length, 12);
   for (let y = 0; y < height; y++) {
     const index = result.pixelIndices[y * width + 256];

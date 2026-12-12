@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { Progress } from "@base-ui/react/progress";
 import {
   ArrowLeft,
   ArrowRight,
+  Loader2,
   Palette,
   RotateCcw,
   Settings2,
@@ -29,7 +31,7 @@ import {
 } from "@/lib/pattern-state";
 import { DMC_COLORS, STANDARD_DMC_COLORS } from "@/lib/dmc-colors";
 import type { ProcessResult } from "@/lib/color-processor";
-import type { PatternRequest } from "@/lib/pattern.worker";
+import type { PatternRequest, PatternResponse } from "@/lib/pattern.worker";
 
 const PatternPreview = dynamic(
   () => import("./pattern-preview").then((m) => m.PatternPreview),
@@ -45,6 +47,39 @@ const defaults = {
 };
 type Settings = z.infer<typeof paletteSettingsSchema>;
 
+function ColorProgress({ percent }: { percent: number | null }) {
+  return (
+    <div className="pointer-events-none absolute max-w-[90%] rounded-2xl border bg-card px-4 py-2.5 text-sm shadow-sm">
+      <div className="flex items-center gap-2">
+        <Loader2
+          aria-hidden
+          className="size-4 shrink-0 text-primary motion-safe:animate-spin"
+        />
+        <span role="status">Подбираем цвета…</span>
+        {percent !== null && (
+          <span
+            aria-hidden
+            className="text-xs font-semibold tabular-nums text-primary"
+          >
+            {percent}%
+          </span>
+        )}
+      </div>
+      {percent !== null && (
+        <Progress.Root
+          value={percent}
+          aria-label="Подбор цветов DMC"
+          locale="ru"
+        >
+          <Progress.Track className="mt-2 h-1 overflow-hidden rounded-full bg-secondary">
+            <Progress.Indicator className="rounded-full bg-primary motion-safe:transition-[width] motion-safe:duration-100" />
+          </Progress.Track>
+        </Progress.Root>
+      )}
+    </div>
+  );
+}
+
 function usePattern(settings: Settings, source: ReturnType<typeof readCrop>) {
   const grid = useRef<Promise<ImageData> | null>(null);
   const [size] = useState(() =>
@@ -55,6 +90,10 @@ function usePattern(settings: Settings, source: ReturnType<typeof readCrop>) {
     pattern: ProcessResult;
   } | null>(null);
   const [failed, setFailed] = useState<Settings | null>(null);
+  const [progress, setProgress] = useState<{
+    settings: Settings;
+    percent: number;
+  } | null>(null);
   useEffect(() => {
     if (!source || !size) {
       goToStep(source ? "size" : "upload", "replace");
@@ -91,6 +130,7 @@ function usePattern(settings: Settings, source: ReturnType<typeof readCrop>) {
         async function fallback() {
           if (cancelled) return;
           worker?.terminate();
+          setProgress(null);
           try {
             const { processImage } = await import("@/lib/color-processor");
             if (cancelled) return;
@@ -109,9 +149,14 @@ function usePattern(settings: Settings, source: ReturnType<typeof readCrop>) {
             new URL("../lib/pattern.worker.ts", import.meta.url),
             { type: "module" }
           );
-          worker.onmessage = ({ data }: MessageEvent<ProcessResult>) => {
+          worker.onmessage = ({ data }: MessageEvent<PatternResponse>) => {
+            if (cancelled) return;
+            if ("progress" in data) {
+              setProgress({ settings, percent: data.progress });
+              return;
+            }
             worker?.terminate();
-            if (!cancelled) setOutput({ settings, pattern: data });
+            setOutput({ settings, pattern: data });
           };
           worker.onerror = (event) => {
             event.preventDefault();
@@ -135,6 +180,7 @@ function usePattern(settings: Settings, source: ReturnType<typeof readCrop>) {
   return {
     size,
     pattern: output?.pattern,
+    progress: progress?.settings === settings ? progress.percent : null,
     busy: output?.settings !== settings && failed !== settings,
     failed: failed === settings,
   };
@@ -158,7 +204,10 @@ export function PaletteConfig({ preview }: { preview: boolean }) {
     colorFrequencies,
     standardOnly = false,
   } = settings;
-  const { size, pattern, busy, failed } = usePattern(settings, source);
+  const { size, pattern, busy, failed, progress } = usePattern(
+    settings,
+    source
+  );
   const canvas = useRef<HTMLCanvasElement>(null);
   const threads =
     pattern?.colors.filter((c) => c.dmc.number !== "canvas") ?? [];
@@ -188,7 +237,12 @@ export function PaletteConfig({ preview }: { preview: boolean }) {
     goToStep(step);
   }
   if (!size || (preview && busy))
-    return <Skeleton className="h-96" aria-label="Строим схему" />;
+    return (
+      <div className="relative grid place-items-center">
+        <Skeleton className="h-96 w-full" aria-label="Строим схему" />
+        {size && <ColorProgress percent={progress} />}
+      </div>
+    );
   if (showingPreview)
     return (
       <PatternPreview
@@ -204,30 +258,21 @@ export function PaletteConfig({ preview }: { preview: boolean }) {
       </h1>
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <div className="flex flex-col gap-3 lg:sticky lg:top-20">
-          <div
-            className="relative grid h-[clamp(200px,35dvh,350px)] place-items-center overflow-hidden rounded-xl border bg-muted p-3 lg:h-[460px]"
-            aria-busy={busy}
-          >
+          <div className="relative grid h-[clamp(200px,35dvh,350px)] place-items-center overflow-hidden rounded-xl border bg-muted p-3 lg:h-[460px]">
             {pattern ? (
               <canvas
                 ref={canvas}
                 width={pattern.width}
                 height={pattern.height}
                 aria-label="Схема в цветах DMC"
+                aria-busy={busy}
                 className="size-full min-h-0 min-w-0 object-contain"
                 style={{ imageRendering: "pixelated" }}
               />
             ) : (
               <Skeleton className="size-full" />
             )}
-            {busy && (
-              <span
-                role="status"
-                className="absolute rounded-full border bg-card px-4 py-2 text-sm shadow-sm"
-              >
-                Подбираем цвета…
-              </span>
-            )}
+            {busy && <ColorProgress percent={progress} />}
             {failed && (
               <p
                 role="alert"

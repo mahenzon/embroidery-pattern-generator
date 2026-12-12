@@ -74,7 +74,8 @@ function rgbAt(data: Uint8ClampedArray, i: number) {
 function selectPalette(
   samples: ColorSample[],
   choices: Swatch[],
-  limit: number
+  limit: number,
+  onProgress?: (fraction: number) => void
 ) {
   if (!samples.length) return [];
   // Typical illustrations fit without reduction. Neither the matrix nor
@@ -87,8 +88,8 @@ function selectPalette(
   // Reuse every expensive comparison through all rounds of palette reduction.
   const best = new Float64Array(samples.length).fill(Infinity);
   const closest = new Uint16Array(samples.length);
-  const distances = choices.map(({ lab }, j) =>
-    Float64Array.from(samples, (sample, i) => {
+  const distances = choices.map(({ lab }, j) => {
+    const row = Float64Array.from(samples, (sample, i) => {
       const d = deltaE2000Sq(sample.lab, lab);
       if (d < best[i]) {
         best[i] = d;
@@ -97,8 +98,12 @@ function selectPalette(
       // Score palette choices by cubed ΔE. Losing an entire accent hue
       // should cost more than small shifts across a smooth gradient.
       return d * Math.sqrt(d) * sample.weight;
-    })
-  );
+    });
+    // Comparing the samples with each DMC shade is the largest part of
+    // palette selection. The remaining work is choosing the winning shades.
+    onProgress?.(0.8 * ((j + 1) / choices.length));
+    return row;
+  });
   // Limit candidates to shades that actually win a source pixel. Otherwise
   // a limited palette can introduce an intermediate hue absent in the art.
   const candidates = new Set(closest);
@@ -126,6 +131,7 @@ function selectPalette(
     selected.push(choices[winner]);
     const row = distances[winner];
     for (let i = 0; i < best.length; i++) best[i] = Math.min(best[i], row[i]);
+    onProgress?.(0.8 + 0.2 * (selected.length / limit));
   }
   return selected;
 }
@@ -135,7 +141,8 @@ export function matchThreads(
   data: Uint8ClampedArray,
   cells: Uint8Array,
   limit: number,
-  standardOnly = false
+  standardOnly = false,
+  onProgress?: (fraction: number) => void
 ): DmcColor[] {
   if (!Number.isInteger(limit) || limit < 1 || limit > 255) {
     throw new RangeError(
@@ -143,13 +150,20 @@ export function matchThreads(
     );
   }
   const { samples, dense } = buildColorSamples(data, cells);
-  const selected = selectPalette(samples, standardOnly ? standard : all, limit);
+  const selected = selectPalette(
+    samples,
+    standardOnly ? standard : all,
+    limit,
+    onProgress && ((fraction) => onProgress(0.75 * fraction))
+  );
   const cache = new Map(selected.map(({ rgb }, i) => [rgb, i + 1]));
   // Determine precision once for the whole grid so scan order never changes
   // a match. Only high-entropy photos need the bounded 6-bit/channel cache.
   let lastRgb = -1,
     lastIndex = 0;
   for (let i = 0; i < cells.length; i++) {
+    if (onProgress && i % 16384 === 0)
+      onProgress(0.75 + 0.25 * (i / cells.length));
     if (!cells[i]) continue;
     const rgb = rgbAt(data, i);
     if (rgb !== lastRgb) {
