@@ -1,10 +1,9 @@
 {
-  "name": "vibecraft-template",
+  "name": "patterncraft",
   "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev -p 8080",
-    "dev:docker": "next dev -p 8080",
     "build": "next build",
     "build:pages": "node scripts/build-pages.mjs",
     "check:pages": "node scripts/check-pages.mjs",
@@ -16,18 +15,13 @@
     "check:dmc": "node --import tsx scripts/check-dmc.ts",
     "check:backlog": "node --import tsx scripts/check-backlog.ts",
     "format": "prettier --write \"**/*.{js,jsx,ts,tsx,json,md}\"",
-    "db:migrate": "tsx scripts/migrate.ts",
-    "docker:dev": "docker compose up -d",
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
-    "@aws-sdk/client-dynamodb": "^3.758.0",
-    "@aws-sdk/lib-dynamodb": "^3.758.0",
     "@base-ui/react": "^1.3.0",
     "@tailwindcss/postcss": "^4.2.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "dotenv": "^17.4.0",
     "fflate": "0.8.3",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.7.0",
@@ -49,7 +43,6 @@
     "@types/react-dom": "^19.2.3",
     "@typescript-eslint/eslint-plugin": "^8.58.0",
     "@typescript-eslint/parser": "^8.58.0",
-    "cross-env": "^10.1.0",
     "eslint": "^9.39.4",
     "eslint-config-next": "16.3.8",
     "js-yaml": "^4.1.1",

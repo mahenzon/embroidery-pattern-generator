@@ -93,6 +93,7 @@ for (const route of ["index.html", "upload/index.html"]) {
 }
 
 for (const filename of await filesIn(path.resolve("public/assets/demo"))) {
+  if (path.basename(filename) === ".DS_Store") continue;
   const relative = path.relative(path.resolve("public"), filename);
   const exported = await readFile(path.join(output, relative));
   assert.deepEqual(

@@ -49,33 +49,19 @@ WebAssembly or a converter service. The files are account-independent.
 
 ## Run locally
 
-Requires **Node.js 24** and **Docker Compose**.
+Use **Node.js 24** on the host.
 
 ```sh
 npm ci
-cp -n .env.docker.example .env.docker
-docker compose up -d --build
+npm run dev
 ```
 
-Open **<http://localhost:8080>**. Try a demo image or upload your own.
+Alternatively, start the single development container with
+`docker compose up -d --build`. Use one method at a time. Both serve
+[PatternCraft](http://localhost:8080) on port 8080. No database, migrations
+or environment file are required. The health endpoint reports static mode.
 
-Display the health column explicitly, since Podman can show only container
-uptime in the default Compose table.
-
-```sh
-docker compose ps --format '{{.Service}} {{.Status}} {{.Health}}'
-```
-
-The development health check requests `/api/health` on port 8080 every
-20 seconds. After a one-minute startup grace period, three consecutive
-failures mark the app unhealthy. If that happens, recreate just the app
-and leave DynamoDB running.
-
-```sh
-docker compose up -d --force-recreate --no-deps app
-```
-
-After changing dependencies, refresh the app's Linux dependency cache:
+After a dependency change, refresh the container's Linux dependencies.
 
 ```sh
 docker compose up -d --build --force-recreate --renew-anon-volumes app

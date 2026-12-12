@@ -1,13 +1,13 @@
-node_modules
-npm-debug.log
-.next
-out
-.env*
-.git
-.gitignore
-README.md
-.DS_Store
-*.pem
-.vercel
-.idea
-.vscode
+# Only the files needed by npm ci and Next.js belong in the image build.
+*
+!package.json
+!package-lock.json
+!next.config.ts
+!postcss.config.mjs
+!tsconfig.json
+!app/
+!components/
+!lib/
+!public/
+**/*.test.ts
+**/.DS_Store

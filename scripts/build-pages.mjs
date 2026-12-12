@@ -31,7 +31,9 @@ try {
     await cp(path.join(root, entry), path.join(stage, entry), {
       recursive: true,
       // Pages has no server; omit API routes only from the disposable copy.
-      filter: (source) => source !== path.join(root, "app", "api"),
+      filter: (source) =>
+        source !== path.join(root, "app", "api") &&
+        path.basename(source) !== ".DS_Store",
     });
   }
 
@@ -49,7 +51,6 @@ try {
         ...process.env,
         BASE_PATH: basePath,
         OUTPUT_MODE: "export",
-        USE_DATABASE: "false",
       },
     }
   );
