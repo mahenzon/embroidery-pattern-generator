@@ -4,6 +4,12 @@ Turn images into cross-stitch patterns with DMC thread colors. Crop your image,
 adjust the size and palette, then export printable PNG or PDF charts.
 Images are processed in your browser.
 
+The [demo gallery](http://localhost:8080/upload?tab=demo) has four miniatures
+at 40 × 30 stitches and six designs at 72 × 54. Each card lists the thread
+count for the full design. You can change the crop, size or palette in the
+editor. The designs use flat DMC colors and leave the fabric visible around
+the motif.
+
 JPEG, PNG and WebP files up to 20 MB are supported. HEIC requires a browser
 that can decode it. Originals over 2 MB stay in memory until you leave or
 reload the page. A crop keeps the original pixels and transparent areas stay
@@ -37,12 +43,15 @@ docker compose up -d --build --force-recreate --renew-anon-volumes app
 ## Checks
 
 Run `npm test` and `npm run check` on the host. With the app running, the
-browser smoke test checks mobile layout, upload rejection, cropping, sizing,
-palette changes, zoom, reload and downloads in an isolated browser session.
+browser tests check mobile layout, upload rejection, cropping, sizing,
+palette changes, zoom, reload and downloads. The gallery test opens every
+design, verifies its preview and checks thread counts and bare fabric at
+the suggested size and at widths of 40 and 100 stitches.
 
 ```sh
 npx --yes @playwright/cli -s=pattern-smoke open http://localhost:8080
 npx --yes @playwright/cli -s=pattern-smoke run-code --filename=scripts/smoke-pattern.js
+npx --yes @playwright/cli -s=pattern-smoke run-code --filename=scripts/smoke-demos.js
 npx --yes @playwright/cli -s=pattern-smoke close
 ```
 
