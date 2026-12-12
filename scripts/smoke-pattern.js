@@ -37,6 +37,11 @@ async (page) => {
     await button("Демо-картинки").click();
     await button("Выбрать: Звезда").click();
     await page.getByText(/800 × 600 пикс/).waitFor();
+    await page.goBack();
+    await button("Выбрать: Звезда").waitFor();
+    assert(new URL(page.url()).searchParams.get("tab") === "demo", "Lost the selected tab");
+    await page.goForward();
+    await page.getByText(/800 × 600 пикс/).waitFor();
     await button("Применить").click();
     const width = page.getByRole("textbox", {
       name: "Ширина схемы, крестиков",

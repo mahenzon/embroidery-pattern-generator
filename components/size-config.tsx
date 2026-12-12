@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowRight, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +8,7 @@ import { readCrop, sampleCrop } from "@/lib/source-image";
 import { demoSize } from "@/lib/demo-images";
 import { toast } from "sonner";
 import {
+  goToStep,
   readSession,
   readSettings,
   sizeSettingsSchema,
@@ -40,7 +40,6 @@ const CANVAS_COLORS: CanvasColorOption[] = [
 ];
 
 export function SizeConfig() {
-  const router = useRouter();
   const [source] = useState(readCrop);
   const [saved] = useState(() =>
     readSettings("patterncraft-size-settings", sizeSettingsSchema)
@@ -82,7 +81,7 @@ export function SizeConfig() {
 
   useEffect(() => {
     if (!source) {
-      router.replace("/upload");
+      goToStep("upload", "replace");
       return;
     }
     if (!valid) return;
@@ -106,7 +105,7 @@ export function SizeConfig() {
       cancelled = true;
       clearTimeout(timeout);
     };
-  }, [source, valid, width, height, router]);
+  }, [source, valid, width, height]);
 
   function navigate(step: "crop" | "colors") {
     const settings = sizeSettingsSchema.safeParse({
@@ -127,7 +126,7 @@ export function SizeConfig() {
         if (step === "colors") return;
       }
     } else if (step === "colors") return;
-    router.push(`/upload?step=${step}`);
+    goToStep(step);
   }
   if (!source) return null;
   return (

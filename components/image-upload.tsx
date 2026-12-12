@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { goToStep } from "@/lib/pattern-state";
 import Image from "next/image";
 import { ArrowRight, Images, Loader2, LockKeyhole, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -23,11 +23,13 @@ function demoDetails(demo: DemoImage) {
   return `${width} × ${height} · ${count} ${count < 5 ? "цвета" : "цветов"}`;
 }
 
-export function ImageUpload({ showDemos = false }: { showDemos?: boolean }) {
-  const router = useRouter();
+export function ImageUpload({
+  showDemos: demo = false,
+}: {
+  showDemos?: boolean;
+}) {
   const fileInput = useRef<HTMLInputElement>(null);
   const selection = useRef(0);
-  const [demo, setDemo] = useState(showDemos);
   const [category, setCategory] = useState<DemoImage["category"] | null>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -44,7 +46,7 @@ export function ImageUpload({ showDemos = false }: { showDemos?: boolean }) {
     selection.current++;
     setBusy(null);
     setError(null);
-    setDemo(demos);
+    goToStep(demos ? "demo" : "upload", "replace");
   }
 
   async function choose(item: File | DemoImage) {
@@ -76,7 +78,7 @@ export function ImageUpload({ showDemos = false }: { showDemos?: boolean }) {
         );
       }
       src = undefined;
-      router.push("/upload?step=crop");
+      goToStep("crop");
     } catch (cause) {
       if (selection.current !== id) return;
       const message =

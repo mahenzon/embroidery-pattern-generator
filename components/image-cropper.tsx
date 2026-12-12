@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import Cropper, { type Area } from "react-easy-crop";
 import { ArrowLeft, Check, RotateCcw, ZoomIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { readSession, readSettings, writeSession } from "@/lib/pattern-state";
+import {
+  goToStep,
+  readSession,
+  readSettings,
+  writeSession,
+} from "@/lib/pattern-state";
 import { cropSchema, type Crop } from "@/lib/source-image";
 import "react-easy-crop/react-easy-crop.css";
 
@@ -19,7 +23,6 @@ const presets = [
 ] as const;
 
 export function ImageCropper() {
-  const router = useRouter();
   const [src] = useState(
     () =>
       readSession("patterncraft-original-image") ??
@@ -50,8 +53,8 @@ export function ImageCropper() {
   }[preset];
 
   useEffect(() => {
-    if (!src) router.replace("/upload");
-  }, [src, router]);
+    if (!src) goToStep("upload", "replace");
+  }, [src]);
 
   function reset() {
     setRestoring(false);
@@ -75,7 +78,7 @@ export function ImageCropper() {
         "patterncraft-aspect-label": null,
         "patterncraft-preview": null,
       });
-      router.push("/upload?step=size");
+      goToStep("size");
     } catch {
       toast.error("Не удалось сохранить границы кадра.");
     }
@@ -117,7 +120,7 @@ export function ImageCropper() {
             alt: "Исходное изображение",
             onError: () => {
               toast.error("Срок действия фото истёк. Выберите его заново.");
-              router.replace("/upload");
+              goToStep("upload", "replace");
             },
           }}
           showGrid={zoom > 1 || preset !== "original"}
@@ -178,7 +181,7 @@ export function ImageCropper() {
       <div className="mt-1 flex justify-between gap-3">
         <Button
           variant="outline"
-          onClick={() => router.push(demo ? "/upload?tab=demo" : "/upload")}
+          onClick={() => goToStep(demo ? "demo" : "upload")}
         >
           <ArrowLeft data-icon="inline-start" />
           {demo ? "Другой пример" : "Другое фото"}

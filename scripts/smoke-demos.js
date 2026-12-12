@@ -66,6 +66,7 @@ async (page) => {
         await chart.waitFor();
       }
       await button("Назад").click();
+      await field.waitFor();
     }
     await button("Назад").click();
     await button("Другой пример").click();

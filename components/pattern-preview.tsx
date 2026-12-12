@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -9,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { ChartViewport } from "./chart-viewport";
 import type { ProcessResult } from "@/lib/color-processor";
 import type { RGB } from "@/lib/native/chart";
-import { readSession, writeSession } from "@/lib/pattern-state";
+import { goToStep, readSession, writeSession } from "@/lib/pattern-state";
 import {
   chartTiles,
   formatTime,
@@ -31,7 +30,6 @@ export function PatternPreview({
   canvasCount: number;
   canvasColor: RGB;
 }) {
-  const router = useRouter();
   const [speedText, setSpeed] = useState(() => {
     const saved = Number(readSession("patterncraft-preview-speed"));
     return validSpeed(saved) ? String(saved) : "100";
@@ -101,11 +99,7 @@ export function PatternPreview({
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
           Предпросмотр схемы
         </h1>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => router.push("/upload?step=colors")}
-        >
+        <Button variant="outline" size="sm" onClick={() => goToStep("colors")}>
           <ArrowLeft data-icon="inline-start" />
           Назад
         </Button>
@@ -263,7 +257,7 @@ export function PatternPreview({
       <Button
         className="self-center"
         variant="link"
-        onClick={() => router.push("/upload")}
+        onClick={() => goToStep("upload")}
       >
         Создать ещё одну схему
       </Button>

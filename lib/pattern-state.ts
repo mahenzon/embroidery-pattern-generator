@@ -1,5 +1,20 @@
 import { z } from "zod";
 
+type EditorStep = "upload" | "demo" | "crop" | "size" | "colors" | "preview";
+
+// All steps belong to the same client-side editor. Next.js synchronizes
+// useSearchParams with the History API without fetching a new server page.
+export function goToStep(step: EditorStep, mode: "push" | "replace" = "push") {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("step");
+  url.searchParams.delete("tab");
+  if (step === "demo") url.searchParams.set("tab", "demo");
+  else if (step !== "upload") url.searchParams.set("step", step);
+  if (url.href === window.location.href) return;
+  if (mode === "replace") window.history.replaceState(null, "", url);
+  else window.history.pushState(null, "", url);
+}
+
 export const canvasColorSchema = z.object({
   r: z.number().int().min(0).max(255),
   g: z.number().int().min(0).max(255),

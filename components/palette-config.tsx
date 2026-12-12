@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
@@ -21,6 +20,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { readCrop, sampleCrop } from "@/lib/source-image";
 import {
+  goToStep,
   paletteSettingsSchema,
   readSettings,
   sizeSettingsSchema,
@@ -44,7 +44,6 @@ const defaults = {
 type Settings = typeof defaults;
 
 function usePattern(settings: Settings) {
-  const router = useRouter();
   const [source] = useState(readCrop);
   const [size] = useState(() =>
     readSettings("patterncraft-size-settings", sizeSettingsSchema)
@@ -56,7 +55,7 @@ function usePattern(settings: Settings) {
   const [failed, setFailed] = useState<Settings | null>(null);
   useEffect(() => {
     if (!source || !size) {
-      router.replace(source ? "/upload?step=size" : "/upload");
+      goToStep(source ? "size" : "upload", "replace");
       return;
     }
     let cancelled = false;
@@ -130,7 +129,7 @@ function usePattern(settings: Settings) {
       clearTimeout(timer);
       worker?.terminate();
     };
-  }, [source, size, settings, router]);
+  }, [source, size, settings]);
   return {
     size,
     pattern: output?.pattern,
@@ -140,7 +139,6 @@ function usePattern(settings: Settings) {
 }
 
 export function PaletteConfig({ preview }: { preview: boolean }) {
-  const router = useRouter();
   const [settings, setSettings] = useState(
     () =>
       readSettings("patterncraft-palette-settings", paletteSettingsSchema) ??
@@ -161,8 +159,8 @@ export function PaletteConfig({ preview }: { preview: boolean }) {
   }, [pattern, showingPreview]);
 
   useEffect(() => {
-    if (preview && !busy && !canPreview) router.replace("/upload?step=colors");
-  }, [preview, busy, canPreview, router]);
+    if (preview && !busy && !canPreview) goToStep("colors", "replace");
+  }, [preview, busy, canPreview]);
 
   function navigate(step: "size" | "preview") {
     try {
@@ -175,7 +173,7 @@ export function PaletteConfig({ preview }: { preview: boolean }) {
       toast.error("Не удалось сохранить настройки палитры.");
       if (step === "preview") return;
     }
-    router.push(`/upload?step=${step}`);
+    goToStep(step);
   }
   if (!size || (preview && busy))
     return <Skeleton className="h-96" aria-label="Строим схему" />;
