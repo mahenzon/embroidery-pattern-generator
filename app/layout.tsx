@@ -46,8 +46,32 @@ export default function RootLayout({
         </header>
         <main className="flex-1">{children}</main>
         <footer className="border-t">
-          <div className="container mx-auto px-4 py-6 text-center text-xs text-muted-foreground">
-            © {new Date().getFullYear()} {appName}
+          <div className="container mx-auto flex flex-wrap justify-center gap-x-4 gap-y-1 px-4 py-6 text-center text-xs text-muted-foreground">
+            <span>
+              © {new Date().getFullYear()} {appName}
+            </span>
+            <span>
+              Цвета по данным{" "}
+              <a
+                className="underline"
+                href="https://github.com/makebead/craft-color-codes"
+                title="craft-color-codes"
+                target="_blank"
+                rel="noreferrer"
+              >
+                MakeBead
+              </a>{" "}
+              (
+              <a
+                className="underline"
+                href="https://creativecommons.org/licenses/by/4.0/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                CC BY 4.0
+              </a>
+              )
+            </span>
           </div>
         </footer>
         <Toaster richColors position="top-right" />

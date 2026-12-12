@@ -60,10 +60,8 @@ async (page) => {
     await page.getByText(/800 × 600 пикс/).waitFor();
     await button("Применить").click();
     await button("Далее").click();
-    await page.getByText("Цвета DMC (5)").waitFor();
-    await button("Справочник DMC").click();
-    await page.getByRole("searchbox").fill("310");
-    await page.getByText("Black", { exact: true }).first().waitFor();
+    const palette = page.getByRole("list", { name: "Цвета DMC (5)" });
+    await palette.getByText("806", { exact: true }).waitFor();
     await button("Далее").click();
     await page.reload();
     await page.getByText("Нитки DMC (5)").waitFor();
@@ -79,7 +77,7 @@ async (page) => {
     expect(!workerErrors.length, workerErrors.join("\n"));
     const healthCached = await page.evaluate(async () => !!(await caches.match("/api/health")));
     expect(!healthCached, "The service worker cached a health response");
-    return "Cold offline launch, gallery, cropping, sizing, DMC lookup, tablet reload, workers and downloads passed";
+    return "Cold offline launch, gallery, cropping, sizing, DMC palette, tablet reload, workers and downloads passed";
   } finally {
     page.off("worker", onWorker);
     page.off("console", onConsole);

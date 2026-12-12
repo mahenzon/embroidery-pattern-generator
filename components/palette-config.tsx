@@ -5,7 +5,6 @@ import dynamic from "next/dynamic";
 import {
   ArrowLeft,
   ArrowRight,
-  BookOpen,
   Palette,
   RotateCcw,
   Settings2,
@@ -31,11 +30,6 @@ import {
 import { DMC_COLORS, STANDARD_DMC_COLORS } from "@/lib/dmc-colors";
 import type { ProcessResult } from "@/lib/color-processor";
 import type { PatternRequest } from "@/lib/pattern.worker";
-
-const DmcCatalog = dynamic(
-  () => import("./dmc-catalog").then((m) => m.DmcCatalog),
-  { loading: () => <Skeleton className="h-64" /> }
-);
 
 const PatternPreview = dynamic(
   () => import("./pattern-preview").then((m) => m.PatternPreview),
@@ -422,12 +416,18 @@ export function PaletteConfig({ preview }: { preview: boolean }) {
               <ArrowRight data-icon="inline-end" />
             </Button>
           </div>
-          <h2 className="border-t pt-4 text-sm font-semibold">
+          <h2
+            id="palette-threads"
+            className="border-t pt-4 text-sm font-semibold"
+          >
             Цвета DMC ({threads.length})
           </h2>
-          <div className="grid max-h-80 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+          <ul
+            aria-labelledby="palette-threads"
+            className="grid max-h-80 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2"
+          >
             {threads.map(({ dmc, count }) => (
-              <div key={dmc.number} className="flex min-w-0 items-center gap-3">
+              <li key={dmc.number} className="flex min-w-0 items-center gap-3">
                 <span
                   className="size-8 shrink-0 rounded-lg border"
                   style={{ backgroundColor: `rgb(${dmc.r},${dmc.g},${dmc.b})` }}
@@ -442,41 +442,9 @@ export function PaletteConfig({ preview }: { preview: boolean }) {
                     {dmc.name}
                   </div>
                 </div>
-              </div>
+              </li>
             ))}
-          </div>
-          <Accordion>
-            <AccordionItem value="catalog">
-              <AccordionTrigger className="gap-2">
-                <BookOpen className="size-4" />
-                Справочник DMC
-              </AccordionTrigger>
-              <AccordionContent>
-                <DmcCatalog standardOnly={standardOnly} />
-              </AccordionContent>
-            </AccordionItem>
-          </Accordion>
-          <p className="text-xs text-muted-foreground">
-            Оттенки на экране приблизительные. Палитра craft-color-codes от{" "}
-            <a
-              className="underline"
-              href="https://makebead.com/"
-              target="_blank"
-              rel="noreferrer"
-            >
-              MakeBead
-            </a>{" "}
-            (
-            <a
-              className="underline"
-              href="https://creativecommons.org/licenses/by/4.0/"
-              target="_blank"
-              rel="noreferrer"
-            >
-              CC BY 4.0
-            </a>
-            ).
-          </p>
+          </ul>
         </div>
       </div>
     </div>

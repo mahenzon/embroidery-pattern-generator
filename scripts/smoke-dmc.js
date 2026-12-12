@@ -10,29 +10,19 @@ async (page) => {
   await page.getByText(/800 × 600 пикс/).waitFor();
   await button("Применить").click();
   await button("Далее").click();
-  await page.getByText("Цвета DMC (5)").waitFor();
+  const palette = page.getByRole("list", { name: "Цвета DMC (5)" });
+  await palette.getByText("806", { exact: true }).waitFor();
+  if ((await palette.getByRole("listitem").count()) !== 5)
+    throw new Error("Expected just the five threads used by the robot");
+  if (await button("Справочник DMC").count() || await page.getByRole("searchbox").count())
+    throw new Error("The palette should not include a catalog or search");
+  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth))
+    throw new Error("The palette overflows at mobile width");
   await button("Расширенные настройки").click();
   await thread("806").waitFor();
-  await button("Справочник DMC").click();
-  const search = page.getByRole("searchbox", { name: "Поиск по каталогу DMC" });
-  const results = page.getByRole("list", { name: "Нити DMC" });
-  const lookup = async (query, expected) => {
-    await search.fill(query);
-    const first = results.getByRole("listitem").first();
-    await first.getByText(expected, { exact: true }).waitFor();
-    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth))
-      throw new Error("Thread reference overflows at mobile width");
-  };
-  await lookup("3884", "3884");
-  await results.getByText(/Замена DMC 04/).waitFor();
-  await lookup("White", "Blanc");
-  await lookup("001", "01");
-  await lookup("4500", "Columbine Gardens");
-  await lookup("#0057FF", "798");
-  await lookup("#3D95A5", "806");
   await standard.check();
   await thread("3810").waitFor();
-  await results.getByText("3810", { exact: true }).waitFor();
+  await palette.getByText("3810", { exact: true }).waitFor();
   if (await thread("806").count()) throw new Error("Regional shade survived filtering");
   await button("Далее").click();
   await page.getByText("Нитки DMC (5)").waitFor();
@@ -75,5 +65,5 @@ async (page) => {
     return count;
   });
   if (red !== 256) throw new Error("Lost DMC 666 accent, remaining stitches: " + red);
-  return "Catalog, standard-only rematch, reload, reset and 256 accent stitches passed";
+  return "Pattern threads, standard-only rematch, reload, reset and 256 accent stitches passed";
 }

@@ -8,7 +8,7 @@ Images are processed in your browser.
 
 Open the published HTTPS site in a regular browser window on **each device**.
 Choose **Установить** and wait for **Готово к работе без сети**. The first
-download is about 3.6 MiB including the gallery, DMC reference, workers and
+download is about 3.6 MiB including the gallery, DMC swatches, workers and
 export fonts. No account or running computer is needed after that.
 
 - **Android, Chrome and Edge** — choose **Установить приложение** in the
@@ -159,16 +159,16 @@ For a local static export, run `npm run build:pages` followed by
 
 ## Thread colors
 
-Open **Справочник DMC** on the palette screen. Search by number, English
-name or a six-digit hex value such as `#0057FF`. A hex search shows the closest
-solid thread in the selected range. A pattern with a limited palette can use
-a different thread to stay within the color budget.
+The palette shows the DMC threads used in your pattern, with a swatch,
+number, name and stitch count for each. Adjust the color limit to trade
+detail for fewer threads.
 
-The reference covers 649 six-strand cotton codes. DMC's product listings
+The project keeps 649 six-strand cotton codes for data verification.
+DMC's product listings
 include 489 solid and 19 variegated [Mouliné Spécial](https://www.dmc.com/US/en/products/mouline-special)
 shades, 60 [Color Variations](https://www.dmc.com/US/en/products/mouline-color-variations)
 and 24 [Coloris](https://www.dmc.com/US/en/products/mouline-coloris) codes.
-The reference also lists 57 historical codes, including 3880–3895. A product
+The data also covers 57 historical codes, including 3880–3895. A product
 listing does not guarantee local availability. Metallic, satin and other
 specialty thread lines are outside this cotton chart.
 
@@ -176,7 +176,7 @@ Only the 489 solid shades participate in automatic matching. Turn on
 **Только основные оттенки DMC** in advanced settings to restrict matching to
 482 solids, excluding 504, 731, 776, 781, 806, 971 and 3773. These seven have
 documented replacements and are still listed by DMC. Published replacements
-in the reference may differ from the closest match by screen color.
+may differ from the closest match by screen color.
 
 The browser converts sRGB to CIELAB under D65 and uses
 [CIEDE2000](https://hajim.rochester.edu/ece/sites/gsharma/ciede2000/)
