@@ -10,6 +10,13 @@ count for the full design. You can change the crop, size or palette in the
 editor. The designs use flat DMC colors and leave the fabric visible around
 the motif.
 
+For flat illustrations and pixel art, each stitch uses the solid color
+covering the most area inside that cell. Blended outlines are resolved from
+nearby colors. Cells with less than half opacity-weighted coverage stay bare.
+Photos and gradients use smooth resizing from the original crop. The default
+cleanup keeps connected details of two stitches or more in demos and four or
+more in uploads. You can change this in the advanced palette settings.
+
 JPEG, PNG and WebP files up to 20 MB are supported. HEIC requires a browser
 that can decode it. Originals over 2 MB stay in memory until you leave or
 reload the page. A crop keeps the original pixels and transparent areas stay
@@ -79,8 +86,10 @@ docker compose up -d --build --force-recreate --renew-anon-volumes app
 Run `npm test` and `npm run check` on the host. With the app running, the
 browser tests check mobile layout, upload rejection, cropping, sizing,
 palette changes, zoom, reload and all four download signatures. The gallery
-test opens every design, verifies its preview and checks thread counts and
-bare fabric at the suggested size and at widths of 40 and 100 stitches.
+test checks the size preview and the DMC chart of every design at widths of
+40, 56, 72, 100 and 137 stitches. It compares each colored stitch with the
+source pixels under it and checks thread counts, isolated stitches and bare
+fabric. It also checks the robot's eyes in a square crop and a PNG upload.
 
 ```sh
 npx --yes @playwright/cli -s=pattern-smoke open http://localhost:8080
