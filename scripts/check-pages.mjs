@@ -33,6 +33,12 @@ assert(
   "Missing client JavaScript chunks"
 );
 assert(
+  files.some((filename) =>
+    /^turbopack-worker-.+\.js$/.test(path.basename(filename))
+  ),
+  "Missing compiled chart worker"
+);
+assert(
   files.some(
     (filename) =>
       filename.includes(`${path.sep}upload${path.sep}`) &&
@@ -48,7 +54,7 @@ for (const filename of files) {
     `Server API leaked into Pages: ${relative}`
   );
   assert(
-    !/(^|[/\\])\.env(?:\.|$)|\.map$/.test(relative),
+    !/(^|[/\\])\.env(?:\.|$)|\.(?:map|tsx?)$/.test(relative),
     `Private/build source file in Pages: ${relative}`
   );
 }

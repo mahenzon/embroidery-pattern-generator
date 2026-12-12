@@ -65,7 +65,12 @@ try {
     assert((await stat(path.join(exported, file))).isFile(), `Missing ${file}`);
   }
   await rm(output, { recursive: true, force: true });
-  await cp(exported, output, { recursive: true });
+  await cp(exported, output, {
+    recursive: true,
+    // Turbopack also emits a raw worker entry and an empty source map.
+    // The browser loads the compiled worker chunks from _next/static/chunks.
+    filter: (source) => !/\.(?:map|tsx?)$/.test(source),
+  });
   await writeFile(path.join(output, ".nojekyll"), "");
   console.log(
     `GitHub Pages export ready in out/ (BASE_PATH=${JSON.stringify(basePath)})`
