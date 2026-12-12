@@ -28,6 +28,19 @@ services:
       - /app/.next
     ports:
       - "8080:8080"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://localhost:8080/api/health')
+          .then(response => process.exit(response.ok ? 0 : 1))
+          .catch(() => process.exit(1))
+      start_period: 60s
+      interval: 20s
+      timeout: 10s
+      retries: 3
     depends_on:
       dynamodb-local:
         condition: service_healthy

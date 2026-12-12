@@ -52,6 +52,15 @@ docker compose up -d --build
 
 Open **<http://localhost:8080>**. Try a demo image or upload your own.
 
+Run `docker compose ps` to check the app. The development health check
+requests `/api/health` on port 8080 every 20 seconds. After a one-minute
+startup grace period, three consecutive failures mark the app unhealthy.
+If that happens, recreate just the app and leave DynamoDB running.
+
+```sh
+docker compose up -d --force-recreate --no-deps app
+```
+
 After changing dependencies, refresh the app's Linux dependency cache:
 
 ```sh
