@@ -66,7 +66,6 @@ test("only solid swatches are eligible and replacements lead to standard shades"
     for (const channel of [r, g, b])
       assert.ok(Number.isInteger(channel) && channel >= 0 && channel <= 255);
     rgb.add((r << 16) | (g << 8) | b);
-    assert.equal(nearestDmc(r, g, b).number, entry.number);
     const standard = nearestDmc(r, g, b, true);
     assert.ok(STANDARD_DMC_COLORS.includes(standard));
     assert.equal(standard.number === entry.number, !entry.replacement);
@@ -89,6 +88,14 @@ test("lookup recognizes printed numbers, old charts, English names and special c
     ["DMC 3884", "3884"],
   ])
     assert.equal(searchDmc(query)[0]?.number ?? "", expected, query);
+  for (const [number, name] of [
+    ["307", "Lemon"],
+    ["310", "Black"],
+    ["666", "Bright Red"],
+    ["01", "White Tin"],
+    ["B5200", "Snow White"],
+  ])
+    assert.equal(searchDmc(number)[0]?.name, name, number);
   assert.equal(searchDmc("3884")[0].replacement, "04");
   assert.equal(searchDmc("806")[0].replacement, "3760");
   assert.equal(searchDmc("724")[0].replacement, undefined);

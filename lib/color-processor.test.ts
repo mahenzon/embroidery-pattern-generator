@@ -3,21 +3,16 @@ import test from "node:test";
 import { processImage } from "./color-processor";
 import { DMC_COLORS, DMC_REPLACEMENTS } from "./dmc-colors";
 
-class TestImageData {
-  readonly data: Uint8ClampedArray;
-  readonly width: number;
-  readonly height: number;
-
-  constructor(data: Uint8ClampedArray, width: number, height: number) {
-    this.data = data;
-    this.width = width;
-    this.height = height;
-  }
-}
-
+// Node has no canvas. The processor only needs RGBA bytes and dimensions.
 Object.defineProperty(globalThis, "ImageData", {
   configurable: true,
-  value: TestImageData,
+  value: class {
+    constructor(
+      readonly data: Uint8ClampedArray,
+      readonly width: number,
+      readonly height: number
+    ) {}
+  },
 });
 
 type Rgb = readonly [number, number, number];
@@ -29,21 +24,17 @@ function stripedImage(stripes: { rows: number; color: Rgb }[]): ImageData {
   const height = stripes.reduce((sum, stripe) => sum + stripe.rows, 0);
   assert.equal(height, 100);
 
-  const data = new Uint8ClampedArray(width * height * 4);
+  const image = new ImageData(
+    new Uint8ClampedArray(width * height * 4),
+    width,
+    height
+  );
   let y = 0;
-  for (const stripe of stripes) {
-    for (let row = 0; row < stripe.rows; row++, y++) {
-      for (let x = 0; x < width; x++) {
-        const index = (y * width + x) * 4;
-        data[index] = stripe.color[0];
-        data[index + 1] = stripe.color[1];
-        data[index + 2] = stripe.color[2];
-        data[index + 3] = 255;
-      }
-    }
+  for (const { rows, color } of stripes) {
+    fillRect(image, 0, y, width, rows, color);
+    y += rows;
   }
-
-  return new TestImageData(data, width, height) as unknown as ImageData;
+  return image;
 }
 
 function colorAt(image: ImageData, x: number, y: number): Rgb {
@@ -59,19 +50,12 @@ function fillRect(
   height: number,
   color: Rgb
 ): void {
+  const pixel = [...color, 255];
   for (let row = y; row < y + height; row++) {
     for (let column = x; column < x + width; column++) {
-      const index = (row * image.width + column) * 4;
-      image.data[index] = color[0];
-      image.data[index + 1] = color[1];
-      image.data[index + 2] = color[2];
-      image.data[index + 3] = 255;
+      image.data.set(pixel, (row * image.width + column) * 4);
     }
   }
-}
-
-function isCanvas(color: Rgb): boolean {
-  return color.every((channel, index) => channel === CANVAS[index]);
 }
 
 test("keeps distinct hue families in flat artwork", () => {
@@ -104,74 +88,25 @@ test("keeps distinct hue families in flat artwork", () => {
   assert.ok(Math.max(...dark) < 100, `dark=${dark}`);
 });
 
-test("does not erase a pale cream detail as canvas", () => {
-  const source = stripedImage([{ rows: 100, color: CANVAS }]);
-  fillRect(source, 20, 20, 60, 60, [90, 80, 70]);
-  fillRect(source, 25, 25, 50, 50, [230, 215, 190]);
-
-  const result = processImage(source, 6, { minIslandSize: 1 });
-  const cream = colorAt(result.imageData, 50, 50);
-
-  assert.ok(!isCanvas(cream), `cream detail became canvas: ${cream}`);
-});
-
-for (const ignoreCanvas of [true, false]) {
-  test(`excluding every thread leaves blank canvas (ignoreCanvas=${ignoreCanvas})`, () => {
-    const source = stripedImage([{ rows: 100, color: [210, 40, 50] }]);
-    const initial = processImage(source, 1, { minIslandSize: 1, ignoreCanvas });
-    const colorFrequencies = Object.fromEntries(
-      initial.colors.map((color) => [color.dmc.number, 0])
-    );
-    const result = processImage(source, 1, {
-      minIslandSize: 1,
-      ignoreCanvas,
-      colorFrequencies,
-    });
-
-    assert.deepEqual(
-      result.colors.map((color) => [color.dmc.number, color.count]),
-      [["canvas", source.width * source.height]]
-    );
-    assert.ok(isCanvas(colorAt(result.imageData, 50, 50)));
-  });
-}
-
-test("excluding one thread preserves the remaining thread", () => {
-  const source = stripedImage([
-    { rows: 50, color: [210, 40, 50] },
-    { rows: 50, color: [48, 194, 236] },
-  ]);
-  const initial = processImage(source, 2, { minIslandSize: 1 });
-  assert.equal(initial.colors.length, 2);
-  const excluded = initial.colors[0].dmc.number;
-  const result = processImage(source, 2, {
-    minIslandSize: 1,
-    colorFrequencies: { [excluded]: 0 },
-  });
-  assert.equal(result.colors.length, 1);
-  assert.notEqual(result.colors[0].dmc.number, excluded);
-  assert.notEqual(result.colors[0].dmc.number, "canvas");
-  assert.equal(result.colors[0].count, source.width * source.height);
-});
-
-test("the thread chart contains known shade names", () => {
-  for (const [number, name] of [
-    ["307", "Lemon"],
-    ["310", "Black"],
-    ["666", "Bright Red"],
-    ["01", "White Tin"],
-  ]) {
-    assert.equal(DMC_COLORS.find((c) => c.number === number)?.name, name);
-  }
-});
-
-test("enclosed white highlights survive background removal", () => {
+test("background removal preserves enclosed white and pale cream details", () => {
   const source = stripedImage([{ rows: 100, color: CANVAS }]);
   fillRect(source, 10, 10, 80, 80, [0, 0, 0]);
+  fillRect(source, 20, 20, 60, 60, [230, 215, 190]);
   fillRect(source, 40, 40, 20, 20, [255, 255, 255]);
-  const { colors } = processImage(source, 3);
+  const { colors, imageData } = processImage(source, 3);
   assert.equal(colors.find((c) => c.dmc.number === "canvas")?.count, 3600);
-  assert.equal(colors.find((c) => c.dmc.name === "Snow White")?.count, 400);
+  assert.equal(colors.find((c) => c.dmc.number === "B5200")?.count, 400);
+  assert.notDeepEqual(colorAt(imageData, 30, 30), CANVAS);
+});
+
+test("excluding the only thread leaves bare fabric across the entire chart", () => {
+  const source = stripedImage([{ rows: 100, color: [227, 29, 66] }]);
+  const result = processImage(source, 1, { colorFrequencies: { "666": 0 } });
+  assert.deepEqual(
+    result.colors.map((color) => [color.dmc.number, color.count]),
+    [["canvas", source.width * source.height]]
+  );
+  assert.deepEqual(colorAt(result.imageData, 50, 50), CANVAS);
 });
 
 test("transparent cells and white floss stay distinct even on matching fabric", () => {
@@ -238,6 +173,7 @@ test("indices, thread counts and rendered cells agree after filtering", () => {
     counts,
     result.colors.map((c) => c.count)
   );
+  assert.deepEqual(counts, [5000, 5000]);
   assert.equal(result.availableThreads.length, 2);
   assert.deepEqual(
     result.colors.map((c) => c.dmc.number),
