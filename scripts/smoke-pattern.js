@@ -28,6 +28,9 @@ async (page) => {
     );
     await checkWidth();
     await page.getByRole("link", { name: "Загрузить изображение" }).click();
+    // The server renders the upload controls before React attaches the picker.
+    // UploadFlow moves focus into the editor when the step is ready.
+    await page.locator("main :focus").waitFor();
     await page.locator("input[type=file]").setInputFiles({
       name: "broken.png",
       mimeType: "image/png",
