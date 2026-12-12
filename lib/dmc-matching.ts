@@ -104,7 +104,9 @@ function selectPalette(
         best[i] = d;
         closest[i] = j;
       }
-      return d * sample.weight;
+      // Score palette choices by cubed ΔE. Losing an entire accent hue
+      // should cost more than small shifts across a smooth gradient.
+      return d * Math.sqrt(d) * sample.weight;
     })
   );
   // Limit candidates to shades that actually win a source pixel. Otherwise

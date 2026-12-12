@@ -191,3 +191,33 @@ test("reject empty charts, broken grids and out-of-range palette indices", () =>
     /palette/
   );
 });
+
+test("SAGA and Paradise serialize all solid DMC codes with their own RGB and name", async () => {
+  for (let start = 0; start < DMC_COLORS.length; start += 50) {
+    const swatches = DMC_COLORS.slice(start, start + 50);
+    const input = {
+      ...source,
+      width: swatches.length,
+      height: 1,
+      colors: swatches.map((dmc) => ({ dmc, count: 1 })),
+      pixelIndices: Uint8Array.from(swatches, (_, i) => i),
+    };
+    const { hoops } = await readSaga(input);
+    const [, , , materials] = await readDize(input);
+    assert.equal(materials.readUInt16BE(0), swatches.length);
+    for (const { number, name, r, g, b } of swatches) {
+      const hex = Buffer.from([r, g, b]).toString("hex");
+      assert.ok(
+        hoops.includes(`ColorId="${number}" RGB="${hex}" Name="${name}"`),
+        number
+      );
+      const encoded = Buffer.concat([
+        Buffer.from([255, r, g, b, 0, Buffer.byteLength(number)]),
+        Buffer.from(number),
+        Buffer.from([0, Buffer.byteLength(name)]),
+        Buffer.from(name),
+      ]);
+      assert.ok(materials.includes(encoded), number);
+    }
+  }
+});

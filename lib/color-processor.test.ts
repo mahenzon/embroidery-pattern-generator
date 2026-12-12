@@ -341,3 +341,31 @@ test("a limited palette preserves a small red accent alongside a blue field", ()
   assert.equal(result.colors.length, 2);
   assert.equal(result.colors.find((c) => c.dmc.number === "666")?.count, 200);
 });
+
+test("a dense photo keeps exact stitches and consistent assignments across the grid", () => {
+  const width = 257,
+    height = 256;
+  const data = new Uint8ClampedArray(width * height * 4);
+  // 65,536 different greens/blues with a repeated exact red swatch in the last column.
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      data.set(
+        x === 256 ? [227, 29, 66, 255] : [0, x, y, 255],
+        (y * width + x) * 4
+      );
+    }
+  }
+  const result = processImage(new ImageData(data, width, height), 12, {
+    ignoreCanvas: false,
+    minIslandSize: 1,
+  });
+  assert.equal(result.colors.length, 12);
+  for (let y = 0; y < height; y++) {
+    const index = result.pixelIndices[y * width + 256];
+    assert.equal(result.colors[index].dmc.number, "666");
+  }
+  assert.equal(
+    result.colors.reduce((sum, c) => sum + c.count, 0),
+    width * height
+  );
+});
