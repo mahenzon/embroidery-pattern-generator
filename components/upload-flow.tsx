@@ -6,26 +6,21 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Suspense, useEffect, useRef } from "react";
 import { ImageUpload } from "@/components/image-upload";
 
+function StepSkeleton() {
+  return <Skeleton className="h-96" />;
+}
+
 const ImageCropper = dynamic(
-  () =>
-    import("@/components/image-cropper").then((m) => ({
-      default: m.ImageCropper,
-    })),
-  { ssr: false, loading: () => <Skeleton className="h-96" /> }
+  () => import("./image-cropper").then((m) => m.ImageCropper),
+  { ssr: false, loading: StepSkeleton }
 );
-
 const SizeConfig = dynamic(
-  () =>
-    import("@/components/size-config").then((m) => ({ default: m.SizeConfig })),
-  { ssr: false, loading: () => <Skeleton className="h-96" /> }
+  () => import("./size-config").then((m) => m.SizeConfig),
+  { ssr: false, loading: StepSkeleton }
 );
-
 const PaletteConfig = dynamic(
-  () =>
-    import("@/components/palette-config").then((m) => ({
-      default: m.PaletteConfig,
-    })),
-  { ssr: false, loading: () => <Skeleton className="h-96" /> }
+  () => import("./palette-config").then((m) => m.PaletteConfig),
+  { ssr: false, loading: StepSkeleton }
 );
 
 function UploadFlowInner() {
@@ -96,7 +91,7 @@ function UploadFlowInner() {
 
 export function UploadFlow() {
   return (
-    <Suspense fallback={<Skeleton className="h-96" />}>
+    <Suspense fallback={<StepSkeleton />}>
       <UploadFlowInner />
     </Suspense>
   );

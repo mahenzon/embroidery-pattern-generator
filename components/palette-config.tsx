@@ -186,7 +186,6 @@ export function PaletteConfig({ preview }: { preview: boolean }) {
       const data = paletteSettingsSchema.parse(settings);
       writeSession({
         "patterncraft-palette-settings": JSON.stringify(data),
-        "patterncraft-preview": null,
       });
     } catch {
       toast.error("Не удалось сохранить настройки палитры.");

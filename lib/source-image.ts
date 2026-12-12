@@ -27,7 +27,7 @@ export function detectImageType(bytes: Uint8Array) {
   return null;
 }
 
-export async function decodeImage(src: string) {
+async function decodeImage(src: string) {
   const image = new Image();
   image.src = src;
   await image.decode();
@@ -83,11 +83,9 @@ export function selectSource(src: string, name: string, demoId: string | null) {
 
 export function readCrop() {
   const crop = readSettings("patterncraft-crop", cropSchema);
-  const src = readSession(
-    crop ? "patterncraft-original-image" : "patterncraft-image"
-  );
+  const src = readSession("patterncraft-original-image");
+  if (!src || !crop) return null;
   const demo = getDemoImageById(readSession("patterncraft-demo-id"));
-  if (!src) return null;
   // Keep the decoded crop and its ink map local to this editor step. A new
   // crop gets a new sampler, even when it uses the same original image.
   let sampler: Promise<ImageSampler> | undefined;

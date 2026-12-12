@@ -23,11 +23,7 @@ const presets = [
 ] as const;
 
 export function ImageCropper() {
-  const [src] = useState(
-    () =>
-      readSession("patterncraft-original-image") ??
-      readSession("patterncraft-image")
-  );
+  const [src] = useState(() => readSession("patterncraft-original-image"));
   const [name] = useState(() => readSession("patterncraft-image-name"));
   const [demo] = useState(() => readSession("patterncraft-demo-id"));
   const [saved] = useState(() => readSettings("patterncraft-crop", cropSchema));
@@ -73,10 +69,6 @@ export function ImageCropper() {
     try {
       writeSession({
         "patterncraft-crop": JSON.stringify(area.data),
-        "patterncraft-image": null,
-        "patterncraft-aspect": null,
-        "patterncraft-aspect-label": null,
-        "patterncraft-preview": null,
       });
       goToStep("size");
     } catch {

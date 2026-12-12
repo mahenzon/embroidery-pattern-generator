@@ -15,24 +15,13 @@ export function goToStep(step: EditorStep, mode: "push" | "replace" = "push") {
   else window.history.pushState(null, "", url);
 }
 
-export const canvasColorSchema = z.object({
-  r: z.number().int().min(0).max(255),
-  g: z.number().int().min(0).max(255),
-  b: z.number().int().min(0).max(255),
-});
+export const CANVAS_COUNTS = [14, 16, 18, 20, 22, 25, 28] as const;
+const channel = z.number().int().min(0).max(255);
 export const sizeSettingsSchema = z.object({
   width: z.number().int().min(10).max(1500),
   height: z.number().int().min(1).max(6000),
-  canvasCount: z.union([
-    z.literal(14),
-    z.literal(16),
-    z.literal(18),
-    z.literal(20),
-    z.literal(22),
-    z.literal(25),
-    z.literal(28),
-  ]),
-  canvasColor: canvasColorSchema,
+  canvasCount: z.literal(CANVAS_COUNTS),
+  canvasColor: z.object({ r: channel, g: channel, b: channel }),
   embroiderCanvas: z.boolean(),
 });
 export const paletteSettingsSchema = z.object({
@@ -41,6 +30,8 @@ export const paletteSettingsSchema = z.object({
   detailThreshold: z.number().int().min(1).max(20),
   colorFrequencies: z.record(z.string(), z.number().int().min(0).max(100)),
 });
+
+type Session = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 export function readSession(key: string): string | null {
   try {
@@ -65,7 +56,7 @@ export function readSettings<T>(
 // Keep the last usable workflow intact if a quota failure interrupts a write.
 export function writeSession(
   values: Record<string, string | null>,
-  storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> = sessionStorage
+  storage: Session = sessionStorage
 ): void {
   const previous = Object.fromEntries(
     Object.keys(values).map((key) => [key, storage.getItem(key)])
@@ -88,8 +79,7 @@ export function writeSession(
     }
     for (const [key, value] of Object.entries(previous)) {
       try {
-        if (value === null) storage.removeItem(key);
-        else storage.setItem(key, value);
+        if (value !== null) storage.setItem(key, value);
       } catch {
         /* Storage can also become unavailable during rollback. */
       }
@@ -99,32 +89,19 @@ export function writeSession(
 }
 
 export function saveSource(
-  dataUrl: string,
+  src: string,
   name: string,
   demoId: string | null,
-  storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">
+  storage?: Session
 ): void {
   writeSession(
     {
-      "patterncraft-original-image": dataUrl,
+      "patterncraft-original-image": src,
       "patterncraft-image-name": name,
       "patterncraft-demo-id": demoId,
-      ...Object.fromEntries(
-        [
-          "image",
-          "crop",
-          "aspect",
-          "aspect-label",
-          "stitch-width",
-          "stitch-height",
-          "canvas-count",
-          "canvas-color",
-          "embroider-canvas",
-          "size-settings",
-          "palette-settings",
-          "preview",
-        ].map((key) => [`patterncraft-${key}`, null])
-      ),
+      "patterncraft-crop": null,
+      "patterncraft-size-settings": null,
+      "patterncraft-palette-settings": null,
     },
     storage
   );

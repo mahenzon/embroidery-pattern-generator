@@ -9,13 +9,11 @@ import { demoSize } from "@/lib/demo-images";
 import { toast } from "sonner";
 import {
   goToStep,
-  readSession,
+  CANVAS_COUNTS,
   readSettings,
   sizeSettingsSchema,
   writeSession,
 } from "@/lib/pattern-state";
-
-const CANVAS_COUNTS = [14, 16, 18, 20, 22, 25, 28];
 
 const STITCH_VALUES = (() => {
   const values: number[] = [];
@@ -65,10 +63,7 @@ export function SizeConfig() {
   const [failed, setFailed] = useState(false);
   const preview = useRef<HTMLCanvasElement>(null);
   const area = source?.crop;
-  const [legacyAspect] = useState(
-    () => Number(readSession("patterncraft-aspect")) || 1
-  );
-  const aspect = area ? area.width / area.height : legacyAspect;
+  const aspect = area ? area.width / area.height : 1;
   const width = Number(value);
   const height = Math.max(1, Math.round(width / aspect));
   const validWidth = sizeSettingsSchema.shape.width.safeParse(width).success;
@@ -119,7 +114,6 @@ export function SizeConfig() {
       try {
         writeSession({
           "patterncraft-size-settings": JSON.stringify(settings.data),
-          "patterncraft-preview": null,
         });
       } catch {
         toast.error("Не удалось сохранить размер схемы.");

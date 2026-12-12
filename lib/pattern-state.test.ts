@@ -8,12 +8,15 @@ import {
   writeSession,
 } from "./pattern-state";
 
-function memoryStorage(initial: Record<string, string>, failKey?: string) {
+function memoryStorage(initial: Record<string, string>, quota = Infinity) {
   const values = new Map(Object.entries(initial));
   return {
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => {
-      if (key === failKey && value === "new") throw new Error("Quota exceeded");
+      let used = value.length;
+      for (const [otherKey, otherValue] of values)
+        if (otherKey !== key) used += otherValue.length;
+      if (used > quota) throw new Error("Quota exceeded");
       values.set(key, value);
     },
     removeItem: (key: string) => {
@@ -24,41 +27,35 @@ function memoryStorage(initial: Record<string, string>, failKey?: string) {
 
 test("a new source clears derived image/settings but retains the original for recropping", () => {
   const storage = memoryStorage({
-    "patterncraft-image": "crop",
     "patterncraft-crop": "rectangle",
     "patterncraft-size-settings": "old size",
     "patterncraft-palette-settings": "old colors",
-    "patterncraft-preview": "old preview",
+    "patterncraft-preview-speed": "150",
     "patterncraft-demo-id": "butterfly",
   });
   saveSource("source", "image.png", null, storage);
   assert.equal(storage.getItem("patterncraft-original-image"), "source");
   assert.equal(storage.getItem("patterncraft-image-name"), "image.png");
-  for (const key of [
-    "demo-id",
-    "image",
-    "crop",
-    "size-settings",
-    "palette-settings",
-    "preview",
-  ]) {
+  assert.equal(storage.getItem("patterncraft-preview-speed"), "150");
+  for (const key of ["demo-id", "crop", "size-settings", "palette-settings"]) {
     assert.equal(storage.getItem(`patterncraft-${key}`), null);
   }
 });
 
-test("a failed batch restores previous settings and removes partial new values", () => {
-  const storage = memoryStorage(
-    { image: "old", preview: "old preview" },
-    "preview"
-  );
+test("quota rollback frees partial writes before restoring a larger image and removed settings", () => {
+  const storage = memoryStorage({ original: "123456789", crop: "x" }, 10);
   assert.throws(
     () =>
-      writeSession({ image: "new", setting: "new", preview: "new" }, storage),
+      writeSession(
+        { original: "12", crop: null, added: "123456", last: "123" },
+        storage
+      ),
     /Quota/
   );
-  assert.equal(storage.getItem("image"), "old");
-  assert.equal(storage.getItem("preview"), "old preview");
-  assert.equal(storage.getItem("setting"), null);
+  assert.equal(storage.getItem("original"), "123456789");
+  assert.equal(storage.getItem("crop"), "x");
+  assert.equal(storage.getItem("added"), null);
+  assert.equal(storage.getItem("last"), null);
 });
 
 test("settings reject corrupt, out-of-range dimensions and frequencies", () => {
@@ -100,31 +97,6 @@ test("settings reject corrupt, out-of-range dimensions and frequencies", () => {
     }).success,
     false
   );
-});
-
-test("quota rollback frees new keys before restoring a larger original", () => {
-  const values = new Map([["original", "123456789"]]);
-  const storage = {
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      const used = Array.from(values.entries()).reduce(
-        (sum, [storedKey, storedValue]) =>
-          sum + (storedKey === key ? 0 : storedValue.length),
-        0
-      );
-      if (used + value.length > 10) throw new Error("Quota exceeded");
-      values.set(key, value);
-    },
-    removeItem: (key: string) => {
-      values.delete(key);
-    },
-  };
-  assert.throws(
-    () =>
-      writeSession({ original: "12", added: "123456", last: "123" }, storage),
-    /Quota/
-  );
-  assert.deepEqual(Object.fromEntries(values), { original: "123456789" });
 });
 
 test("saved palette settings restore exclusions, and malformed JSON falls back safely", () => {
