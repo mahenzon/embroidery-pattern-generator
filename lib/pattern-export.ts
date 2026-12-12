@@ -1,5 +1,5 @@
 import type jsPDF from "jspdf";
-import type { PaletteColor } from "./color-processor";
+import type { PatternGrid } from "./color-processor";
 import type { ExportRequest } from "./native/export";
 
 import {
@@ -8,15 +8,8 @@ import {
   formatTime,
   symbolInk,
   chartTiles,
+  PDF_TILE,
 } from "./pattern-rendering";
-
-interface PreviewData {
-  width: number;
-  height: number;
-  pixelIndices: number[] | Uint8Array;
-  colors: PaletteColor[];
-  canvasCount: number;
-}
 
 async function loadCyrillicFont(doc: jsPDF) {
   const { NOTO_SANS_REGULAR_BASE64, NOTO_SANS_BOLD_BASE64 } =
@@ -28,14 +21,11 @@ async function loadCyrillicFont(doc: jsPDF) {
 }
 
 function buildPixelCanvas(
-  width: number,
-  height: number,
-  pixelIndices: number[] | Uint8Array,
-  colors: PaletteColor[],
+  { width, height, pixelIndices, colors }: PatternGrid,
   cellSizePx: number
 ): HTMLCanvasElement {
-  const canvasW = Math.floor(width * cellSizePx);
-  const canvasH = Math.floor(height * cellSizePx);
+  const canvasW = Math.max(1, Math.floor(width * cellSizePx));
+  const canvasH = Math.max(1, Math.floor(height * cellSizePx));
 
   const canvas = document.createElement("canvas");
   canvas.width = canvasW;
@@ -86,49 +76,32 @@ function buildPixelCanvas(
 }
 
 function buildGridCanvas(
-  width: number,
-  height: number,
-  pixelIndices: number[] | Uint8Array,
-  colors: PaletteColor[],
+  grid: PatternGrid,
   cellSizePx: number
 ): HTMLCanvasElement {
-  const canvas = buildPixelCanvas(
-    width,
-    height,
-    pixelIndices,
-    colors,
-    cellSizePx
-  );
+  const { width, height } = grid;
+  const canvas = buildPixelCanvas(grid, cellSizePx);
   if (cellSizePx < 4) return canvas;
   const ctx = canvas.getContext("2d")!;
   const canvasW = canvas.width;
   const canvasH = canvas.height;
 
-  ctx.beginPath();
-  ctx.strokeStyle = "#b8a898";
-  ctx.lineWidth = 1;
-  for (let x = 0; x <= width; x++) {
-    ctx.moveTo(x * cellSizePx, 0);
-    ctx.lineTo(x * cellSizePx, canvasH);
+  function drawLines(step: number, color: string, thickness: number) {
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = thickness;
+    for (let x = 0; x <= width; x += step) {
+      ctx.moveTo(x * cellSizePx, 0);
+      ctx.lineTo(x * cellSizePx, canvasH);
+    }
+    for (let y = 0; y <= height; y += step) {
+      ctx.moveTo(0, y * cellSizePx);
+      ctx.lineTo(canvasW, y * cellSizePx);
+    }
+    ctx.stroke();
   }
-  for (let y = 0; y <= height; y++) {
-    ctx.moveTo(0, y * cellSizePx);
-    ctx.lineTo(canvasW, y * cellSizePx);
-  }
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.strokeStyle = "#5a4a3a";
-  ctx.lineWidth = 2;
-  for (let x = 0; x <= width; x += 10) {
-    ctx.moveTo(x * cellSizePx, 0);
-    ctx.lineTo(x * cellSizePx, canvasH);
-  }
-  for (let y = 0; y <= height; y += 10) {
-    ctx.moveTo(0, y * cellSizePx);
-    ctx.lineTo(canvasW, y * cellSizePx);
-  }
-  ctx.stroke();
+  drawLines(1, "#b8a898", 1);
+  drawLines(10, "#5a4a3a", 2);
 
   return canvas;
 }
@@ -255,11 +228,11 @@ export async function downloadChart(request: ExportRequest) {
   downloadBlob(blob, `patterncraft-schema.${extension}`);
 }
 
-export async function exportPNG(previewData: PreviewData): Promise<void> {
-  const { width, height, pixelIndices, colors } = previewData;
+export async function exportPNG(grid: PatternGrid): Promise<void> {
+  const { width, height } = grid;
   // Never drop a row in a tall chart. Each stitch needs at least one pixel.
   const scale = Math.max(1, Math.floor(getRenderScale(width, height, 20)));
-  const canvas = buildGridCanvas(width, height, pixelIndices, colors, scale);
+  const canvas = buildGridCanvas(grid, scale);
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, "image/png")
   );
@@ -268,7 +241,7 @@ export async function exportPNG(previewData: PreviewData): Promise<void> {
 }
 
 export async function exportPDF(
-  previewData: PreviewData,
+  previewData: PatternGrid & { canvasCount: number },
   speed: number,
   totalStitches: number,
   firstTile = 0,
@@ -296,10 +269,7 @@ export async function exportPDF(
 
   const cellSizePx = 20;
   const fullCanvas = buildPixelCanvas(
-    width,
-    height,
-    pixelIndices,
-    colors,
+    previewData,
     getRenderScale(width, height, 7)
   );
 
@@ -351,9 +321,7 @@ export async function exportPDF(
 
   // Detailed pages follow established printed-chart conventions: repeated
   // edge cells, global coordinates and stronger lines every ten stitches.
-  const tileWidth = 60;
-  const tileHeight = 80;
-  const overlap = 10;
+  const { width: tileWidth, height: tileHeight, overlap } = PDF_TILE;
   const {
     columns: columnStarts,
     rows: rowStarts,
@@ -381,17 +349,15 @@ export async function exportPDF(
       const actualW = endX - startX;
       const actualH = endY - startY;
 
-      const tileIndices: number[] = [];
+      const tileIndices = new Uint8Array(actualW * actualH);
       for (let y = startY; y < endY; y++) {
-        tileIndices.push(
-          ...pixelIndices.slice(y * width + startX, y * width + endX)
+        tileIndices.set(
+          pixelIndices.subarray(y * width + startX, y * width + endX),
+          (y - startY) * actualW
         );
       }
       const tileCanvas = buildPixelCanvas(
-        actualW,
-        actualH,
-        tileIndices,
-        colors,
+        { width: actualW, height: actualH, pixelIndices: tileIndices, colors },
         cellSizePx
       );
       const tileCtx = tileCanvas.getContext("2d")!;
@@ -470,7 +436,7 @@ export async function exportPDF(
       doc.setTextColor(100, 80, 60);
       const footer =
         row > 0 || col > 0
-          ? "Серая зона - нахлёст 10 клеток, не вышивайте её повторно"
+          ? `Серая зона - нахлёст ${overlap} клеток, не вышивайте её повторно`
           : "Жирные линии и координаты отмечают каждый 10-й крестик";
       doc.text(footer, margin, pageH - 8);
       doc.text(`Лист ${row + 1}.${col + 1}`, pageW - margin, pageH - 8, {
@@ -536,64 +502,55 @@ export async function exportPDF(
   const countX = numberRight + 4;
   const nameX = countRight + 4;
   const nameWidth = tableRight - nameX - 2;
-  const colSeps = [symbolRight, swatchRight, numberRight, countRight];
-
-  const headerTop = yPos;
-  let pageTop = headerTop;
+  const borders = [
+    tableLeft,
+    symbolRight,
+    swatchRight,
+    numberRight,
+    countRight,
+    tableRight,
+  ];
+  let pageTop = yPos;
   const symbolIconDataUrls = symbols.map((symbol) =>
     symbol === null ? null : buildSymbolIconDataUrl(symbol)
   );
 
-  doc.setFontSize(6);
-  doc.setFont("NotoSans", "bold");
-  doc.setTextColor(120, 100, 80);
-  doc.text("Символ", symbolCenterX, yPos + 2, { align: "center" });
-  doc.text("Цвет", (symbolRight + swatchRight) / 2, yPos + 2, {
-    align: "center",
-  });
-  doc.text("DMC", numberX, yPos + 2);
-  doc.text("Кол-во", countX, yPos + 2);
-  doc.text("Название", nameX, yPos + 2);
-  yPos += 6;
-  doc.setTextColor(0, 0, 0);
+  function drawLegendHeader() {
+    pageTop = yPos;
+    doc.setFontSize(6);
+    doc.setFont("NotoSans", "bold");
+    doc.setTextColor(120, 100, 80);
+    doc.text("Символ", symbolCenterX, yPos + 2, { align: "center" });
+    doc.text("Цвет", (symbolRight + swatchRight) / 2, yPos + 2, {
+      align: "center",
+    });
+    doc.text("DMC", numberX, yPos + 2);
+    doc.text("Кол-во", countX, yPos + 2);
+    doc.text("Название", nameX, yPos + 2);
+    yPos += 6;
+    doc.setTextColor(0, 0, 0);
 
-  doc.setDrawColor(160, 140, 120);
-  doc.setLineWidth(0.5);
-  doc.line(tableLeft, yPos, tableRight, yPos);
+    doc.setDrawColor(160, 140, 120);
+    doc.setLineWidth(0.5);
+    doc.line(tableLeft, yPos, tableRight, yPos);
+  }
 
+  function drawLegendBorders() {
+    doc.setDrawColor(160, 140, 120);
+    doc.setLineWidth(0.3);
+    for (const x of borders) doc.line(x, pageTop, x, yPos);
+  }
+
+  drawLegendHeader();
   for (let i = 0; i < colors.length; i++) {
     const c = colors[i];
     const symbolIcon = symbolIconDataUrls[i];
     if (symbolIcon === null) continue;
     if (yPos + rowH > pageH - margin) {
-      doc.setDrawColor(160, 140, 120);
-      doc.setLineWidth(0.3);
-      doc.line(tableLeft, pageTop, tableLeft, yPos);
-      for (const x of colSeps) doc.line(x, pageTop, x, yPos);
-      doc.line(tableRight, pageTop, tableRight, yPos);
-
+      drawLegendBorders();
       doc.addPage();
       yPos = margin + 5;
-      pageTop = yPos;
-
-      doc.setFontSize(6);
-      doc.setFont("NotoSans", "bold");
-      doc.setTextColor(120, 100, 80);
-      doc.text("Символ", symbolCenterX, yPos + 2, {
-        align: "center",
-      });
-      doc.text("Цвет", (symbolRight + swatchRight) / 2, yPos + 2, {
-        align: "center",
-      });
-      doc.text("DMC", numberX, yPos + 2);
-      doc.text("Кол-во", countX, yPos + 2);
-      doc.text("Название", nameX, yPos + 2);
-      yPos += 6;
-      doc.setTextColor(0, 0, 0);
-
-      doc.setDrawColor(160, 140, 120);
-      doc.setLineWidth(0.5);
-      doc.line(tableLeft, yPos, tableRight, yPos);
+      drawLegendHeader();
     }
 
     const sx = swatchX;
@@ -661,11 +618,7 @@ export async function exportPDF(
     yPos = rowBottom;
   }
 
-  doc.setDrawColor(160, 140, 120);
-  doc.setLineWidth(0.3);
-  doc.line(tableLeft, pageTop, tableLeft, yPos);
-  for (const x of colSeps) doc.line(x, pageTop, x, yPos);
-  doc.line(tableRight, pageTop, tableRight, yPos);
+  drawLegendBorders();
 
   doc.setFontSize(7);
   doc.text(

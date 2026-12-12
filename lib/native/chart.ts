@@ -1,12 +1,9 @@
-import type { ProcessResult } from "../color-processor";
+import type { PatternGrid } from "../color-processor";
 import type { DmcColor } from "../dmc-colors";
 import { symbolInk } from "../pattern-rendering";
 
 export type RGB = Pick<DmcColor, "r" | "g" | "b">;
-export type ChartSource = Pick<
-  ProcessResult,
-  "width" | "height" | "colors" | "pixelIndices"
-> & {
+export type ChartSource = PatternGrid & {
   canvasCount: number;
   canvasColor: RGB;
   title: string;

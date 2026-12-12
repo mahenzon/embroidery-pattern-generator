@@ -23,13 +23,16 @@ export interface ProcessOptions {
   ignoreCanvas?: boolean;
 }
 
-export interface ProcessResult {
-  colors: PaletteColor[];
-  pixelIndices: Uint8Array;
-  availableThreads: PaletteColor[];
-  imageData: ImageData;
+export interface PatternGrid {
   width: number;
   height: number;
+  colors: PaletteColor[];
+  pixelIndices: Uint8Array;
+}
+
+export interface ProcessResult extends PatternGrid {
+  availableThreads: PaletteColor[];
+  imageData: ImageData;
 }
 
 // Zero always means bare fabric, even when the fabric and a thread have

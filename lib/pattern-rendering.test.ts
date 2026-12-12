@@ -81,8 +81,7 @@ test("PNG centers matching symbols, leaves canvas blank and omits subpixel symbo
     await exportPNG({
       width: 3,
       height: 1,
-      pixelIndices: [0, 1, 2],
-      canvasCount: 18,
+      pixelIndices: Uint8Array.of(0, 1, 2),
       colors: ["310", "canvas", "321"].map((number) => ({
         dmc: { number, name: number, r: 255, g: 255, b: 255 },
         count: 1,
@@ -97,8 +96,7 @@ test("PNG centers matching symbols, leaves canvas blank and omits subpixel symbo
     await exportPNG({
       width: 1,
       height: 6000,
-      pixelIndices: Array.from({ length: 6000 }, () => 0),
-      canvasCount: 18,
+      pixelIndices: new Uint8Array(6000),
       colors: [
         {
           dmc: { number: "310", name: "Black", r: 0, g: 0, b: 0 },

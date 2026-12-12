@@ -71,14 +71,16 @@ export function visibleCells(
   ] as const;
 }
 
-function tileStarts(total: number, size: 60 | 80) {
+export const PDF_TILE = { width: 60, height: 80, overlap: 10 } as const;
+
+function tileStarts(total: number, size: number) {
   const starts = [0];
   while (starts[starts.length - 1] + size < total)
-    starts.push(starts[starts.length - 1] + size - 10);
+    starts.push(starts[starts.length - 1] + size - PDF_TILE.overlap);
   return starts;
 }
 export function chartTiles(width: number, height: number) {
-  const columns = tileStarts(width, 60);
-  const rows = tileStarts(height, 80);
+  const columns = tileStarts(width, PDF_TILE.width);
+  const rows = tileStarts(height, PDF_TILE.height);
   return { columns, rows, total: columns.length * rows.length };
 }
