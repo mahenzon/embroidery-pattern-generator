@@ -73,16 +73,32 @@ async (page) => {
     await checkWidth();
     await page.reload();
     await page.getByText("Нитки DMC (1)").waitFor();
-    await page.getByRole("spinbutton").fill("125");
-    for (const format of ["PNG", "PDF"]) {
+    const speed = page.getByRole("spinbutton");
+    await speed.fill("");
+    assert(await button("Скачать PDF").isDisabled(), "Invalid speed accepted for PDF");
+    for (const [format, extension, signature] of [
+      ["SAGA", "saga", "504b0304"],
+      ["Paradise", "dize", "44495a45"],
+      ["PNG", "png", "89504e47"],
+      ["PDF", "pdf", "25504446"],
+    ]) {
+      if (format === "PDF") await speed.fill("125");
+      assert(await button("Скачать " + format).isEnabled(), "Disabled: " + format);
       const [download] = await Promise.all([
         page.waitForEvent("download"),
         button("Скачать " + format).click(),
       ]);
       assert(
         !(await download.failure()) &&
-          download.suggestedFilename().endsWith("." + format.toLowerCase()),
+          download.suggestedFilename().endsWith("." + extension),
         "Download failed: " + format
+      );
+      const stream = await download.createReadStream();
+      const chunks = [];
+      for await (const chunk of stream) chunks.push(chunk);
+      assert(
+        Buffer.concat(chunks).subarray(0, 4).toString("hex") === signature,
+        "Unexpected file signature: " + format
       );
     }
     await button("Назад").click();

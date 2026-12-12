@@ -180,7 +180,13 @@ export function PaletteConfig({ preview }: { preview: boolean }) {
   if (!size || (preview && busy))
     return <Skeleton className="h-96" aria-label="Строим схему" />;
   if (showingPreview)
-    return <PatternPreview pattern={pattern} canvasCount={size.canvasCount} />;
+    return (
+      <PatternPreview
+        pattern={pattern}
+        canvasCount={size.canvasCount}
+        canvasColor={size.canvasColor}
+      />
+    );
   return (
     <div className="flex flex-col gap-5">
       <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">

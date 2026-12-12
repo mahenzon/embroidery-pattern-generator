@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ChartViewport } from "./chart-viewport";
 import type { ProcessResult } from "@/lib/color-processor";
+import type { RGB } from "@/lib/native/chart";
 import { readSession, writeSession } from "@/lib/pattern-state";
 import {
   chartTiles,
@@ -18,13 +19,17 @@ import {
 } from "@/lib/pattern-rendering";
 
 const validSpeed = (n: number) => Number.isInteger(n) && n >= 1 && n <= 500;
+const formats = ["PNG", "PDF", "SAGA", "Paradise"] as const;
+type Format = (typeof formats)[number];
 
 export function PatternPreview({
   pattern,
   canvasCount,
+  canvasColor,
 }: {
   pattern: ProcessResult;
   canvasCount: number;
+  canvasColor: RGB;
 }) {
   const router = useRouter();
   const [speedText, setSpeed] = useState(() => {
@@ -32,7 +37,7 @@ export function PatternPreview({
     return validSpeed(saved) ? String(saved) : "100";
   });
   const speed = Number(speedText);
-  const [exporting, setExporting] = useState<"PDF" | "PNG" | null>(null);
+  const [exporting, setExporting] = useState<Format | null>(null);
   const [part, setPart] = useState(0);
   const { width, height, colors } = pattern;
   const symbols = getPatternSymbols(colors);
@@ -43,15 +48,26 @@ export function PatternPreview({
   const parts = Math.ceil(total / batchSize);
   const summary = getRenderScale(width, height, 20) < 8;
 
-  async function download(format: "PDF" | "PNG") {
+  async function download(format: Format) {
     if (exporting) return;
+    if (format === "SAGA" && !globalThis.crypto?.subtle) {
+      toast.error("Для экспорта SAGA откройте сайт по HTTPS или на localhost.");
+      return;
+    }
     const id = toast.loading(`Подготовка ${format}…`);
     setExporting(format);
     try {
-      const data = { ...pattern, canvasCount };
-      const { exportPNG, exportPDF } = await import("@/lib/pattern-export");
+      const data = {
+        width,
+        height,
+        colors,
+        pixelIndices: pattern.pixelIndices,
+        canvasCount,
+      };
+      const { exportPNG, exportPDF, downloadChart } =
+        await import("@/lib/pattern-export");
       if (format === "PNG") await exportPNG(data);
-      else
+      else if (format === "PDF")
         await exportPDF(
           data,
           speed,
@@ -59,7 +75,16 @@ export function PatternPreview({
           part * batchSize,
           Math.min(total, (part + 1) * batchSize)
         );
-      toast.success(`${format} готов`, { id });
+      else
+        await downloadChart({
+          format,
+          source: {
+            ...data,
+            canvasColor,
+            title: readSession("patterncraft-image-name") ?? "",
+          },
+        });
+      toast.success(`Файл ${format} готов`, { id });
     } catch {
       toast.error(
         `Ошибка при создании ${format}. Попробуйте уменьшить размер схемы.`,
@@ -89,8 +114,9 @@ export function PatternPreview({
         <div className="flex min-w-0 flex-col gap-4">
           <ChartViewport pattern={pattern} />
           <div className="flex flex-col gap-3 rounded-xl border bg-card p-4">
-            <div className="grid grid-cols-2 gap-3">
-              {(["PNG", "PDF"] as const).map((format) => (
+            <h2 className="text-sm font-semibold">Скачать схему</h2>
+            <div className="grid grid-cols-2 gap-2">
+              {formats.map((format) => (
                 <Button
                   key={format}
                   variant={format === "PDF" ? "default" : "outline"}
@@ -98,6 +124,7 @@ export function PatternPreview({
                     !!exporting || (format === "PDF" && !validSpeed(speed))
                   }
                   aria-busy={exporting === format}
+                  aria-label={`Скачать ${format}`}
                   className="px-2"
                   onClick={() => download(format)}
                 >
@@ -106,10 +133,15 @@ export function PatternPreview({
                   ) : (
                     <Download data-icon="inline-start" />
                   )}
-                  {exporting === format ? "Готовим…" : `Скачать ${format}`}
+                  {exporting === format ? "Готовим…" : format}
                 </Button>
               ))}
             </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Для Cross Stitch Saga выберите .saga, для Cross Stitch Paradise —
+              .dize. В обоих файлах схема целиком. Для открытия .dize может
+              понадобиться Paradise PRO.
+            </p>
             <p className="text-xs leading-relaxed text-muted-foreground">
               PNG{" "}
               {summary

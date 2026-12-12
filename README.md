@@ -1,7 +1,7 @@
 # PatternCraft
 
 Turn images into cross-stitch patterns with DMC thread colors. Crop your image,
-adjust the size and palette, then export printable PNG or PDF charts.
+adjust the size and palette, then download PNG, PDF, SAGA or Paradise files.
 Images are processed in your browser.
 
 The [demo gallery](http://localhost:8080/upload?tab=demo) has four miniatures
@@ -21,6 +21,24 @@ symbols when cells would be too small to read. For printing, choose PDF.
 Charts with more than 50 detail sections can be downloaded in numbered parts,
 each with its own overview and full legend. Adjacent sections overlap by
 10 stitches. Count the shaded strip only once.
+
+## Stitching apps
+
+On the preview screen, choose **SAGA** for Cross Stitch Saga (`.saga`) or
+**Paradise** for Cross Stitch Paradise (`.dize`). Open the downloaded file
+in the matching app. On mobile, DIZE support may require
+[Paradise PRO](https://cs-paradise.com/ru/pro-features).
+
+Both files contain the entire chart, regardless of the PDF section selected.
+They use the final DMC palette, two strands per full cross, the selected
+fabric color and count, and the image name as the chart title. Bare fabric
+stays unstitched. The apps use a separate set of printable symbols so each
+thread stays distinguishable in readers with one-byte symbol codes.
+
+The TypeScript writers run in the browser, with a web worker for large grids.
+SAGA requires Web Crypto on HTTPS or localhost. Its archive includes Noto Sans
+and its SIL Open Font License. Neither format requires an upload, Java,
+WebAssembly or a converter service. The files are account-independent.
 
 ## Run locally
 
@@ -44,9 +62,9 @@ docker compose up -d --build --force-recreate --renew-anon-volumes app
 
 Run `npm test` and `npm run check` on the host. With the app running, the
 browser tests check mobile layout, upload rejection, cropping, sizing,
-palette changes, zoom, reload and downloads. The gallery test opens every
-design, verifies its preview and checks thread counts and bare fabric at
-the suggested size and at widths of 40 and 100 stitches.
+palette changes, zoom, reload and all four download signatures. The gallery
+test opens every design, verifies its preview and checks thread counts and
+bare fabric at the suggested size and at widths of 40 and 100 stitches.
 
 ```sh
 npx --yes @playwright/cli -s=pattern-smoke open http://localhost:8080

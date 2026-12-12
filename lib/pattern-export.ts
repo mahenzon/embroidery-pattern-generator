@@ -1,5 +1,6 @@
 import type jsPDF from "jspdf";
 import type { PaletteColor } from "./color-processor";
+import type { ExportRequest } from "./native/export";
 
 import {
   getPatternSymbols,
@@ -218,6 +219,40 @@ function downloadBlob(blob: Blob, filename: string) {
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+}
+
+async function buildChartFile(request: ExportRequest) {
+  let worker: Worker | undefined;
+  try {
+    return await new Promise<Blob | null>((resolve, reject) => {
+      worker = new Worker(
+        new URL("./native/export.worker.ts", import.meta.url),
+        {
+          type: "module",
+        }
+      );
+      worker.onmessage = ({ data }: MessageEvent<Blob | null>) => resolve(data);
+      worker.onerror = (event) => {
+        event.preventDefault();
+        reject(event.error);
+      };
+      // Keep the original indices attached to the preview for repeat downloads.
+      worker.postMessage(request);
+    });
+  } catch {
+    // Some embedded browsers block worker creation or script loading.
+    const { exportChart } = await import("./native/export");
+    return exportChart(request);
+  } finally {
+    worker?.terminate();
+  }
+}
+
+export async function downloadChart(request: ExportRequest) {
+  const blob = await buildChartFile(request);
+  if (!blob) throw new Error("Cannot encode chart");
+  const extension = request.format === "SAGA" ? "saga" : "dize";
+  downloadBlob(blob, `patterncraft-schema.${extension}`);
 }
 
 export async function exportPNG(previewData: PreviewData): Promise<void> {
