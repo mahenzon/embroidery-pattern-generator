@@ -2,9 +2,14 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { deltaE2000Sq, rgbToLab } from "./color-distance";
-import { DMC_CATALOG, searchDmc } from "./dmc-catalog";
+import { DMC_CATALOG } from "./dmc-catalog";
 import { DMC_COLORS, STANDARD_DMC_COLORS } from "./dmc-colors";
-import { nearestDmc } from "./dmc-matching";
+import { matchThreads } from "./dmc-matching";
+
+function matchPixel(r: number, g: number, b: number, standardOnly = false) {
+  const rgba = new Uint8ClampedArray([r, g, b, 255]);
+  return matchThreads(rgba, new Uint8Array([1]), 1, standardOnly)[0];
+}
 
 test("the catalog matches the three DMC cotton product lists, including named whites", () => {
   // SHA-256 of the unique uppercase SKU suffixes, sorted and joined by commas.
@@ -66,28 +71,15 @@ test("only solid swatches are eligible and replacements lead to standard shades"
     for (const channel of [r, g, b])
       assert.ok(Number.isInteger(channel) && channel >= 0 && channel <= 255);
     rgb.add((r << 16) | (g << 8) | b);
-    const standard = nearestDmc(r, g, b, true);
+    const standard = matchPixel(r, g, b, true);
     assert.ok(STANDARD_DMC_COLORS.includes(standard));
     assert.equal(standard.number === entry.number, !entry.replacement);
   }
   assert.equal(rgb.size, 489);
 });
 
-test("lookup recognizes printed numbers, old charts, English names and special codes", () => {
-  for (const [query, expected] of [
-    ["1", "01"],
-    ["DMC 003", "03"],
-    ["DMC #035", "35"],
-    ["White", "Blanc"],
-    ["BLANC", "Blanc"],
-    ["ecru", "Ecru"],
-    ["b5200", "B5200"],
-    ["Snow White", "B5200"],
-    ["DMC 310", "310"],
-    ["coloris", "4500"],
-    ["DMC 3884", "3884"],
-  ])
-    assert.equal(searchDmc(query)[0]?.number ?? "", expected, query);
+test("the catalog preserves thread names and historical substitutes", () => {
+  const catalog = new Map(DMC_CATALOG.map((entry) => [entry.number, entry]));
   for (const [number, name] of [
     ["307", "Lemon"],
     ["310", "Black"],
@@ -95,12 +87,10 @@ test("lookup recognizes printed numbers, old charts, English names and special c
     ["01", "White Tin"],
     ["B5200", "Snow White"],
   ])
-    assert.equal(searchDmc(number)[0]?.name, name, number);
-  assert.equal(searchDmc("3884")[0].replacement, "04");
-  assert.equal(searchDmc("806")[0].replacement, "3760");
-  assert.equal(searchDmc("724")[0].replacement, undefined);
-  assert.equal(searchDmc("Fuchsia").length, 4);
-  assert.equal(searchDmc("99999").length, 0);
+    assert.equal(catalog.get(number)?.name, name, number);
+  assert.equal(catalog.get("3884")?.replacement, "04");
+  assert.equal(catalog.get("806")?.replacement, "3760");
+  assert.equal(catalog.get("724")?.replacement, undefined);
 });
 
 test("optimized search agrees with exhaustive CIEDE2000 across a 16 × 16 × 16 sRGB grid", () => {
@@ -112,7 +102,7 @@ test("optimized search agrees with exhaustive CIEDE2000 across a 16 × 16 × 16 
         const distances = labs.map((lab) => deltaE2000Sq(sample, lab));
         const winner = distances.indexOf(Math.min(...distances));
         assert.equal(
-          nearestDmc(r, g, b).number,
+          matchPixel(r, g, b).number,
           DMC_COLORS[winner].number,
           [r, g, b].join(",")
         );

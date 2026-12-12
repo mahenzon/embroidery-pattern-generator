@@ -3,7 +3,7 @@ import { DMC_COLORS, DMC_REPLACEMENTS, type DmcColor } from "./dmc-colors";
 // DMC articles 117, 417 and 517. Only plain stranded cotton has a single
 // representative sRGB value. Reference-only entries never enter the matcher.
 // Sources for numbers, shade names and historical substitutes are in README.
-export interface CatalogEntry {
+interface CatalogEntry {
   number: string;
   name: string;
   range: "Mouliné Spécial" | "Variegated" | "Color Variations" | "Coloris";
@@ -195,7 +195,7 @@ function multicolor(
   return list.map(([number, name]) => ({ number, name, range, retired }));
 }
 
-const entries: CatalogEntry[] = [
+export const DMC_CATALOG: CatalogEntry[] = [
   ...DMC_COLORS.map((color) => ({
     number: color.number,
     name: color.name,
@@ -215,35 +215,3 @@ const entries: CatalogEntry[] = [
   })),
   ...multicolor("Variegated", retiredVariegated, true),
 ];
-
-const byNumber = new Intl.Collator("en", { numeric: true });
-export const DMC_CATALOG = entries.sort(
-  (a, b) =>
-    Number(!!a.retired) - Number(!!b.retired) ||
-    byNumber.compare(a.number, b.number)
-);
-
-export function searchDmc(query: string) {
-  const key = query
-    .trim()
-    .toLowerCase()
-    .replace(/^dmc\s*/, "")
-    .replace(/^#/, "");
-  if (!key) return DMC_CATALOG;
-  // Accept 1, 01 and legacy zero-padded skein numbers, without changing
-  // the canonical codes used by the chart and its exports.
-  const code = /^\d+$/.test(key)
-    ? key.replace(/^0+(?=\d)/, "").padStart(2, "0")
-    : key === "white"
-      ? "blanc"
-      : key;
-  const exact = DMC_CATALOG.find((item) => item.number.toLowerCase() === code);
-  const matches = DMC_CATALOG.filter(
-    (item) =>
-      item !== exact &&
-      (item.number.toLowerCase().startsWith(key) ||
-        item.name.toLowerCase().includes(key) ||
-        item.range.toLowerCase().includes(key))
-  );
-  return exact ? [exact, ...matches] : matches;
-}

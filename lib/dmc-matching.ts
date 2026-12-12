@@ -25,16 +25,6 @@ function nearest(lab: LabColor, palette: Swatch[]) {
   return index;
 }
 
-export function nearestDmc(
-  r: number,
-  g: number,
-  b: number,
-  standardOnly = false
-) {
-  const choices = standardOnly ? standard : all;
-  return choices[nearest(rgbToLab(r, g, b), choices)].dmc;
-}
-
 interface ColorSample {
   lab: LabColor;
   weight: number;
