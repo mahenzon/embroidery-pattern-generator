@@ -25,6 +25,7 @@ function memoryStorage(initial: Record<string, string>, failKey?: string) {
 test("a new source clears derived image/settings but retains the original for recropping", () => {
   const storage = memoryStorage({
     "patterncraft-image": "crop",
+    "patterncraft-crop": "rectangle",
     "patterncraft-size-settings": "old size",
     "patterncraft-palette-settings": "old colors",
     "patterncraft-preview": "old preview",
@@ -32,7 +33,13 @@ test("a new source clears derived image/settings but retains the original for re
   saveSource("source", "image.png", storage);
   assert.equal(storage.getItem("patterncraft-original-image"), "source");
   assert.equal(storage.getItem("patterncraft-image-name"), "image.png");
-  for (const key of ["image", "size-settings", "palette-settings", "preview"]) {
+  for (const key of [
+    "image",
+    "crop",
+    "size-settings",
+    "palette-settings",
+    "preview",
+  ]) {
     assert.equal(storage.getItem(`patterncraft-${key}`), null);
   }
 });
@@ -61,6 +68,9 @@ test("settings reject corrupt, out-of-range dimensions and frequencies", () => {
     embroiderCanvas: false,
   };
   assert.equal(sizeSettingsSchema.safeParse(size).success, true);
+  assert.ok(
+    sizeSettingsSchema.safeParse({ ...size, width: 10, height: 2 }).success
+  );
   for (const invalid of [
     { width: NaN },
     { height: 0 },

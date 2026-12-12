@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Ruler, ArrowRight, ArrowLeft } from "lucide-react";
+import { ArrowRight, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
+import { readCrop, sampleCrop } from "@/lib/source-image";
 import { toast } from "sonner";
 import {
   readSession,
@@ -37,522 +38,269 @@ const CANVAS_COLORS: CanvasColorOption[] = [
   { label: "Натуральный", r: 240, g: 234, b: 218 },
 ];
 
-const SYMBOLS = [
-  "\u25A0",
-  "\u25C6",
-  "\u25CF",
-  "\u2605",
-  "\u25B2",
-  "\u25BC",
-  "\u25C7",
-  "\u25CB",
-  "\u2660",
-  "\u2665",
-  "\u2666",
-  "\u2663",
-  "\u2606",
-  "\u25B3",
-  "\u25BD",
-  "\u25C8",
-  "\u2726",
-  "\u2736",
-  "\u2729",
-  "\u2733",
-  "\u2734",
-  "\u25CE",
-  "\u25A1",
-  "\u25AA",
-  "\u25AB",
-  "\u25AD",
-  "\u2661",
-  "\u2662",
-  "\u2664",
-  "\u2667",
-  "\u2B1C",
-  "\u2B1B",
-  "\u25A3",
-  "\u25A4",
-  "\u25A5",
-  "\u25A6",
-  "\u25A7",
-  "\u25A8",
-  "\u25A9",
-  "\u25D0",
-  "\u25D1",
-  "\u25C9",
-  "\u25CD",
-  "\u25CA",
-  "\u2756",
-  "\u2B24",
-  "\u25FE",
-  "\u25D7",
-  "\u25D6",
-  "\u25D4",
-];
-
-function pixelLuminance(r: number, g: number, b: number): number {
-  return 0.299 * r + 0.587 * g + 0.114 * b;
-}
-
 export function SizeConfig() {
   const router = useRouter();
-  const redirectedRef = useRef(false);
+  const [source] = useState(readCrop);
   const [saved] = useState(() =>
     readSettings("patterncraft-size-settings", sizeSettingsSchema)
   );
-
-  const [aspect] = useState(() => {
-    const value = Number(readSession("patterncraft-aspect"));
-    return Number.isFinite(value) && value > 0 ? value : 1;
-  });
-  const [aspectLabel] = useState(
-    () => readSession("patterncraft-aspect-label") ?? "1:1"
-  );
-  const [sliderIndex, setSliderIndex] = useState(() =>
-    STITCH_VALUES.findIndex((v) => v >= (saved?.width ?? 100))
-  );
+  const [value, setValue] = useState(String(saved?.width ?? 100));
   const [canvasCount, setCanvasCount] = useState<number>(
     saved?.canvasCount ?? 18
   );
-  const [canvasColor, setCanvasColor] = useState<CanvasColorOption>(
-    CANVAS_COLORS.find(
-      (color) =>
-        color.r === saved?.canvasColor.r &&
-        color.g === saved.canvasColor.g &&
-        color.b === saved.canvasColor.b
-    ) ?? CANVAS_COLORS[0]
+  const [canvasColor, setCanvasColor] = useState(
+    () =>
+      CANVAS_COLORS.find(
+        (c) =>
+          c.r === saved?.canvasColor.r &&
+          c.g === saved.canvasColor.g &&
+          c.b === saved.canvasColor.b
+      ) ?? CANVAS_COLORS[0]
   );
   const [embroiderCanvas, setEmbroiderCanvas] = useState(
     saved?.embroiderCanvas ?? false
   );
-  const previewCanvasRef = useRef<HTMLCanvasElement>(null);
+  const [failed, setFailed] = useState(false);
+  const preview = useRef<HTMLCanvasElement>(null);
+  const area = source?.crop;
+  const [legacyAspect] = useState(
+    () => Number(readSession("patterncraft-aspect")) || 1
+  );
+  const aspect = area ? area.width / area.height : legacyAspect;
+  const width = Number(value);
+  const height = Math.max(1, Math.round(width / aspect));
+  const validWidth = sizeSettingsSchema.shape.width.safeParse(width).success;
+  const valid = validWidth && height <= 6000;
+  const sliderIndex = STITCH_VALUES.reduce(
+    (best, n, i) =>
+      Math.abs(n - width) < Math.abs(STITCH_VALUES[best] - width) ? i : best,
+    0
+  );
 
   useEffect(() => {
-    if (redirectedRef.current) return;
-    const image = readSession("patterncraft-image");
-    if (!image) {
-      redirectedRef.current = true;
+    if (!source) {
       router.replace("/upload");
-    }
-  }, [router]);
-
-  const width = STITCH_VALUES[sliderIndex] ?? 100;
-  const height = useMemo(
-    () => Math.max(10, Math.round(width / aspect)),
-    [width, aspect]
-  );
-  const widthCm = useMemo(
-    () => (width / canvasCount) * 2.54,
-    [width, canvasCount]
-  );
-  const heightCm = useMemo(
-    () => (height / canvasCount) * 2.54,
-    [height, canvasCount]
-  );
-
-  useEffect(() => {
-    const imageSrc = readSession("patterncraft-image");
-    if (!imageSrc || !previewCanvasRef.current) return;
-    if (height > 6000) {
-      previewCanvasRef.current.width = 0;
-      toast.error(
-        "Высота схемы превышает 6000 крестиков. Уменьшите ширину или измените кадрирование."
-      );
       return;
     }
-
+    if (!valid) return;
     let cancelled = false;
-
-    const img = new window.Image();
-    img.onload = () => {
-      if (cancelled) return;
-      if (!previewCanvasRef.current) return;
+    const timeout = setTimeout(async () => {
       try {
-        const offscreen = document.createElement("canvas");
-        offscreen.width = width;
-        offscreen.height = height;
-        const offCtx = offscreen.getContext("2d")!;
-        offCtx.imageSmoothingEnabled = false;
-        offCtx.drawImage(img, 0, 0, width, height);
-
-        const imageData = offCtx.getImageData(0, 0, width, height);
-        const { data } = imageData;
-
-        const colorMap = new Map<string, number>();
-        const pixelColorIndices: number[] = [];
-        for (let i = 0; i < data.length; i += 4) {
-          const key = `${data[i]},${data[i + 1]},${data[i + 2]}`;
-          if (!colorMap.has(key)) colorMap.set(key, colorMap.size);
-          pixelColorIndices.push(colorMap.get(key)!);
-        }
-        const uniqueColors = Array.from(colorMap.entries()).map(([key]) => {
-          const [r, g, b] = key.split(",").map(Number);
-          return { r, g, b };
-        });
-
-        const container = previewCanvasRef.current.parentElement;
-        const containerWidth = container?.clientWidth ?? 500;
-        let pixelSize = Math.max(
-          8,
-          Math.min(20, Math.floor(containerWidth / Math.max(width, 1)))
-        );
-        const maxCanvasDim = 3000;
-        if (
-          width * pixelSize > maxCanvasDim ||
-          height * pixelSize > maxCanvasDim
-        ) {
-          pixelSize = Math.max(
-            4,
-            Math.floor(maxCanvasDim / Math.max(width, height, 1))
-          );
-        }
-
-        const canvas = previewCanvasRef.current!;
-        canvas.width = width * pixelSize;
-        canvas.height = height * pixelSize;
-
-        const ctx = canvas.getContext("2d")!;
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(offscreen, 0, 0, canvas.width, canvas.height);
-
-        ctx.strokeStyle = "rgba(0,0,0,0.08)";
-        ctx.lineWidth = 0.5;
-        for (let x = 0; x <= width; x++) {
-          ctx.beginPath();
-          ctx.moveTo(x * pixelSize, 0);
-          ctx.lineTo(x * pixelSize, canvas.height);
-          ctx.stroke();
-        }
-        for (let y = 0; y <= height; y++) {
-          ctx.beginPath();
-          ctx.moveTo(0, y * pixelSize);
-          ctx.lineTo(canvas.width, y * pixelSize);
-          ctx.stroke();
-        }
-
-        ctx.strokeStyle = "rgba(0,0,0,0.2)";
-        ctx.lineWidth = 1;
-        for (let x = 0; x <= width; x += 10) {
-          ctx.beginPath();
-          ctx.moveTo(x * pixelSize, 0);
-          ctx.lineTo(x * pixelSize, canvas.height);
-          ctx.stroke();
-        }
-        for (let y = 0; y <= height; y += 10) {
-          ctx.beginPath();
-          ctx.moveTo(0, y * pixelSize);
-          ctx.lineTo(canvas.width, y * pixelSize);
-          ctx.stroke();
-        }
-
-        if (pixelSize >= 8) {
-          const fontSize = Math.max(6, Math.round(pixelSize * 0.55));
-          ctx.font = `bold ${fontSize}px "Courier New", monospace`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          const halfPx = pixelSize / 2;
-
-          for (let y = 0; y < height; y++) {
-            for (let x = 0; x < width; x++) {
-              const idx = y * width + x;
-              const ci = pixelColorIndices[idx];
-              const c = uniqueColors[ci];
-              const symbol = SYMBOLS[ci % SYMBOLS.length];
-              const lum = pixelLuminance(c.r, c.g, c.b);
-              ctx.fillStyle = lum > 140 ? "#1a1a1a" : "#f5f5f5";
-              ctx.fillText(
-                symbol,
-                x * pixelSize + halfPx,
-                y * pixelSize + halfPx + 1
-              );
-            }
-          }
-        }
+        const image = await sampleCrop(source, width, height);
+        if (cancelled || !preview.current) return;
+        const canvas = preview.current;
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("Canvas unavailable");
+        ctx.drawImage(image, 0, 0);
+        setFailed(false);
       } catch {
-        toast.error(
-          "Не удалось построить предпросмотр. Уменьшите размер схемы."
-        );
+        if (!cancelled) setFailed(true);
       }
-    };
-    img.onerror = () => {
-      if (!cancelled) toast.error("Не удалось загрузить предпросмотр.");
-    };
-    img.src = imageSrc;
-
+    }, 80);
     return () => {
       cancelled = true;
+      clearTimeout(timeout);
     };
-  }, [width, height]);
+  }, [source, valid, width, height, router]);
 
-  const handleSliderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setSliderIndex(Number(e.target.value));
-  };
-
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = Number(e.target.value);
-    if (Number.isNaN(raw)) return;
-    const clamped = Math.max(10, Math.min(1500, Math.round(raw)));
-    let best = 0;
-    for (let i = 0; i < STITCH_VALUES.length; i++) {
-      if (
-        Math.abs(STITCH_VALUES[i] - clamped) <
-        Math.abs(STITCH_VALUES[best] - clamped)
-      ) {
-        best = i;
-      }
-    }
-    setSliderIndex(best);
-  };
-
-  const saveAndNavigate = (step: "crop" | "colors") => {
-    const parsed = sizeSettingsSchema.safeParse({
+  function navigate(step: "crop" | "colors") {
+    const settings = sizeSettingsSchema.safeParse({
       width,
       height,
       canvasCount,
       canvasColor,
       embroiderCanvas,
     });
-    if (!parsed.success) {
-      if (step === "crop") {
-        router.push("/upload?step=crop");
-        return;
+    if (settings.success) {
+      try {
+        writeSession({
+          "patterncraft-size-settings": JSON.stringify(settings.data),
+          "patterncraft-canvas-color": JSON.stringify(
+            settings.data.canvasColor
+          ),
+          "patterncraft-embroider-canvas": String(embroiderCanvas),
+          "patterncraft-preview": null,
+        });
+      } catch {
+        toast.error("Не удалось сохранить размер схемы.");
+        if (step === "colors") return;
       }
-      toast.error(
-        height > 6000
-          ? "Высота превышает 6000 крестиков. Уменьшите ширину или измените кадрирование."
-          : "Проверьте настройки размера схемы."
-      );
-      return;
-    }
-    try {
-      writeSession({
-        "patterncraft-size-settings": JSON.stringify(parsed.data),
-        "patterncraft-stitch-width": String(width),
-        "patterncraft-stitch-height": String(height),
-        "patterncraft-canvas-count": String(canvasCount),
-        "patterncraft-canvas-color": JSON.stringify(parsed.data.canvasColor),
-        "patterncraft-embroider-canvas": String(embroiderCanvas),
-        "patterncraft-preview": null,
-      });
-      router.push(`/upload?step=${step}`);
-    } catch {
-      toast.error(
-        "Не удалось сохранить настройки. Освободите место или выберите меньшее изображение."
-      );
-      if (step === "crop") router.push("/upload?step=crop");
-    }
-  };
-
-  if (sliderIndex < 0) return null;
-
+    } else if (step === "colors") return;
+    router.push(`/upload?step=${step}`);
+  }
+  if (!source) return null;
   return (
-    <div className="mx-auto max-w-xl">
-      <div className="mb-2 text-center">
-        <h1 className="text-3xl font-bold tracking-tight text-amber-950 sm:text-4xl">
-          Размер схемы
-        </h1>
-        <p className="mt-2 text-sm text-amber-700/60">
-          Настройте количество крестиков и каунт канвы
-        </p>
-      </div>
-
-      <div className="gradient-card-craft rounded-2xl p-6 shadow-sm ring-1 ring-amber-200/40 sm:p-8">
-        <div className="mb-6 flex items-center gap-2 text-sm text-amber-700/70">
-          <Ruler className="h-4 w-4" />
-          <span>
-            Соотношение сторон: <strong>{aspectLabel}</strong>
-          </span>
-        </div>
-
-        <div className="mb-6 overflow-auto rounded-xl bg-amber-50 ring-1 ring-amber-200/40">
-          <canvas
-            ref={previewCanvasRef}
-            className="mx-auto"
-            style={{
-              imageRendering: "pixelated",
-              maxHeight: "320px",
-              display: "block",
-            }}
-          />
-        </div>
-
-        <div className="mb-6">
-          <div className="mb-1 flex items-baseline justify-between">
-            <label className="text-sm font-medium text-amber-900">
-              Ширина, крестиков
-            </label>
+    <div className="flex flex-col gap-5">
+      <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+        Размер схемы
+      </h1>
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <div className="flex flex-col gap-3 lg:sticky lg:top-20">
+          <div className="grid h-[clamp(170px,30dvh,300px)] place-items-center overflow-hidden rounded-xl border bg-muted p-3 lg:h-[420px]">
+            <canvas
+              ref={preview}
+              aria-label="Предварительный размер схемы без подбора ниток"
+              className="size-full min-h-0 min-w-0 object-contain"
+              style={{
+                imageRendering: "pixelated",
+                backgroundColor: `rgb(${canvasColor.r},${canvasColor.g},${canvasColor.b})`,
+              }}
+            />
           </div>
-          <input
-            type="text"
-            aria-label="Ширина схемы, крестиков"
-            inputMode="numeric"
-            value={width}
-            onChange={handleInputChange}
-            className="mb-4 w-full rounded-xl border border-amber-200 bg-white/70 px-4 py-2.5 text-center text-2xl font-bold text-amber-900 outline-none ring-amber-400/50 focus:ring-2"
-          />
-          <div className="relative px-0.5">
+          {failed && (
+            <p role="alert" className="text-sm text-destructive">
+              Не удалось открыть кадр. Вернитесь к выбору фото.
+            </p>
+          )}
+          {valid && (
+            <div
+              className="flex items-center justify-between gap-2 rounded-xl border bg-card px-4 py-3 tabular-nums"
+              aria-live="polite"
+            >
+              <div>
+                <p className="text-xs text-muted-foreground">Клеток в схеме</p>
+                <p className="font-semibold">
+                  {width} × {height}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-muted-foreground">
+                  На канве {canvasCount} ct
+                </p>
+                <p className="font-semibold">
+                  {((width * 2.54) / canvasCount).toFixed(1)} ×{" "}
+                  {((height * 2.54) / canvasCount).toFixed(1)} см
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="flex flex-col gap-5 rounded-2xl border bg-card p-4 sm:p-6">
+          <div>
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="stitch-width" className="text-sm font-semibold">
+                Ширина схемы, крестиков
+              </label>
+              <Input
+                id="stitch-width"
+                type="text"
+                inputMode="numeric"
+                value={value}
+                aria-invalid={!validWidth}
+                onChange={(event) => {
+                  if (/^\d*$/.test(event.target.value))
+                    setValue(event.target.value);
+                }}
+                className="w-24 text-center text-lg font-bold tabular-nums"
+              />
+            </div>
             <input
               type="range"
-              aria-label="Ширина схемы, крестиков"
               min={0}
               max={STITCH_VALUES.length - 1}
-              step={1}
               value={sliderIndex}
-              onChange={handleSliderChange}
-              className="h-2 w-full cursor-pointer appearance-none rounded-full bg-amber-200 accent-amber-600"
+              aria-label="Ширина схемы, крестиков"
+              aria-valuetext={String(STITCH_VALUES[sliderIndex])}
+              className="mt-2 h-6 w-full accent-primary"
+              onChange={(e) =>
+                setValue(String(STITCH_VALUES[Number(e.target.value)]))
+              }
             />
-            <div className="mt-1 flex justify-between px-0.5 text-xs text-amber-500">
+            <div className="relative flex justify-between text-xs text-muted-foreground">
               <span>10</span>
-              <span>100</span>
-              <span>500</span>
+              <span className="absolute left-[60%] -translate-x-1/2">100</span>
+              <span className="absolute left-[86%] -translate-x-1/2">500</span>
               <span>1500</span>
             </div>
-          </div>
-        </div>
-
-        <div className="mb-6 flex items-center justify-center gap-3 rounded-xl bg-amber-50 px-4 py-3">
-          <div className="text-center">
-            <div className="text-xs text-amber-600/70">Ширина</div>
-            <div className="text-lg font-bold text-amber-900">{width}</div>
-            <div className="text-xs text-amber-600">крестиков</div>
-          </div>
-          <div className="text-2xl text-amber-300">×</div>
-          <div className="text-center">
-            <div className="text-xs text-amber-600/70">Высота</div>
-            <div className="text-lg font-bold text-amber-900">{height}</div>
-            <div className="text-xs text-amber-600">крестиков</div>
-          </div>
-        </div>
-
-        <div className="mb-6">
-          <label className="mb-2 block text-sm font-medium text-amber-900">
-            Каунт канвы
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {CANVAS_COUNTS.map((count) => (
-              <button
-                key={count}
-                onClick={() => setCanvasCount(count)}
-                className={cn(
-                  "rounded-xl px-4 py-2 text-sm font-medium transition-all",
-                  canvasCount === count
-                    ? "bg-amber-600 text-white shadow-sm"
-                    : "bg-amber-100 text-amber-700 hover:bg-amber-200"
-                )}
-              >
-                {count}
-              </button>
-            ))}
-          </div>
-          <p className="mt-1.5 text-xs text-amber-600/70">
-            Количество клеток на дюйм (2.54 см)
-          </p>
-        </div>
-
-        <div className="mb-6">
-          <label className="mb-2 block text-sm font-medium text-amber-900">
-            Цвет канвы
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {CANVAS_COLORS.map((color) => (
-              <button
-                key={color.label}
-                onClick={() => setCanvasColor(color)}
-                className={cn(
-                  "flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-all",
-                  canvasColor.label === color.label
-                    ? "bg-amber-600 text-white shadow-sm"
-                    : "bg-amber-100 text-amber-700 hover:bg-amber-200"
-                )}
-              >
-                <span
-                  className="h-4 w-4 rounded-full shadow-sm ring-1 ring-black/10"
-                  style={{
-                    backgroundColor: `rgb(${color.r},${color.g},${color.b})`,
-                  }}
-                />
-                {color.label}
-              </button>
-            ))}
-          </div>
-          <p className="mt-1.5 text-xs text-amber-600/70">
-            Светлые участки, близкие к цвету канвы, останутся незашитыми
-          </p>
-        </div>
-
-        <div className="mb-6">
-          <div className="flex items-center justify-between rounded-xl bg-amber-50 px-4 py-3 ring-1 ring-amber-200/40">
-            <div>
-              <label className="text-sm font-medium text-amber-900">
-                Вышивать канву
-              </label>
-              <p className="text-xs text-amber-600/70">
-                {embroiderCanvas
-                  ? "Белые участки будут вышиты ближайшим DMC-цветом"
-                  : "Канва остаётся незашитой"}
+            {!valid && (
+              <p role="alert" className="mt-2 text-sm text-destructive">
+                {!validWidth
+                  ? "Введите целое число от 10 до 1500."
+                  : "Высота превышает 6000 крестиков. Уменьшите ширину или измените кадр."}
               </p>
+            )}
+            {valid && area && width > area.width && (
+              <p className="mt-2 text-sm text-muted-foreground">
+                В кадре всего {area.width} пикс. по ширине. Увеличение схемы не
+                добавит деталей.
+              </p>
+            )}
+          </div>
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold">Каунт канвы</legend>
+            <div className="flex flex-wrap gap-1.5">
+              {CANVAS_COUNTS.map((count) => (
+                <Button
+                  key={count}
+                  size="sm"
+                  className="flex-1 px-2"
+                  aria-pressed={count === canvasCount}
+                  variant={count === canvasCount ? "default" : "outline"}
+                  onClick={() => setCanvasCount(count)}
+                >
+                  {count}
+                </Button>
+              ))}
             </div>
-            <button
+            <p className="mt-2 text-xs text-muted-foreground">
+              Число клеток в дюйме (2,54 см). Чем оно выше, тем меньше вышивка.
+            </p>
+          </fieldset>
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold">Цвет канвы</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {CANVAS_COLORS.map((c) => (
+                <Button
+                  key={c.label}
+                  size="sm"
+                  className="justify-start px-2"
+                  aria-pressed={c === canvasColor}
+                  variant={c === canvasColor ? "default" : "outline"}
+                  onClick={() => setCanvasColor(c)}
+                >
+                  <span
+                    className="size-4 shrink-0 rounded-full border border-black/15"
+                    style={{ backgroundColor: `rgb(${c.r},${c.g},${c.b})` }}
+                  />
+                  {c.label}
+                </Button>
+              ))}
+            </div>
+          </fieldset>
+          <label className="flex items-start gap-3">
+            <input
+              type="checkbox"
               role="switch"
               aria-label="Вышивать канву"
-              aria-checked={embroiderCanvas}
-              onClick={() => setEmbroiderCanvas((v) => !v)}
-              className={`relative h-6 w-11 rounded-full transition-colors ${
-                embroiderCanvas ? "bg-amber-600" : "bg-amber-200"
-              }`}
+              checked={embroiderCanvas}
+              onChange={(e) => setEmbroiderCanvas(e.target.checked)}
+              className="mt-1 size-4 shrink-0 accent-primary"
+            />
+            <span className="text-sm font-semibold">
+              Вышивать канву
+              <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                {embroiderCanvas
+                  ? "Светлый фон будет вышит. Прозрачные клетки останутся пустыми."
+                  : "Светлый фон у краёв останется пустым. Белые детали внутри рисунка сохранятся."}
+              </span>
+            </span>
+          </label>
+          <div className="flex justify-between gap-3">
+            <Button variant="outline" onClick={() => navigate("crop")}>
+              <ArrowLeft data-icon="inline-start" />
+              Назад
+            </Button>
+            <Button
+              disabled={!valid || failed}
+              onClick={() => navigate("colors")}
             >
-              <span
-                className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
-                  embroiderCanvas ? "translate-x-5" : "translate-x-0"
-                }`}
-              />
-            </button>
+              Далее
+              <ArrowRight data-icon="inline-end" />
+            </Button>
           </div>
         </div>
-
-        <div className="rounded-xl bg-gradient-to-r from-amber-100 to-orange-50 px-5 py-4 text-center ring-1 ring-amber-200/40">
-          <div className="text-xs font-medium uppercase tracking-wider text-amber-600/70">
-            Размер готовой вышивки
-          </div>
-          <div className="mt-1 flex items-center justify-center gap-3">
-            <div>
-              <span className="text-2xl font-bold text-amber-900">
-                {widthCm < 10 ? widthCm.toFixed(1) : Math.round(widthCm) + ""}
-              </span>
-              <span className="ml-1 text-sm text-amber-700/70">см</span>
-            </div>
-            <span className="text-lg text-amber-300">×</span>
-            <div>
-              <span className="text-2xl font-bold text-amber-900">
-                {heightCm < 10
-                  ? heightCm.toFixed(1)
-                  : Math.round(heightCm) + ""}
-              </span>
-              <span className="ml-1 text-sm text-amber-700/70">см</span>
-            </div>
-          </div>
-          <div className="mt-1 text-xs text-amber-600/70">
-            {width}×{height} крестиков на канве {canvasCount} ct
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-6 flex gap-3">
-        <Button
-          variant="outline"
-          onClick={() => saveAndNavigate("crop")}
-          className="flex-1 gap-2 rounded-xl text-sm"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Назад
-        </Button>
-        <Button
-          onClick={() => saveAndNavigate("colors")}
-          className="flex-1 gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-500 text-sm shadow-lg shadow-amber-200"
-        >
-          Далее
-          <ArrowRight className="h-4 w-4" />
-        </Button>
       </div>
     </div>
   );

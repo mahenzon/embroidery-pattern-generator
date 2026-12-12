@@ -7,7 +7,7 @@ export const canvasColorSchema = z.object({
 });
 export const sizeSettingsSchema = z.object({
   width: z.number().int().min(10).max(1500),
-  height: z.number().int().min(10).max(6000),
+  height: z.number().int().min(1).max(6000),
   canvasCount: z.union([
     z.literal(14),
     z.literal(16),
@@ -57,7 +57,9 @@ export function writeSession(
   try {
     for (const [key, value] of Object.entries(values)) {
       if (value === null) storage.removeItem(key);
-      else storage.setItem(key, value);
+    }
+    for (const [key, value] of Object.entries(values)) {
+      if (value !== null) storage.setItem(key, value);
     }
   } catch (error) {
     // Free new allocations before restoring a larger previous image.
@@ -92,6 +94,7 @@ export function saveSource(
       ...Object.fromEntries(
         [
           "image",
+          "crop",
           "aspect",
           "aspect-label",
           "stitch-width",

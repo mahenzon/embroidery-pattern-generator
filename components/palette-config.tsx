@@ -22,6 +22,7 @@ import {
   type ProcessOptions,
 } from "@/lib/color-processor";
 import { type DmcColor } from "@/lib/dmc-colors";
+import { readCrop, sampleCrop } from "@/lib/source-image";
 import { toast } from "sonner";
 import {
   canvasColorSchema,
@@ -48,7 +49,7 @@ export function PaletteConfig() {
     height: number;
   } | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [imageSrc, setImageSrc] = useState<string | null>(null);
+  const [source] = useState(readCrop);
   const [stitchDims, setStitchDims] = useState<{
     width: number;
     height: number;
@@ -74,26 +75,24 @@ export function PaletteConfig() {
   });
 
   useEffect(() => {
-    const img = readSession("patterncraft-image");
     const settings = readSettings(
       "patterncraft-size-settings",
       sizeSettingsSchema
     );
 
-    if (!img || !settings) {
+    if (!source || !settings) {
       router.replace("/upload?step=size");
       return;
     }
 
-    setImageSrc(img);
     setStitchDims({
       width: settings.width,
       height: settings.height,
     });
-  }, [router]);
+  }, [router, source]);
 
   useEffect(() => {
-    if (!imageSrc || !stitchDims) return;
+    if (!source || !stitchDims) return;
 
     const currentRun = ++counterRef.current;
     const counter = counterRef;
@@ -103,22 +102,13 @@ export function PaletteConfig() {
     const run = async () => {
       try {
         writeSession({ "patterncraft-preview": null });
-        const img = new window.Image();
-        await new Promise<void>((resolve, reject) => {
-          img.onload = () => resolve();
-          img.onerror = () => reject(new Error("Failed to load"));
-          img.src = imageSrc;
-        });
-
+        const tempCanvas = await sampleCrop(
+          source,
+          stitchDims.width,
+          stitchDims.height
+        );
         if (currentRun !== counterRef.current) return;
-
-        const tempCanvas = document.createElement("canvas");
-        tempCanvas.width = stitchDims.width;
-        tempCanvas.height = stitchDims.height;
         const tempCtx = tempCanvas.getContext("2d")!;
-        tempCtx.imageSmoothingEnabled = false;
-        tempCtx.drawImage(img, 0, 0, stitchDims.width, stitchDims.height);
-
         const sourceData = tempCtx.getImageData(
           0,
           0,
@@ -166,7 +156,7 @@ export function PaletteConfig() {
       counter.current++;
     };
   }, [
-    imageSrc,
+    source,
     stitchDims,
     numColors,
     detailThreshold,
@@ -220,7 +210,7 @@ export function PaletteConfig() {
           ? "Детальный"
           : "Максимальный";
 
-  if (!imageSrc || !stitchDims) return null;
+  if (!source || !stitchDims) return null;
 
   return (
     <div className="mx-auto max-w-xl">
