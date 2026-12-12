@@ -1,6 +1,4 @@
 @import "tailwindcss";
-@import "shadcn/tailwind.css";
-@import "tw-animate-css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -23,19 +21,6 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -65,20 +50,7 @@
     --border: #e4d8c9;
     --input: #baaa99;
     --ring: var(--primary);
-    --chart-1: oklch(0.6 0.18 264);
-    --chart-2: oklch(0.55 0.15 200);
-    --chart-3: oklch(0.5 0.12 150);
-    --chart-4: oklch(0.65 0.1 30);
-    --chart-5: oklch(0.45 0.15 320);
     --radius: 0.75rem;
-    --sidebar: oklch(0.97 0.01 270);
-    --sidebar-foreground: oklch(0.2 0.02 270);
-    --sidebar-primary: oklch(0.55 0.18 264);
-    --sidebar-primary-foreground: oklch(0.98 0.005 270);
-    --sidebar-accent: oklch(0.93 0.05 270);
-    --sidebar-accent-foreground: oklch(0.3 0.05 270);
-    --sidebar-border: oklch(0.88 0.03 270);
-    --sidebar-ring: oklch(0.55 0.18 264);
   }
   .dark {
     --background: oklch(0.15 0.02 270);
@@ -99,19 +71,6 @@
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
     --ring: oklch(0.6 0.18 264);
-    --chart-1: oklch(0.6 0.18 264);
-    --chart-2: oklch(0.55 0.15 200);
-    --chart-3: oklch(0.5 0.12 150);
-    --chart-4: oklch(0.65 0.1 30);
-    --chart-5: oklch(0.45 0.15 320);
-    --sidebar: oklch(0.2 0.03 270);
-    --sidebar-foreground: oklch(0.95 0.01 270);
-    --sidebar-primary: oklch(0.6 0.18 264);
-    --sidebar-primary-foreground: oklch(0.15 0.02 270);
-    --sidebar-accent: oklch(0.25 0.05 270);
-    --sidebar-accent-foreground: oklch(0.9 0.02 270);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.6 0.18 264);
   }
   * {
     @apply border-border outline-ring/50;
@@ -130,98 +89,5 @@
   }
   body {
     @apply bg-background text-foreground;
-    font-family:
-      ui-sans-serif,
-      system-ui,
-      -apple-system,
-      BlinkMacSystemFont,
-      "Segoe UI",
-      sans-serif;
-  }
-}
-
-@layer utilities {
-  .gradient-warm {
-    background: linear-gradient(
-      135deg,
-      #fef3e2 0%,
-      #fce4ec 30%,
-      #f3e8ff 60%,
-      #fef3e2 100%
-    );
-  }
-  .gradient-card-craft {
-    background: linear-gradient(
-      145deg,
-      rgba(255, 255, 255, 0.95) 0%,
-      rgba(255, 248, 240, 0.95) 100%
-    );
-  }
-  .card-craft-hover {
-    transition:
-      transform 0.2s ease,
-      box-shadow 0.2s ease;
-  }
-  .card-craft-hover:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 16px 32px -12px rgba(180, 120, 80, 0.2);
-  }
-  .gradient-hero {
-    background: linear-gradient(
-      135deg,
-      oklch(0.55 0.18 264) 0%,
-      oklch(0.45 0.2 290) 50%,
-      oklch(0.5 0.15 320) 100%
-    );
-  }
-  .gradient-hero-light {
-    background: linear-gradient(
-      135deg,
-      oklch(0.97 0.03 264) 0%,
-      oklch(0.94 0.04 280) 30%,
-      oklch(0.92 0.05 300) 60%,
-      oklch(0.95 0.03 270) 100%
-    );
-  }
-  .gradient-hero-vibrant {
-    background: linear-gradient(
-      135deg,
-      #e0e7ff 0%,
-      #ddd6fe 30%,
-      #fce7f3 60%,
-      #fae8ff 100%
-    );
-  }
-  .gradient-card {
-    background: linear-gradient(
-      145deg,
-      rgba(255, 255, 255, 0.9) 0%,
-      rgba(248, 250, 252, 0.9) 100%
-    );
-  }
-  .pattern-grid {
-    background-image: radial-gradient(circle, #cbd5e1 1px, transparent 1px);
-    background-size: 24px 24px;
-  }
-  .pulse-dot {
-    animation: pulse-dot 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-  }
-  @keyframes pulse-dot {
-    0%,
-    100% {
-      opacity: 1;
-    }
-    50% {
-      opacity: 0.5;
-    }
-  }
-  .card-hover {
-    transition:
-      transform 0.2s ease,
-      box-shadow 0.2s ease;
-  }
-  .card-hover:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 12px 24px -8px oklch(0.2 0.05 270 / 0.15);
   }
 }

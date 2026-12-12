@@ -23,7 +23,9 @@ export function getState(): InspectorState {
 export function subscribe(callback: (state: InspectorState) => void) {
   listeners.add(callback);
   callback(state);
-  return () => listeners.delete(callback);
+  return () => {
+    listeners.delete(callback);
+  };
 }
 
 function setState(patch: Partial<InspectorState>) {

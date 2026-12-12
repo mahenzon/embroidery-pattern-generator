@@ -6,12 +6,7 @@ import { subscribe, getState } from "@/lib/bridge/inspector";
 export function InspectorOverlay() {
   const [inspectorState, setInspectorState] = useState(getState);
 
-  useEffect(() => {
-    const unsubscribe = subscribe(setInspectorState);
-    return () => {
-      unsubscribe();
-    };
-  }, []);
+  useEffect(() => subscribe(setInspectorState), []);
 
   if (!inspectorState.active || !inspectorState.hoveredElement) {
     return null;

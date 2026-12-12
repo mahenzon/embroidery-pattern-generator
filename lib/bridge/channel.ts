@@ -13,20 +13,7 @@ interface MessageHandler {
 
 let parentWindow: Window | null = null;
 let secret: string | null = null;
-let isReady = false;
 const handlers = new Map<string, MessageHandler>();
-
-export function isBridgeReady(): boolean {
-  return isReady;
-}
-
-export function getParentWindow(): Window | null {
-  return parentWindow;
-}
-
-export function getSecret(): string | null {
-  return secret;
-}
 
 export function postMessage(
   message: Omit<BridgeMessage<BridgePayload>, "version">
@@ -55,25 +42,20 @@ function handleMessage(event: MessageEvent) {
     return;
   }
 
-  if (!isReady && data.type === "ping") {
+  if (data.type === "ping") {
     const payload = data.payload as { secret?: string };
-    if (typeof payload?.secret === "string") {
+    if (!parentWindow && typeof payload?.secret === "string") {
       parentWindow = event.source as Window;
       secret = payload.secret;
-      isReady = true;
     }
-  }
-
-  if (isReady && data.type === "ping") {
-    const payload = data.payload as { secret?: string };
-    if (payload?.secret === secret) {
-      postMessage({ type: "ping", payload: { secret: secret } });
+    if (secret !== null && payload?.secret === secret) {
+      postMessage({ type: "ping", payload: { secret } });
     }
   }
 
   const handler = handlers.get(data.type);
   if (handler) {
-    handler(data as BridgeMessage<BridgePayload>);
+    handler(data);
   }
 }
 
@@ -83,7 +65,6 @@ export function init() {
     window.removeEventListener("message", handleMessage);
     parentWindow = null;
     secret = null;
-    isReady = false;
     handlers.clear();
   };
 }

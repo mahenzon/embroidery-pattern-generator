@@ -8,8 +8,8 @@ import { buttonVariants } from "./button-variants";
 
 function Button({
   className,
-  variant = "default",
-  size = "default",
+  variant,
+  size,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
   return (
@@ -21,4 +21,4 @@ function Button({
   );
 }
 
-export { Button, buttonVariants };
+export { Button };

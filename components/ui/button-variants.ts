@@ -8,20 +8,14 @@ export const buttonVariants = cva(
         default: "bg-primary text-primary-foreground hover:bg-primary/90",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
-        secondary:
-          "bg-secondary text-secondary-foreground hover:bg-secondary/60 aria-expanded:bg-secondary/60",
         ghost:
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
         link: "text-foreground underline-offset-4 underline",
-        destructive:
-          "bg-destructive text-destructive-foreground hover:bg-destructive/80 aria-expanded:bg-destructive/80",
       },
       size: {
         default: "h-10 px-4",
-        xs: "h-7 rounded px-2 text-xs",
         sm: "h-9 px-3",
         lg: "h-11 px-6",
-        icon: "size-10",
         "icon-sm": "size-9",
       },
     },
