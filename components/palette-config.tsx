@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
   Palette,
@@ -21,7 +21,7 @@ import {
   type PaletteColor,
   type ProcessOptions,
 } from "@/lib/color-processor";
-import { DMC_COLORS, type DmcColor } from "@/lib/dmc-colors";
+import { type DmcColor } from "@/lib/dmc-colors";
 import { toast } from "sonner";
 import {
   canvasColorSchema,
@@ -42,7 +42,8 @@ export function PaletteConfig() {
   const [numColors, setNumColors] = useState(saved?.numColors ?? 12);
   const [result, setResult] = useState<{
     colors: PaletteColor[];
-    dataUrl: string;
+    availableThreads: PaletteColor[];
+    imageData: ImageData;
     width: number;
     height: number;
   } | null>(null);
@@ -61,7 +62,6 @@ export function PaletteConfig() {
   const [colorFrequencies, setColorFrequencies] = useState<
     Record<string, number>
   >(saved?.colorFrequencies ?? {});
-  const freqsInitializedRef = useRef(false);
 
   const [canvasColor] = useState<DmcColor | undefined>(() => {
     const color = readSettings("patterncraft-canvas-color", canvasColorSchema);
@@ -72,12 +72,6 @@ export function PaletteConfig() {
     const raw = readSession("patterncraft-embroider-canvas");
     return raw !== "true";
   });
-
-  const [knownColors, setKnownColors] = useState<PaletteColor[]>(() =>
-    DMC_COLORS.filter(
-      (color) => color.number in (saved?.colorFrequencies ?? {})
-    ).map((dmc) => ({ dmc, count: 0 }))
-  );
 
   useEffect(() => {
     const img = readSession("patterncraft-image");
@@ -150,43 +144,8 @@ export function PaletteConfig() {
 
         if (currentRun !== counterRef.current) return;
 
-        const outCanvas = document.createElement("canvas");
-        outCanvas.width = proc.width;
-        outCanvas.height = proc.height;
-        const outCtx = outCanvas.getContext("2d")!;
-        outCtx.putImageData(proc.imageData, 0, 0);
-        const dataUrl = outCanvas.toDataURL("image/png");
-
-        const colorLookup = new Map<string, number>();
-        proc.colors.forEach((c, i) => {
-          colorLookup.set(`${c.dmc.r},${c.dmc.g},${c.dmc.b}`, i);
-        });
-        const pxData = proc.imageData.data;
-        const indices = new Uint8Array(proc.width * proc.height);
-        for (let i = 0; i < proc.width * proc.height; i++) {
-          const idx = i * 4;
-          const key = `${pxData[idx]},${pxData[idx + 1]},${pxData[idx + 2]}`;
-          indices[i] = colorLookup.get(key) ?? 0;
-        }
-
-        if (currentRun !== counterRef.current) return;
-
-        const preloadImg = new window.Image();
-        await new Promise<void>((resolve, reject) => {
-          preloadImg.onload = () => resolve();
-          preloadImg.onerror = () => reject(new Error("Failed to preload"));
-          preloadImg.src = dataUrl;
-        });
-
-        if (currentRun !== counterRef.current) return;
-
-        pixelIndicesRef.current = indices;
-        setResult({
-          colors: proc.colors,
-          dataUrl,
-          width: proc.width,
-          height: proc.height,
-        });
+        pixelIndicesRef.current = proc.pixelIndices;
+        setResult(proc);
       } catch {
         if (currentRun === counterRef.current) {
           pixelIndicesRef.current = null;
@@ -217,62 +176,8 @@ export function PaletteConfig() {
   ]);
 
   useEffect(() => {
-    if (!result) return;
-    setKnownColors((prev) => {
-      const prevMap = new Map(prev.map((c) => [c.dmc.number, c]));
-      let changed = false;
-      for (const c of result.colors) {
-        if (c.dmc.number === "canvas") continue;
-        const existing = prevMap.get(c.dmc.number);
-        if (!existing || existing.count !== c.count) {
-          changed = true;
-          prevMap.set(c.dmc.number, c);
-        }
-      }
-      if (!changed) return prev;
-      return Array.from(prevMap.values());
-    });
-  }, [result]);
-
-  useEffect(() => {
-    if (!result || !canvasRef.current) return;
-    let cancelled = false;
-    const img = new window.Image();
-    img.onload = () => {
-      if (cancelled || !canvasRef.current) return;
-      const ctx = canvasRef.current.getContext("2d");
-      if (ctx) {
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(img, 0, 0);
-      }
-    };
-    img.src = result.dataUrl;
-    return () => {
-      cancelled = true;
-    };
-  }, [result]);
-
-  useEffect(() => {
-    if (!result) return;
-    if (freqsInitializedRef.current) return;
-    freqsInitializedRef.current = true;
-
-    const freqs: Record<string, number> = {};
-    for (const c of result.colors) {
-      if (c.dmc.number === "canvas") continue;
-      freqs[c.dmc.number] = 100;
-    }
-    setColorFrequencies((prev) => {
-      let changed = false;
-      const next = { ...prev };
-      for (const key of Object.keys(freqs)) {
-        if (!(key in next)) {
-          next[key] = freqs[key];
-          changed = true;
-        }
-      }
-      return changed ? next : prev;
-    });
+    if (result)
+      canvasRef.current?.getContext("2d")?.putImageData(result.imageData, 0, 0);
   }, [result]);
 
   const handleSliderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -298,32 +203,13 @@ export function PaletteConfig() {
     []
   );
 
-  const getColorCount = useCallback(
-    (dmcNumber: string): number => {
-      const current = result?.colors.find((c) => c.dmc.number === dmcNumber);
-      if (current) return current.count;
-      const known = knownColors.find((c) => c.dmc.number === dmcNumber);
-      return known?.count ?? 0;
-    },
-    [result, knownColors]
-  );
-
-  const allColors = useMemo(() => {
-    if (!result) return [];
-    const resultSet = new Set(result.colors.map((c) => c.dmc.number));
-    const excluded = knownColors.filter((c) => !resultSet.has(c.dmc.number));
-    const mapped = [
-      ...result.colors
-        .filter((c) => c.dmc.number !== "canvas")
-        .map((c) => ({ color: c, excluded: false })),
-      ...excluded.map((c) => ({ color: c, excluded: true })),
-    ];
-    mapped.sort((a, b) => {
-      if (a.excluded !== b.excluded) return a.excluded ? 1 : -1;
-      return b.color.count - a.color.count;
-    });
-    return mapped;
-  }, [result, knownColors]);
+  const knownColors = result?.availableThreads ?? [];
+  const allColors = knownColors
+    .map(({ dmc }) => {
+      const current = result?.colors.find((c) => c.dmc.number === dmc.number);
+      return { color: current ?? { dmc, count: 0 }, excluded: !current };
+    })
+    .sort((a, b) => b.color.count - a.color.count);
 
   const progressLabel =
     numColors <= 10
@@ -409,8 +295,8 @@ export function PaletteConfig() {
                       className="h-2 w-full cursor-pointer appearance-none rounded-full bg-amber-200 accent-amber-600"
                     />
                     <div className="mt-1 flex justify-between px-0.5 text-[10px] text-amber-500">
-                      <span>Меньше деталей</span>
                       <span>Больше деталей</span>
+                      <span>Меньше деталей</span>
                     </div>
                   </div>
 
@@ -423,7 +309,10 @@ export function PaletteConfig() {
                         {knownColors.map((c) => {
                           const freq = colorFrequencies[c.dmc.number] ?? 100;
                           const isExcluded = freq === 0;
-                          const count = getColorCount(c.dmc.number);
+                          const count =
+                            allColors.find(
+                              ({ color }) => color.dmc.number === c.dmc.number
+                            )?.color.count ?? 0;
                           return (
                             <div
                               key={c.dmc.number}
@@ -533,6 +422,27 @@ export function PaletteConfig() {
                 </span>
               </div>
 
+              <p className="mb-3 text-xs text-muted-foreground">
+                Оттенки на экране приблизительные. Палитра craft-color-codes от{" "}
+                <a
+                  className="underline"
+                  href="https://makebead.com/"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  MakeBead
+                </a>{" "}
+                (
+                <a
+                  className="underline"
+                  href="https://creativecommons.org/licenses/by/4.0/"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  CC BY 4.0
+                </a>
+                ).
+              </p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {allColors.map(({ color: c, excluded }) => (
                   <div

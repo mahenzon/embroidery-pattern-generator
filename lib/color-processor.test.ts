@@ -152,3 +152,97 @@ test("excluding one thread preserves the remaining thread", () => {
   assert.notEqual(result.colors[0].dmc.number, "canvas");
   assert.equal(result.colors[0].count, source.width * source.height);
 });
+
+test("the thread chart contains unique six-strand floss codes and known shades", async () => {
+  const { DMC_COLORS } = await import("./dmc-colors");
+  assert.equal(new Set(DMC_COLORS.map((c) => c.number)).size, 489);
+  assert.equal(DMC_COLORS.length, 489);
+  for (const [number, name] of [
+    ["307", "Lemon"],
+    ["310", "Black"],
+    ["666", "Bright Red"],
+    ["01", "White Tin"],
+  ]) {
+    assert.equal(DMC_COLORS.find((c) => c.number === number)?.name, name);
+  }
+});
+
+test("enclosed white highlights survive background removal", () => {
+  const source = stripedImage([{ rows: 100, color: CANVAS }]);
+  fillRect(source, 10, 10, 80, 80, [0, 0, 0]);
+  fillRect(source, 40, 40, 20, 20, [255, 255, 255]);
+  const { colors } = processImage(source, 3);
+  assert.equal(colors.find((c) => c.dmc.number === "canvas")?.count, 3600);
+  assert.equal(colors.find((c) => c.dmc.name === "Snow White")?.count, 400);
+});
+
+test("transparent cells and white floss stay distinct even on matching fabric", () => {
+  const source = stripedImage([{ rows: 100, color: CANVAS }]);
+  source.data.fill(0, 0, 400);
+  const initial = processImage(source, 1, { ignoreCanvas: false });
+  assert.deepEqual(
+    initial.colors.map((c) => c.count),
+    [100, 9900]
+  );
+  const result = processImage(source, 1, {
+    ignoreCanvas: false,
+    colorFrequencies: { [initial.colors[1].dmc.number]: 0 },
+  });
+  assert.deepEqual(
+    result.colors.map((c) => [c.dmc.number, c.count]),
+    [["canvas", 10000]]
+  );
+});
+
+test("two adjacent specks merge into their surroundings instead of swapping colors", () => {
+  const source = stripedImage([{ rows: 100, color: [0, 0, 0] }]);
+  const swatches: Rgb[] = [
+    [220, 0, 0],
+    [0, 200, 0],
+    [0, 0, 220],
+    [255, 200, 0],
+  ];
+  for (let i = 0; i < 4; i++)
+    fillRect(source, i % 2, Math.floor(i / 2), 1, 1, swatches[i]);
+  const result = processImage(source, 5, { minIslandSize: 5 });
+  assert.equal(result.colors.length, 1);
+});
+
+test("reducing the dominant thread replaces its boundary without random speckling", () => {
+  const source = stripedImage([
+    { rows: 80, color: [0, 0, 0] },
+    { rows: 20, color: [220, 0, 0] },
+  ]);
+  const { colors } = processImage(source, 2, {
+    colorFrequencies: { "310": 50 },
+  });
+  assert.equal(colors.find((c) => c.dmc.number === "310")?.count, 4000);
+});
+
+test("indices, thread counts and rendered cells agree after filtering", () => {
+  const source = stripedImage([
+    { rows: 50, color: CANVAS },
+    { rows: 30, color: [0, 0, 0] },
+    { rows: 20, color: [227, 29, 66] },
+  ]);
+  const result = processImage(source, 3, { colorFrequencies: { "310": 0 } });
+  const counts = result.colors.map(() => 0);
+  for (const [i, index] of result.pixelIndices.entries()) {
+    counts[index]++;
+    const { r, g, b } = result.colors[index].dmc;
+    assert.deepEqual(colorAt(result.imageData, i % 100, Math.floor(i / 100)), [
+      r,
+      g,
+      b,
+    ]);
+  }
+  assert.deepEqual(
+    counts,
+    result.colors.map((c) => c.count)
+  );
+  assert.equal(result.availableThreads.length, 2);
+  assert.deepEqual(
+    result.colors.map((c) => c.dmc.number),
+    ["canvas", "666"]
+  );
+});
