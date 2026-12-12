@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 8080",
-    "build": "next build",
+    "build": "next build && node scripts/build-pwa.mjs",
+    "build:offline": "node scripts/build-pages.mjs --offline",
     "build:pages": "node scripts/build-pages.mjs",
     "check:pages": "node scripts/check-pages.mjs",
     "start": "next start -p 8080",

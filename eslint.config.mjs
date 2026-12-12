@@ -3,6 +3,14 @@ import tseslint from "@typescript-eslint/eslint-plugin";
 import tsparser from "@typescript-eslint/parser";
 
 const eslintConfig = [
+  {
+    ignores: [
+      "public/sw.js",
+      "public/dev-sw.js",
+      "public/offline-preview/**",
+      ".pages-build/**",
+    ],
+  },
   ...nextConfig,
   {
     files: ["**/*.{ts,tsx}"],

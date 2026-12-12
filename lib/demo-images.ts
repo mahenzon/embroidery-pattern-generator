@@ -1,3 +1,5 @@
+import { basePath } from "./app-path";
+
 export interface DemoImage {
   id: string;
   title: string;
@@ -81,7 +83,7 @@ const images: DemoImage[] = [
 
 export const demoImages: DemoImage[] = images.map((image) => ({
   ...image,
-  url: `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}${image.url}`,
+  url: `${basePath}${image.url}`,
 }));
 
 export function getDemoImageById(id: string | null): DemoImage | undefined {

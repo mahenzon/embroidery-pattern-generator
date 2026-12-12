@@ -3,11 +3,15 @@ import { spawnSync } from "node:child_process";
 import { cp, mkdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeWorker } from "./build-pwa.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const stage = path.join(root, ".pages-build");
-const output = path.join(root, "out");
-const basePath = process.env.BASE_PATH ?? "/embroidery-pattern-generator";
+const offline = process.argv.includes("--offline");
+const output = path.join(root, offline ? "public/offline-preview" : "out");
+const basePath = offline
+  ? ""
+  : (process.env.BASE_PATH ?? "/embroidery-pattern-generator");
 
 assert(
   basePath === "" || /^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+$/.test(basePath),
@@ -32,7 +36,12 @@ try {
       recursive: true,
       // Pages has no server; omit API routes only from the disposable copy.
       filter: (source) =>
-        source !== path.join(root, "app", "api") &&
+        ![
+          "app/api",
+          "public/sw.js",
+          "public/dev-sw.js",
+          "public/offline-preview",
+        ].includes(path.relative(root, source).split(path.sep).join("/")) &&
         path.basename(source) !== ".DS_Store",
     });
   }
@@ -73,9 +82,22 @@ try {
     filter: (source) => !/\.(?:map|tsx?)$/.test(source),
   });
   await writeFile(path.join(output, ".nojekyll"), "");
-  console.log(
-    `GitHub Pages export ready in out/ (BASE_PATH=${JSON.stringify(basePath)})`
-  );
+  await writeWorker(output);
+  if (offline) {
+    await writeWorker(output, { preview: true });
+    const { packageOffline } = await import("./package-offline.mjs");
+    await packageOffline(output);
+    // This local launcher is independent of the dev server's hot-reload cache.
+    // The distributed site registers its own production worker automatically.
+    await cp(
+      path.join(root, "scripts/open-offline.html"),
+      path.join(output, "open.html")
+    );
+  } else {
+    console.log(
+      `GitHub Pages export ready in out/ (BASE_PATH=${JSON.stringify(basePath)})`
+    );
+  }
 } finally {
   await rm(stage, { recursive: true, force: true });
 }

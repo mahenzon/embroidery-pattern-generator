@@ -11,3 +11,10 @@
 !public/
 **/*.test.ts
 **/.DS_Store
+!scripts/
+scripts/*
+!scripts/build-pwa.mjs
+!scripts/service-worker.js
+public/sw.js
+public/dev-sw.js
+public/offline-preview

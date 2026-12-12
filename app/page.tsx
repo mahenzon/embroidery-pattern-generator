@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { uploadPath } from "@/lib/app-path";
 import {
   ArrowRight,
   Download,
@@ -41,17 +41,15 @@ export default function HomePage() {
             подберёт нитки DMC и посчитает крестики каждого цвета.
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3">
-            <Link
-              href="/upload"
-              prefetch={false}
+            <a
+              href={uploadPath}
               className={buttonVariants({ size: "lg", className: "gap-2" })}
             >
               <Upload data-icon="inline-start" />
               Загрузить изображение
-            </Link>
-            <Link
-              href="/upload?tab=demo"
-              prefetch={false}
+            </a>
+            <a
+              href={`${uploadPath}?tab=demo`}
               className={buttonVariants({
                 size: "lg",
                 variant: "outline",
@@ -60,7 +58,7 @@ export default function HomePage() {
             >
               Попробовать пример
               <ArrowRight data-icon="inline-end" />
-            </Link>
+            </a>
           </div>
           <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
             <LockKeyhole className="size-4 shrink-0" />

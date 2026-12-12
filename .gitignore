@@ -38,3 +38,8 @@ next-env.d.ts
 # playwright cli
 .playwright-cli
 .playwright-mcp
+
+# Generated production worker and optional offline preview for next dev
+/public/sw.js
+/public/dev-sw.js
+/public/offline-preview/

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#fcf9f4" />
+    <title>PatternCraft</title>
+    <style>
+      body {
+        margin: 15vh auto;
+        padding: 1.5rem;
+        max-width: 26rem;
+        font: 1rem/1.5 system-ui;
+        color: #352820;
+        background: #fcf9f4;
+      }
+      h1,
+      a {
+        color: #a63d23;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>PatternCraft</h1>
+    <p role="status">Загружаем редактор и примеры для работы без сети…</p>
+    <a href="/">Открыть редактор</a>
+    <script>
+      const statusText = document.querySelector("p");
+      async function openEditor() {
+        if (!navigator.serviceWorker) {
+          statusText.textContent =
+            "Для установки откройте сайт через HTTPS или localhost.";
+          return;
+        }
+        const registration = await navigator.serviceWorker.register(
+          "/dev-sw.js",
+          {
+            scope: "/",
+            updateViaCache: "none",
+          }
+        );
+        if (registration.installing) {
+          const worker = registration.installing;
+          worker.addEventListener("statechange", () => {
+            if (worker.state === "redundant") failed();
+          });
+        }
+        await navigator.serviceWorker.ready;
+        location.replace("/");
+      }
+      function failed() {
+        statusText.textContent =
+          "Не удалось загрузить приложение. Проверьте соединение и обновите страницу.";
+      }
+      openEditor().catch(failed);
+    </script>
+  </body>
+</html>
