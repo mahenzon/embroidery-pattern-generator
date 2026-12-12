@@ -189,7 +189,7 @@ export function ImageUpload({ showDemos = false }: { showDemos?: boolean }) {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
             {demoImages
               .filter((img) => !category || category === img.category)
-              .map((img) => (
+              .map((img, index) => (
                 <button
                   key={img.id}
                   aria-label={`Выбрать: ${img.title}`}
@@ -200,6 +200,7 @@ export function ImageUpload({ showDemos = false }: { showDemos?: boolean }) {
                   <span className="relative block aspect-[4/3] bg-muted">
                     <Image
                       src={img.url}
+                      loading={index < 2 ? "eager" : "lazy"}
                       alt=""
                       fill
                       className="object-contain"

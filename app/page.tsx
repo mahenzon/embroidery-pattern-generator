@@ -1,89 +1,91 @@
 import Link from "next/link";
-import { Palette, Image as ImageIcon, Sliders, Download } from "lucide-react";
+import {
+  ArrowRight,
+  Download,
+  Images,
+  LockKeyhole,
+  SlidersHorizontal,
+  Upload,
+} from "lucide-react";
+import { PatternComparison } from "@/components/pattern-comparison";
+import { buttonVariants } from "@/components/ui/button-variants";
 
 const steps = [
   {
-    icon: ImageIcon,
-    title: "Загрузите фото",
-    description:
-      "Выберите изображение с устройства или из каталога демо-картинок",
+    icon: Images,
+    title: "Выберите рисунок",
+    text: "Загрузите фото или откройте один из десяти примеров. Оставьте весь кадр или обрежьте его.",
   },
   {
-    icon: Sliders,
+    icon: SlidersHorizontal,
     title: "Настройте схему",
-    description: "Выберите размер, количество цветов и каунт канвы",
+    text: "Задайте ширину в крестиках, выберите канву и проверьте размер вышивки в сантиметрах.",
   },
   {
     icon: Download,
-    title: "Получите результат",
-    description: "Скачайте готовую схему для вышивки в PDF или PNG",
+    title: "Подготовьте нитки",
+    text: "Проверьте цвета DMC и время работы. Скачайте PDF для печати или PNG для просмотра.",
   },
 ];
 
 export default function HomePage() {
   return (
-    <div className="min-h-[calc(100vh-9rem)]">
-      <section className="gradient-warm pattern-grid px-4 pb-24 pt-16 sm:pt-20">
-        <div className="mx-auto max-w-4xl text-center">
-          <div className="mx-auto mb-8 flex h-20 w-20 items-center justify-center rounded-3xl bg-white/70 shadow-sm ring-1 ring-amber-200/50">
-            <Palette className="h-9 w-9 text-amber-600" />
-          </div>
-          <h1 className="mb-4 text-4xl font-bold tracking-tight text-amber-950 sm:text-5xl lg:text-6xl">
-            PatternCraft
+    <div className="mx-auto max-w-6xl px-5 sm:px-8">
+      <section className="grid items-center gap-9 py-9 sm:py-14 lg:grid-cols-[1fr_1.1fr] lg:gap-16 lg:py-20">
+        <div className="max-w-xl">
+          <h1 className="font-serif text-[clamp(2.5rem,5vw,4.35rem)] leading-[1.05] tracking-[-0.035em] text-balance">
+            Схема для вышивки <em className="text-primary">из вашего фото</em>
           </h1>
-          <p className="mx-auto mb-3 max-w-2xl text-lg text-amber-800/80 sm:text-xl">
-            Превращайте любую фотографию в схему для вышивки крестиком
+          <p className="mt-5 max-w-md text-base leading-relaxed text-muted-foreground sm:text-lg">
+            Превратите рисунок в схему для вышивки крестиком. PatternCraft
+            подберёт нитки DMC и посчитает крестики каждого цвета.
           </p>
-          <p className="mx-auto mb-10 max-w-xl text-sm text-amber-700/60">
-            Подбор цветов из палитры DMC, настраиваемый размер, предпросмотр в
-            реальном времени и экспорт в PDF
+          <div className="mt-7 flex flex-wrap items-center gap-3">
+            <Link
+              href="/upload"
+              prefetch={false}
+              className={buttonVariants({ size: "lg", className: "gap-2" })}
+            >
+              <Upload data-icon="inline-start" />
+              Загрузить изображение
+            </Link>
+            <Link
+              href="/upload?tab=demo"
+              prefetch={false}
+              className={buttonVariants({
+                size: "lg",
+                variant: "outline",
+                className: "gap-2",
+              })}
+            >
+              Попробовать пример
+              <ArrowRight data-icon="inline-end" />
+            </Link>
+          </div>
+          <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
+            <LockKeyhole className="size-4 shrink-0" />
+            Фото остаётся в вашем браузере
           </p>
-          <Link
-            href="/upload"
-            // shortcut: Next 16.2.2 prefetch requires server RSC URLs; restore after the export bug is fixed.
-            prefetch={false}
-            className="card-craft-hover inline-flex items-center gap-2.5 rounded-2xl bg-gradient-to-r from-amber-600 to-orange-500 px-8 py-4 text-base font-semibold text-white shadow-lg shadow-amber-200"
-          >
-            <ImageIcon className="h-5 w-5" />
-            Загрузить изображение
-          </Link>
         </div>
+        <PatternComparison />
       </section>
-
-      <section className="px-4 py-16 sm:py-24">
-        <div className="mx-auto max-w-5xl">
-          <div className="mb-12 text-center">
-            <h2 className="text-2xl font-semibold tracking-tight text-amber-950 sm:text-3xl">
-              Как это работает
-            </h2>
-            <p className="mt-2 text-sm text-amber-700/60">
-              Всего три шага, чтобы получить готовую схему
-            </p>
-          </div>
-          <div className="grid gap-6 sm:grid-cols-3">
-            {steps.map((step, i) => (
-              <div
-                key={step.title}
-                className="gradient-card-craft card-craft-hover flex flex-col items-center rounded-2xl p-8 text-center ring-1 ring-amber-200/40"
-              >
-                <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-100 to-orange-50 shadow-sm ring-1 ring-amber-200/30">
-                  <step.icon className="h-6 w-6 text-amber-600" />
-                </div>
-                <div className="mb-1 flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-600 text-xs font-bold text-white">
-                    {i + 1}
-                  </span>
-                  <h3 className="text-base font-medium text-amber-900">
-                    {step.title}
-                  </h3>
-                </div>
-                <p className="mt-2 text-sm leading-relaxed text-amber-700/70">
-                  {step.description}
-                </p>
+      <section className="border-t border-dashed py-9 sm:py-12">
+        <h2 className="mb-6 font-serif text-3xl tracking-tight">
+          Как это работает
+        </h2>
+        <ol className="grid gap-7 md:grid-cols-3 md:gap-10">
+          {steps.map(({ title, text, icon: Icon }) => (
+            <li key={title}>
+              <div className="flex items-center gap-3">
+                <Icon className="size-5 text-primary" />
+                <h3 className="font-semibold">{title}</h3>
               </div>
-            ))}
-          </div>
-        </div>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                {text}
+              </p>
+            </li>
+          ))}
+        </ol>
       </section>
     </div>
   );

@@ -62,7 +62,7 @@ function UploadFlowInner() {
           <li
             key={id}
             aria-current={current === i ? "step" : undefined}
-            className={`flex flex-col items-center gap-1 rounded-sm border-b-2 pb-2 text-xs sm:flex-row sm:justify-center sm:gap-2 sm:text-sm ${i <= current ? "border-primary text-primary" : "border-border text-muted-foreground"} ${i === current ? "font-bold" : ""}`}
+            className={`flex flex-col items-center gap-1 border-b-2 pb-2 text-xs sm:flex-row sm:justify-center sm:gap-2 sm:text-sm ${i <= current ? "border-primary text-primary" : "border-border text-muted-foreground"} ${i === current ? "font-bold" : ""}`}
           >
             <span>{i + 1}</span>
             {label}
@@ -79,7 +79,7 @@ function UploadFlowInner() {
         ) : (
           <>
             <div className="mb-8 text-center">
-              <h1 className="text-3xl font-bold tracking-tight text-amber-950 sm:text-4xl">
+              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
                 Загрузите изображение
               </h1>
               <p className="mt-2 text-sm text-muted-foreground">

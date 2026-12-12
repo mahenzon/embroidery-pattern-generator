@@ -40,30 +40,31 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", sans-serif;
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
 }
 
 @layer base {
   :root {
-    --background: oklch(0.985 0.002 270);
-    --foreground: oklch(0.2 0.02 270);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.2 0.02 270);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.2 0.02 270);
-    --primary: oklch(0.55 0.18 264);
-    --primary-foreground: oklch(0.98 0.005 270);
-    --secondary: oklch(0.94 0.03 264);
-    --secondary-foreground: oklch(0.3 0.05 264);
-    --muted: oklch(0.94 0.02 270);
-    --muted-foreground: oklch(0.5 0.05 270);
-    --accent: oklch(0.93 0.05 270);
-    --accent-foreground: oklch(0.3 0.05 270);
-    --destructive: oklch(0.55 0.22 25);
-    --border: oklch(0.88 0.03 270);
-    --input: oklch(0.88 0.03 270);
-    --ring: oklch(0.55 0.18 264);
+    --background: #fcf9f4;
+    --foreground: #352820;
+    --card: #fffefd;
+    --card-foreground: var(--foreground);
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
+    --primary: #a63d23;
+    --primary-foreground: #ffffff;
+    --secondary: #f9e6da;
+    --secondary-foreground: #77331f;
+    --muted: #f1ebe2;
+    --muted-foreground: #6f5c50;
+    --accent: var(--secondary);
+    --accent-foreground: var(--secondary-foreground);
+    --destructive: #b31b24;
+    --border: #e4d8c9;
+    --input: #baaa99;
+    --ring: var(--primary);
     --chart-1: oklch(0.6 0.18 264);
     --chart-2: oklch(0.55 0.15 200);
     --chart-3: oklch(0.5 0.12 150);
@@ -115,10 +116,26 @@
   * {
     @apply border-border outline-ring/50;
   }
+  button:not(:disabled),
+  input[type="range"] {
+    cursor: pointer;
+  }
+  input[type="range"] {
+    min-height: 1.5rem;
+  }
+  input[type="range"]:focus-visible,
+  button:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
   body {
     @apply bg-background text-foreground;
     font-family:
-      ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
       sans-serif;
   }
 }
