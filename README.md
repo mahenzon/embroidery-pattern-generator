@@ -4,6 +4,50 @@ Turn images into cross-stitch patterns with DMC thread colors. Crop your image,
 adjust the size and palette, then download PNG, PDF, SAGA or Paradise files.
 Images are processed in your browser.
 
+## Install and use offline
+
+Open the published HTTPS site in a regular browser window on **each device**.
+Choose **Установить** and wait for **Готово к работе без сети**. The first
+download is about 3.6 MiB including the gallery, DMC reference, workers and
+export fonts. No account or running computer is needed after that.
+
+- **Android, Chrome and Edge** — choose **Установить приложение** in the
+  app or use the browser's install menu.
+- **iPhone and iPad** — in Safari, use **Share → Add to Home Screen**.
+  Open the new icon once while online and check the offline status there.
+  The installed app may have storage separate from the Safari tab.
+- **Desktop** — install from the address bar or browser menu if supported.
+  The same site can also work offline in a regular tab.
+
+Try airplane mode, reopen the app, select a photo or demo and download a
+chart. PNG, PDF, SAGA and Paradise work offline. The offline cache contains
+app files only. Download your chart before closing the editor. Clearing site
+data or browser storage eviction requires another online visit. To apply an
+update, close all PatternCraft windows and reopen the app.
+
+## Portable build
+
+Run `npm ci` with Node.js 24 and then `npm run build:offline` to produce
+`build/PatternCraft.zip`. Unzip it at the root of an HTTPS static site,
+including the `_next` directory. Serve JavaScript with a JavaScript MIME type
+and revalidate `sw.js` on each visit. For a subdirectory, use the GitHub
+Pages build below with the appropriate `BASE_PATH`.
+
+To run a copy on a different computer with Python 3, open a terminal in the
+unzipped folder and run the following command.
+
+```sh
+python3 -m http.server 8080 --bind 127.0.0.1
+```
+
+On Windows use `py -3` in place of `python3`. Open
+[localhost:8080](http://localhost:8080) on that computer. Browsers allow
+service workers on localhost. A phone needs the HTTPS site because its
+localhost points to the phone itself. Opening the HTML file directly or
+using an unsecured LAN address cannot install a service worker.
+
+## Create a pattern
+
 The [demo gallery](http://localhost:8080/upload?tab=demo) has four miniatures
 at 40 × 30 stitches and six designs at 72 × 54. Each card lists the thread
 count for the full design. You can change the crop, size or palette in the
@@ -67,6 +111,13 @@ After a dependency change, refresh the container's Linux dependencies.
 docker compose up -d --build --force-recreate --renew-anon-volumes app
 ```
 
+For production, `npm run build` generates the service worker from the final
+Next.js chunks. Run `npm start` after the build. For a production snapshot
+alongside the development server, run `npm run build:offline` on the host
+and visit the [offline preview](http://localhost:8080/offline-preview/open.html).
+Rebuild that snapshot when changing the editor. The preview prefers live
+pages and falls back to the compiled site if development requests stall.
+
 ## Checks
 
 Run `npm test` and `npm run check` on the host. With the app running, the
@@ -83,6 +134,18 @@ npx --yes @playwright/cli -s=pattern-smoke run-code --filename=scripts/smoke-pat
 npx --yes @playwright/cli -s=pattern-smoke run-code --filename=scripts/smoke-demos.js
 npx --yes @playwright/cli -s=pattern-smoke run-code --filename=scripts/smoke-dmc.js
 npx --yes @playwright/cli -s=pattern-smoke close
+```
+
+Test a fresh installation with the production server. For the development
+preview, use `http://localhost:8080/offline-preview/open.html` in the first
+command after running `npm run build:offline`. The check disconnects the
+browser before the first visit to the editor and restores connectivity
+when finished.
+
+```sh
+npx --yes @playwright/cli -s=offline open http://localhost:8080
+npx --yes @playwright/cli -s=offline run-code --filename=scripts/smoke-offline.js
+npx --yes @playwright/cli -s=offline close
 ```
 
 ## GitHub Pages

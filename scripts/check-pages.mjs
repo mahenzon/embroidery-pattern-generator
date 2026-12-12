@@ -61,6 +61,14 @@ for (const filename of files) {
 
 for (const route of ["index.html", "upload/index.html"]) {
   const html = await readFile(path.join(output, route), "utf8");
+  assert(
+    html.includes(`rel="manifest" href="${basePath}/manifest.webmanifest"`)
+  );
+  assert(
+    html.includes(
+      `rel="apple-touch-icon" href="${basePath}/icons/stitch-180.png"`
+    )
+  );
   let checked = 0;
   for (const match of html.matchAll(
     /\b(?:src|href)="([^"#?]+)(?:[?#][^"]*)?"/g
@@ -91,6 +99,53 @@ for (const route of ["index.html", "upload/index.html"]) {
   }
   assert(checked > 0, `No local references verified in ${route}`);
 }
+
+// Verify the published worker, independently of the generator's file list.
+const script = await readFile(path.join(output, "sw.js"), "utf8");
+const precache = new Set(JSON.parse(script.match(/^const files = (.+);$/m)[1]));
+assert(script.includes("const preview = false;"));
+const manifest = JSON.parse(
+  await readFile(path.join(output, "manifest.webmanifest"), "utf8")
+);
+assert.equal(manifest.display, "standalone");
+for (const key of ["scope", "start_url", "id"])
+  assert.equal(manifest[key], "./");
+for (const key of [
+  "./",
+  "upload/",
+  "manifest.webmanifest",
+  "icons/stitch-180.png",
+])
+  assert(precache.has(key), `Missing offline file: ${key}`);
+for (const filename of files) {
+  const name = path.relative(output, filename).split(path.sep).join("/");
+  if (
+    /^(_next\/static\/.*\.(js|css|woff2?|wasm)|assets\/demo\/.*\.svg)$/.test(
+      name
+    )
+  )
+    assert(precache.has(name), `Not available offline: ${name}`);
+}
+for (const name of precache) {
+  assert(
+    /^(\.\/|upload\/|icons\/|assets\/demo\/|_next\/static\/|manifest\.webmanifest$|icon\.svg$|favicon\.ico$)/.test(
+      name
+    )
+  );
+  await assertFile(
+    path.join(output, name, name.endsWith("/") ? "index.html" : "")
+  );
+}
+for (const size of [192, 512]) {
+  const icon = manifest.icons.find(
+    (entry) => entry.sizes === `${size}x${size}` && !entry.purpose
+  );
+  assert(icon && precache.has(icon.src.slice(2)));
+  const png = await readFile(path.join(output, icon.src));
+  assert.equal(png.readUInt32BE(16), size);
+  assert.equal(png.readUInt32BE(20), size);
+}
+assert(manifest.icons.some((entry) => entry.purpose === "maskable"));
 
 for (const filename of await filesIn(path.resolve("public/assets/demo"))) {
   if (path.basename(filename) === ".DS_Store") continue;
