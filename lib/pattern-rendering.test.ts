@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { jsPDF } from "jspdf";
 import {
   chartTiles,
   formatTime,
   visibleCells,
-  getPatternSymbols,
   getRenderScale,
   getFitScale,
 } from "./pattern-rendering";
 import { exportPNG } from "./pattern-export";
+import { createPdfSymbols } from "./pdf-symbols";
+import { getPatternSymbols, SYMBOL_SIZE } from "./stitch-symbols";
+import { DMC_COLORS } from "./dmc-colors";
 
 test("bare canvas keeps its palette index without consuming a thread symbol", () => {
   const canvas = { dmc: { number: "canvas" } };
@@ -17,15 +20,72 @@ test("bare canvas keeps its palette index without consuming a thread symbol", ()
     dmc: { number: String(i) },
   }));
   const expected = getPatternSymbols(colors);
-  assert.equal(new Set(expected).size, 50);
+  assert.throws(() => getPatternSymbols([...colors, colors[0]]), RangeError);
   colors.splice(1, 0, canvas);
   const symbols = getPatternSymbols(colors);
-  assert.deepEqual(symbols.slice(0, 3), ["■", null, "◆"]);
+  assert.equal(symbols[1], null);
   assert.deepEqual(
     symbols.filter((symbol) => symbol !== null),
     expected
   );
   assert.equal(colors[1], canvas);
+});
+
+test("PDF reuses all 50 distinct vector marks across tiles and the legend", () => {
+  const colors = DMC_COLORS.slice(0, 50).map((dmc) => ({ dmc, count: 1 }));
+  colors.splice(1, 0, {
+    dmc: { ...colors[0].dmc, number: "canvas" },
+    count: 1,
+  });
+  const pixelIndices = Uint8Array.from(
+    { length: 61 },
+    (_, i) => i % colors.length
+  );
+  const doc = new jsPDF({ compress: false });
+  const { symbols, drawTile, drawLegendSymbol } = createPdfSymbols(doc, {
+    width: 61,
+    height: 1,
+    colors,
+    pixelIndices,
+  });
+
+  drawTile(0, 0, 60, 1, 18, 24, 3);
+  doc.addPage();
+  drawTile(50, 0, 11, 1, 18, 24, 3);
+  doc.addPage();
+  symbols.forEach((mark, i) => {
+    if (mark)
+      drawLegendSymbol(
+        mark.label,
+        10 + (i % 10) * 8,
+        10 + Math.floor(i / 10) * 8,
+        7
+      );
+  });
+
+  // Inspect the actual drawing commands, since different labels can still
+  // produce identical shapes or refer to the wrong symbol on a later page.
+  const pdf = doc.output();
+  const forms = [
+    ...pdf.matchAll(/\/Subtype \/Form[^]*?stream\n([^]*?)\nendstream/g),
+  ].map((match) => match[1]);
+  assert.equal(forms.length, 50);
+  assert.equal(new Set(forms).size, 50);
+  for (const shape of forms) {
+    assert.match(shape, / m\n[^]* [lc]\nf\*$/);
+    assert.doesNotMatch(shape, /NaN|Infinity|undefined/);
+  }
+  const uses = [...pdf.matchAll(/\/(Xo\d+) Do/g)].map((match) => match[1]);
+  const legend = uses.slice(-50);
+  assert.equal(new Set(legend).size, 50);
+  const expected = (indices: Uint8Array) =>
+    Array.from(indices).flatMap((i) =>
+      i === 1 ? [] : [legend[i > 1 ? i - 1 : i]]
+    );
+  assert.deepEqual(uses.slice(0, -50), [
+    ...expected(pixelIndices.slice(0, 60)),
+    ...expected(pixelIndices.slice(50)),
+  ]);
 });
 
 test("large patterns truly fit below four pixels per stitch", () => {
@@ -47,8 +107,13 @@ test("raster dimensions and area stay bounded at highest zoom", () => {
   assert.equal(getRenderScale(20, 20, 14), 14);
 });
 
-test("PNG centers matching symbols, leaves canvas blank and omits subpixel symbols", async () => {
-  const drawn: { text: string; x: number; y: number }[] = [];
+test("PNG paints the same paths, leaving canvas and subpixel cells blank", async () => {
+  class Path {
+    constructor(readonly data: string) {}
+  }
+  const drawn: { path: string; x: number; y: number }[] = [];
+  let x = 0,
+    y = 0;
   const context = {
     createImageData: (width: number, height: number) => ({
       data: new Uint8ClampedArray(width * height * 4),
@@ -59,10 +124,26 @@ test("PNG centers matching symbols, leaves canvas blank and omits subpixel symbo
     moveTo() {},
     lineTo() {},
     stroke() {},
-    fillText(text: string, x: number, y: number) {
-      drawn.push({ text, x, y });
+    save() {},
+    restore() {},
+    translate(left: number, top: number) {
+      x = left;
+      y = top;
+    },
+    scale(sx: number, sy: number) {
+      assert.equal(sx, 20 / SYMBOL_SIZE);
+      assert.equal(sy, sx);
+    },
+    fill(path: Path, rule: string) {
+      assert.equal(rule, "evenodd");
+      drawn.push({ path: path.data, x, y });
     },
   };
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "Path2D");
+  Object.defineProperty(globalThis, "Path2D", {
+    value: Path,
+    configurable: true,
+  });
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "document");
   Object.defineProperty(globalThis, "document", {
     configurable: true,
@@ -87,9 +168,12 @@ test("PNG centers matching symbols, leaves canvas blank and omits subpixel symbo
         count: 1,
       })),
     });
+    const marks = getPatternSymbols(
+      DMC_COLORS.slice(0, 2).map((dmc) => ({ dmc }))
+    );
     assert.deepEqual(drawn, [
-      { text: "■", x: 10, y: 10 },
-      { text: "◆", x: 50, y: 10 },
+      { path: marks[0]?.path, x: 0, y: 0 },
+      { path: marks[1]?.path, x: 40, y: 0 },
     ]);
     drawn.length = 0;
     assert.ok(getRenderScale(1, 6000, 20) < 1);
@@ -106,6 +190,8 @@ test("PNG centers matching symbols, leaves canvas blank and omits subpixel symbo
     });
     assert.deepEqual(drawn, []);
   } finally {
+    if (previous) Object.defineProperty(globalThis, "Path2D", previous);
+    else Reflect.deleteProperty(globalThis, "Path2D");
     if (descriptor) Object.defineProperty(globalThis, "document", descriptor);
     else Reflect.deleteProperty(globalThis, "document");
   }

@@ -1,17 +1,27 @@
-// Avoid emoji presentation and nearly identical square/star variants at print size.
-const SYMBOLS = Array.from(
-  "■◆●★▲▼◇○♠♥♦♣☆△▽◎□+×=ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-);
+import { getPatternSymbols, SYMBOL_SIZE } from "./stitch-symbols";
+import type { PaletteColor } from "./color-processor";
 
-export function getPatternSymbols(
-  colors: readonly { dmc: { number: string } }[]
-): (string | null)[] {
-  let threadIndex = 0;
-  return colors.map((color) =>
-    color.dmc.number === "canvas"
-      ? null
-      : SYMBOLS[threadIndex++ % SYMBOLS.length]
+export function canvasSymbolPainter(
+  ctx: CanvasRenderingContext2D,
+  colors: PaletteColor[],
+  size: number
+) {
+  const marks = getPatternSymbols(colors).map(
+    (mark, i) =>
+      mark && { path: new Path2D(mark.path), ink: symbolInk(colors[i].dmc) }
   );
+  const scale = size / SYMBOL_SIZE;
+
+  return (index: number, x: number, y: number) => {
+    const mark = marks[index];
+    if (!mark) return;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = mark.ink;
+    ctx.fill(mark.path, "evenodd");
+    ctx.restore();
+  };
 }
 
 // Keep whole-chart exports within typical canvas memory limits.

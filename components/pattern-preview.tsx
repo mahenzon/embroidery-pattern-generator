@@ -12,10 +12,10 @@ import { goToStep, readSession, writeSession } from "@/lib/pattern-state";
 import {
   chartTiles,
   formatTime,
-  getPatternSymbols,
   getRenderScale,
   symbolInk,
 } from "@/lib/pattern-rendering";
+import { getPatternSymbols, SYMBOL_SIZE } from "@/lib/stitch-symbols";
 
 const validSpeed = (n: number) => Number.isInteger(n) && n >= 1 && n <= 500;
 const formats = ["PNG", "PDF", "SAGA", "Paradise"] as const;
@@ -227,13 +227,21 @@ export function PatternPreview({
                 symbols[i] === null ? null : (
                   <div key={dmc.number} className="flex items-center gap-2">
                     <span
-                      className="grid size-8 shrink-0 place-items-center rounded-lg border font-mono text-lg font-bold"
+                      className="grid size-8 shrink-0 place-items-center rounded-lg border"
                       style={{
                         backgroundColor: `rgb(${dmc.r},${dmc.g},${dmc.b})`,
                         color: symbolInk(dmc),
                       }}
                     >
-                      {symbols[i]}
+                      <svg
+                        viewBox={`0 0 ${SYMBOL_SIZE} ${SYMBOL_SIZE}`}
+                        role="img"
+                        aria-label={`Символ ${symbols[i].label}`}
+                        fill="currentColor"
+                        fillRule="evenodd"
+                      >
+                        <path d={symbols[i].path} />
+                      </svg>
                     </span>
                     <div className="min-w-0 text-xs">
                       <strong>{dmc.number}</strong>

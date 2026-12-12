@@ -3,13 +3,13 @@ import type { PatternGrid } from "./color-processor";
 import type { ExportRequest } from "./native/export";
 
 import {
-  getPatternSymbols,
+  canvasSymbolPainter,
   getRenderScale,
   formatTime,
-  symbolInk,
   chartTiles,
   PDF_TILE,
 } from "./pattern-rendering";
+import { createPdfSymbols } from "./pdf-symbols";
 
 async function loadCyrillicFont(doc: jsPDF) {
   const { NOTO_SANS_REGULAR_BASE64, NOTO_SANS_BOLD_BASE64 } =
@@ -53,22 +53,10 @@ function buildPixelCanvas(
 
   if (cellSizePx < 8) return canvas;
 
-  const symbols = getPatternSymbols(colors);
-  const inks = colors.map((c) => symbolInk(c.dmc));
-  const fontSize = cellSizePx * 0.65;
-  ctx.font = `bold ${fontSize}px "Courier New", monospace`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  const halfPx = cellSizePx / 2;
-
+  const paint = canvasSymbolPainter(ctx, colors, cellSizePx);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const idx = y * width + x;
-      const ci = pixelIndices[idx];
-      const symbol = symbols[ci];
-      if (symbol === null) continue;
-      ctx.fillStyle = inks[ci];
-      ctx.fillText(symbol, x * cellSizePx + halfPx, y * cellSizePx + halfPx);
+      paint(pixelIndices[y * width + x], x * cellSizePx, y * cellSizePx);
     }
   }
 
@@ -163,23 +151,6 @@ function drawVectorGrid(
   doc.setTextColor(0, 0, 0);
 }
 
-function buildSymbolIconDataUrl(symbol: string): string {
-  const canvas = document.createElement("canvas");
-  const size = 80;
-  canvas.width = size;
-  canvas.height = size;
-
-  const ctx = canvas.getContext("2d")!;
-  ctx.clearRect(0, 0, size, size);
-  ctx.fillStyle = "#141414";
-  ctx.font = 'bold 52px "Courier New", "Segoe UI Symbol", sans-serif';
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(symbol, size / 2, size / 2 + 2);
-
-  return canvas.toDataURL("image/png");
-}
-
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -247,9 +218,7 @@ export async function exportPDF(
   firstTile = 0,
   endTile = chartTiles(previewData.width, previewData.height).total
 ): Promise<void> {
-  const { width, height, pixelIndices, colors } = previewData;
-  const symbols = getPatternSymbols(colors);
-  const totalColors = symbols.filter((symbol) => symbol !== null).length;
+  const { width, height, colors } = previewData;
 
   const { default: PDF } = await import("jspdf");
   const doc = new PDF({
@@ -257,6 +226,7 @@ export async function exportPDF(
     unit: "mm",
     format: "a4",
     compress: true,
+    floatPrecision: 5,
   });
 
   await loadCyrillicFont(doc);
@@ -267,7 +237,11 @@ export async function exportPDF(
   const margin = 10;
   const usableW = pageW - margin * 2;
 
-  const cellSizePx = 20;
+  const { symbols, drawTile, drawLegendSymbol } = createPdfSymbols(
+    doc,
+    previewData
+  );
+  const totalColors = symbols.filter(Boolean).length;
   const fullCanvas = buildPixelCanvas(
     previewData,
     getRenderScale(width, height, 7)
@@ -349,39 +323,6 @@ export async function exportPDF(
       const actualW = endX - startX;
       const actualH = endY - startY;
 
-      const tileIndices = new Uint8Array(actualW * actualH);
-      for (let y = startY; y < endY; y++) {
-        tileIndices.set(
-          pixelIndices.subarray(y * width + startX, y * width + endX),
-          (y - startY) * actualW
-        );
-      }
-      const tileCanvas = buildPixelCanvas(
-        { width: actualW, height: actualH, pixelIndices: tileIndices, colors },
-        cellSizePx
-      );
-      const tileCtx = tileCanvas.getContext("2d")!;
-
-      // The repeated edge is shaded, as in printed commercial charts. It is
-      // reference context only and must not be stitched a second time.
-      tileCtx.fillStyle = "rgba(96, 82, 70, 0.16)";
-      if (col > 0) {
-        tileCtx.fillRect(
-          0,
-          0,
-          Math.min(overlap, actualW) * cellSizePx,
-          tileCanvas.height
-        );
-      }
-      if (row > 0) {
-        tileCtx.fillRect(
-          0,
-          0,
-          tileCanvas.width,
-          Math.min(overlap, actualH) * cellSizePx
-        );
-      }
-
       const actualMmW = actualW * tileCellMm;
       const actualMmH = actualH * tileCellMm;
 
@@ -399,13 +340,14 @@ export async function exportPDF(
         { align: "right" }
       );
 
-      doc.addImage(
-        tileCanvas.toDataURL("image/png"),
-        "PNG",
+      drawTile(
+        startX,
+        startY,
+        actualW,
+        actualH,
         tileGridX,
         tileGridY,
-        actualMmW,
-        actualMmH
+        tileCellMm
       );
       drawVectorGrid(
         doc,
@@ -511,9 +453,6 @@ export async function exportPDF(
     tableRight,
   ];
   let pageTop = yPos;
-  const symbolIconDataUrls = symbols.map((symbol) =>
-    symbol === null ? null : buildSymbolIconDataUrl(symbol)
-  );
 
   function drawLegendHeader() {
     pageTop = yPos;
@@ -544,8 +483,8 @@ export async function exportPDF(
   drawLegendHeader();
   for (let i = 0; i < colors.length; i++) {
     const c = colors[i];
-    const symbolIcon = symbolIconDataUrls[i];
-    if (symbolIcon === null) continue;
+    const mark = symbols[i];
+    if (!mark) continue;
     if (yPos + rowH > pageH - margin) {
       drawLegendBorders();
       doc.addPage();
@@ -563,15 +502,9 @@ export async function exportPDF(
     const symbolBoxY = yPos + (rowH - symbolBoxSize) / 2;
     doc.setFillColor(255, 255, 255);
     doc.setDrawColor(175, 160, 145);
+    doc.setLineWidth(0.15);
     doc.rect(symbolBoxX, symbolBoxY, symbolBoxSize, symbolBoxSize, "FD");
-    doc.addImage(
-      symbolIcon,
-      "PNG",
-      symbolBoxX + 0.8,
-      symbolBoxY + 0.8,
-      symbolBoxSize - 1.6,
-      symbolBoxSize - 1.6
-    );
+    drawLegendSymbol(mark.label, symbolBoxX, symbolBoxY, symbolBoxSize);
 
     doc.setFillColor(c.dmc.r, c.dmc.g, c.dmc.b);
     doc.rect(sx, sy, swatchSize, swatchSize, "F");

@@ -12,8 +12,7 @@ import { Button } from "@/components/ui/button";
 import type { ProcessResult } from "@/lib/color-processor";
 import {
   getFitScale,
-  getPatternSymbols,
-  symbolInk,
+  canvasSymbolPainter,
   visibleCells,
 } from "@/lib/pattern-rendering";
 
@@ -107,33 +106,26 @@ export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
     const output = canvas.current!;
     const ctx = output.getContext("2d")!;
     const bitmap = source.current!;
-    const marks = getPatternSymbols(colors);
-    const inks = colors.map((c) => symbolInk(c.dmc));
     const { width: w, height: h } = dimensions;
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     output.width = Math.ceil(w * ratio);
     output.height = Math.ceil(h * ratio);
     ctx.scale(ratio, ratio);
     ctx.imageSmoothingEnabled = false;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = `bold ${zoom * 0.65}px "Courier New", monospace`;
+    const paint = symbols ? canvasSymbolPainter(ctx, colors, zoom) : null;
     // A single viewport-sized raster keeps the symbols sharp at any zoom.
     function draw() {
       const left = el.scrollLeft - Math.max(0, (w - width * zoom) / 2);
       const top = el.scrollTop - Math.max(0, (h - height * zoom) / 2);
       ctx.clearRect(0, 0, w, h);
       ctx.drawImage(bitmap, -left, -top, width * zoom, height * zoom);
-      if (!symbols) return;
+      if (!paint) return;
       const [x0, x1] = visibleCells(left, w, zoom, width);
       const [y0, y1] = visibleCells(top, h, zoom, height);
       for (let y = y0; y < y1; y++) {
         for (let x = x0; x < x1; x++) {
           const index = pixelIndices[y * width + x];
-          const mark = marks[index];
-          if (!mark) continue;
-          ctx.fillStyle = inks[index];
-          ctx.fillText(mark, (x + 0.5) * zoom - left, (y + 0.5) * zoom - top);
+          paint(index, x * zoom - left, y * zoom - top);
         }
       }
       for (let x = x0; x <= x1; x++) {
