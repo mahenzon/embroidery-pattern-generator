@@ -1,5 +1,7 @@
-FROM node:24-alpine AS dependencies
+FROM node:24.19.0-alpine AS base
 WORKDIR /app
+
+FROM base AS dependencies
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
@@ -8,8 +10,7 @@ COPY . .
 ENV OUTPUT_MODE=standalone
 RUN npm run build
 
-FROM node:24-alpine AS runner
-WORKDIR /app
+FROM base AS runner
 ENV NODE_ENV=production PORT=8080 HOSTNAME=0.0.0.0
 
 COPY --from=builder --chown=node:node /app/.next/standalone ./
