@@ -1,14 +1,16 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
-  Palette,
   ArrowLeft,
   ArrowRight,
-  Paintbrush,
+  Palette,
+  RotateCcw,
   Settings2,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Accordion,
@@ -16,552 +18,411 @@ import {
   AccordionTrigger,
   AccordionContent,
 } from "@/components/ui/accordion";
-import {
-  processImage,
-  type PaletteColor,
-  type ProcessOptions,
-} from "@/lib/color-processor";
-import { type DmcColor } from "@/lib/dmc-colors";
+import { Skeleton } from "@/components/ui/skeleton";
 import { readCrop, sampleCrop } from "@/lib/source-image";
-import { toast } from "sonner";
 import {
-  canvasColorSchema,
   paletteSettingsSchema,
-  readSession,
   readSettings,
   sizeSettingsSchema,
   writeSession,
 } from "@/lib/pattern-state";
+import type { ProcessResult } from "@/lib/color-processor";
+import type { PatternRequest } from "@/lib/pattern.worker";
 
-export function PaletteConfig() {
+const PatternPreview = dynamic(
+  () => import("./pattern-preview").then((m) => m.PatternPreview),
+  {
+    loading: () => <Skeleton className="h-96" />,
+  }
+);
+
+const defaults = {
+  numColors: 12,
+  detailThreshold: 4,
+  colorFrequencies: {} as Record<string, number>,
+};
+type Settings = typeof defaults;
+
+function usePattern(settings: Settings) {
   const router = useRouter();
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-
-  const [saved] = useState(() =>
-    readSettings("patterncraft-palette-settings", paletteSettingsSchema)
-  );
-  const [numColors, setNumColors] = useState(saved?.numColors ?? 12);
-  const [result, setResult] = useState<{
-    colors: PaletteColor[];
-    availableThreads: PaletteColor[];
-    imageData: ImageData;
-    width: number;
-    height: number;
-  } | null>(null);
-  const [isProcessing, setIsProcessing] = useState(false);
   const [source] = useState(readCrop);
-  const [stitchDims, setStitchDims] = useState<{
-    width: number;
-    height: number;
-  } | null>(null);
-  const counterRef = useRef(0);
-  const pixelIndicesRef = useRef<Uint8Array | null>(null);
-
-  const [detailThreshold, setDetailThreshold] = useState(
-    saved?.detailThreshold ?? 4
+  const [size] = useState(() =>
+    readSettings("patterncraft-size-settings", sizeSettingsSchema)
   );
-  const [colorFrequencies, setColorFrequencies] = useState<
-    Record<string, number>
-  >(saved?.colorFrequencies ?? {});
-
-  const [canvasColor] = useState<DmcColor | undefined>(() => {
-    const color = readSettings("patterncraft-canvas-color", canvasColorSchema);
-    return color ? { number: "canvas", name: "Канва", ...color } : undefined;
-  });
-
-  const [ignoreCanvas] = useState(() => {
-    const raw = readSession("patterncraft-embroider-canvas");
-    return raw !== "true";
-  });
-
+  const [output, setOutput] = useState<{
+    settings: Settings;
+    pattern: ProcessResult;
+  } | null>(null);
+  const [failed, setFailed] = useState<Settings | null>(null);
   useEffect(() => {
-    const settings = readSettings(
-      "patterncraft-size-settings",
-      sizeSettingsSchema
-    );
-
-    if (!source || !settings) {
-      router.replace("/upload?step=size");
+    if (!source || !size) {
+      router.replace(source ? "/upload?step=size" : "/upload");
       return;
     }
-
-    setStitchDims({
-      width: settings.width,
-      height: settings.height,
-    });
-  }, [router, source]);
-
-  useEffect(() => {
-    if (!source || !stitchDims) return;
-
-    const currentRun = ++counterRef.current;
-    const counter = counterRef;
-    setIsProcessing(true);
-    pixelIndicesRef.current = null;
-
-    const run = async () => {
+    let cancelled = false;
+    let worker: Worker | undefined;
+    function fail() {
+      if (cancelled) return;
+      setFailed(settings);
+      toast.error(
+        "Не удалось построить схему. Уменьшите размер или откройте фото заново."
+      );
+    }
+    const timer = setTimeout(async () => {
       try {
-        writeSession({ "patterncraft-preview": null });
-        const tempCanvas = await sampleCrop(
-          source,
-          stitchDims.width,
-          stitchDims.height
-        );
-        if (currentRun !== counterRef.current) return;
-        const tempCtx = tempCanvas.getContext("2d")!;
-        const sourceData = tempCtx.getImageData(
-          0,
-          0,
-          stitchDims.width,
-          stitchDims.height
-        );
-
-        const options: ProcessOptions = {};
-        if (detailThreshold !== 4) {
-          options.minIslandSize = detailThreshold;
+        const { width, height, canvasColor, embroiderCanvas } = size;
+        const canvas = await sampleCrop(source, width, height);
+        if (cancelled) return;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("Canvas unavailable");
+        const request: PatternRequest = {
+          image: ctx.getImageData(0, 0, width, height),
+          numColors: settings.numColors,
+          options: {
+            canvasColor: { ...canvasColor, number: "canvas", name: "Канва" },
+            ignoreCanvas: !embroiderCanvas,
+            minIslandSize: settings.detailThreshold,
+            colorFrequencies: settings.colorFrequencies,
+          },
+        };
+        // Some embedded browsers prevent worker creation. Fall back to the
+        // same processor with the sampled bitmap in those environments.
+        async function fallback() {
+          if (cancelled) return;
+          worker?.terminate();
+          try {
+            const { processImage } = await import("@/lib/color-processor");
+            if (cancelled) return;
+            const image = ctx!.getImageData(0, 0, width, height);
+            const pattern = processImage(
+              image,
+              request.numColors,
+              request.options
+            );
+            setOutput({ settings, pattern });
+          } catch {
+            fail();
+          }
         }
-        if (Object.keys(colorFrequencies).length > 0) {
-          options.colorFrequencies = colorFrequencies;
-        }
-        if (canvasColor) {
-          options.canvasColor = canvasColor;
-        }
-        if (!ignoreCanvas) {
-          options.ignoreCanvas = false;
-        }
-
-        const proc = processImage(sourceData, numColors, options);
-
-        if (currentRun !== counterRef.current) return;
-
-        pixelIndicesRef.current = proc.pixelIndices;
-        setResult(proc);
-      } catch {
-        if (currentRun === counterRef.current) {
-          pixelIndicesRef.current = null;
-          setResult(null);
-          toast.error(
-            "Не удалось обработать изображение. Измените настройки или выберите меньшее изображение."
+        try {
+          worker = new Worker(
+            new URL("../lib/pattern.worker.ts", import.meta.url),
+            { type: "module" }
           );
+          worker.onmessage = ({ data }: MessageEvent<ProcessResult>) => {
+            worker?.terminate();
+            if (!cancelled) setOutput({ settings, pattern: data });
+          };
+          worker.onerror = (event) => {
+            event.preventDefault();
+            void fallback();
+          };
+          worker.postMessage(request, [request.image.data.buffer]);
+        } catch {
+          await fallback();
         }
-      } finally {
-        if (currentRun === counterRef.current) {
-          setIsProcessing(false);
-        }
+      } catch {
+        fail();
       }
-    };
-
-    run();
+    }, 120);
     return () => {
-      counter.current++;
+      cancelled = true;
+      clearTimeout(timer);
+      worker?.terminate();
     };
-  }, [
-    source,
-    stitchDims,
-    numColors,
-    detailThreshold,
-    colorFrequencies,
-    canvasColor,
-    ignoreCanvas,
-  ]);
+  }, [source, size, settings, router]);
+  return {
+    size,
+    pattern: output?.pattern,
+    busy: output?.settings !== settings && failed !== settings,
+    failed: failed === settings,
+  };
+}
+
+export function PaletteConfig({ preview }: { preview: boolean }) {
+  const router = useRouter();
+  const [settings, setSettings] = useState(
+    () =>
+      readSettings("patterncraft-palette-settings", paletteSettingsSchema) ??
+      defaults
+  );
+  const { numColors, detailThreshold, colorFrequencies } = settings;
+  const { size, pattern, busy, failed } = usePattern(settings);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const threads =
+    pattern?.colors.filter((c) => c.dmc.number !== "canvas") ?? [];
+  const stitches = threads.reduce((sum, c) => sum + c.count, 0);
+  const canPreview = !!pattern && !busy && !failed && stitches > 0;
+  const showingPreview = preview && canPreview;
 
   useEffect(() => {
-    if (result)
-      canvasRef.current?.getContext("2d")?.putImageData(result.imageData, 0, 0);
-  }, [result]);
+    if (pattern && !showingPreview)
+      canvas.current?.getContext("2d")?.putImageData(pattern.imageData, 0, 0);
+  }, [pattern, showingPreview]);
 
-  const handleSliderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    pixelIndicesRef.current = null;
-    setIsProcessing(true);
-    setNumColors(Number(e.target.value));
-  };
+  useEffect(() => {
+    if (preview && !busy && !canPreview) router.replace("/upload?step=colors");
+  }, [preview, busy, canPreview, router]);
 
-  const handleDetailThresholdChange = (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    pixelIndicesRef.current = null;
-    setIsProcessing(true);
-    setDetailThreshold(Number(e.target.value));
-  };
-
-  const handleFrequencyChange = useCallback(
-    (dmcNumber: string, value: number) => {
-      pixelIndicesRef.current = null;
-      setIsProcessing(true);
-      setColorFrequencies((prev) => ({ ...prev, [dmcNumber]: value }));
-    },
-    []
-  );
-
-  const knownColors = result?.availableThreads ?? [];
-  const allColors = knownColors
-    .map(({ dmc }) => {
-      const current = result?.colors.find((c) => c.dmc.number === dmc.number);
-      return { color: current ?? { dmc, count: 0 }, excluded: !current };
-    })
-    .sort((a, b) => b.color.count - a.color.count);
-
-  const progressLabel =
-    numColors <= 10
-      ? "Базовый"
-      : numColors <= 20
-        ? "Умеренный"
-        : numColors <= 35
-          ? "Детальный"
-          : "Максимальный";
-
-  if (!source || !stitchDims) return null;
-
+  function navigate(step: "size" | "preview") {
+    try {
+      const data = paletteSettingsSchema.parse(settings);
+      writeSession({
+        "patterncraft-palette-settings": JSON.stringify(data),
+        "patterncraft-preview": null,
+      });
+    } catch {
+      toast.error("Не удалось сохранить настройки палитры.");
+      if (step === "preview") return;
+    }
+    router.push(`/upload?step=${step}`);
+  }
+  if (!size || (preview && busy))
+    return <Skeleton className="h-96" aria-label="Строим схему" />;
+  if (showingPreview)
+    return <PatternPreview pattern={pattern} canvasCount={size.canvasCount} />;
   return (
-    <div className="mx-auto max-w-xl">
-      <div className="mb-2 text-center">
-        <h1 className="text-3xl font-bold tracking-tight text-amber-950 sm:text-4xl">
-          Палитра цветов
-        </h1>
-        <p className="mt-2 text-sm text-amber-700/60">
-          Выберите количество цветов для схемы
-        </p>
-      </div>
-
-      <div className="gradient-card-craft rounded-2xl p-6 shadow-sm ring-1 ring-amber-200/40 sm:p-8">
-        <div className="mb-6">
-          <div className="mb-1 flex items-baseline justify-between">
-            <label className="text-sm font-medium text-amber-900">
-              Количество цветов
-            </label>
-            <span className="text-xs text-amber-500">{progressLabel}</span>
+    <div className="flex flex-col gap-5">
+      <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+        Палитра цветов
+      </h1>
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <div className="flex flex-col gap-3 lg:sticky lg:top-20">
+          <div
+            className="relative grid h-[clamp(200px,35dvh,350px)] place-items-center overflow-hidden rounded-xl border bg-muted p-3 lg:h-[460px]"
+            aria-busy={busy}
+          >
+            {pattern ? (
+              <canvas
+                ref={canvas}
+                width={pattern.width}
+                height={pattern.height}
+                aria-label="Схема в цветах DMC"
+                className="size-full min-h-0 min-w-0 object-contain"
+                style={{ imageRendering: "pixelated" }}
+              />
+            ) : (
+              <Skeleton className="size-full" />
+            )}
+            {busy && (
+              <span
+                role="status"
+                className="absolute rounded-full border bg-card px-4 py-2 text-sm shadow-sm"
+              >
+                Подбираем цвета…
+              </span>
+            )}
+            {failed && (
+              <p
+                role="alert"
+                className="absolute inset-0 grid place-items-center bg-card p-5 text-center text-sm"
+              >
+                Не удалось построить схему. Вернитесь к размеру или выберите
+                другое фото.
+              </p>
+            )}
           </div>
-
-          <div className="mb-1 flex items-center gap-3">
+          <div
+            className="flex flex-wrap justify-between gap-2 text-sm tabular-nums"
+            aria-live="polite"
+          >
+            <span>
+              {size.width} × {size.height} клеток
+            </span>
+            {canPreview && (
+              <strong>{stitches.toLocaleString("ru-RU")} крестиков</strong>
+            )}
+          </div>
+          {!failed && !busy && !stitches && (
+            <div
+              role="status"
+              className="flex flex-col items-center gap-2 rounded-xl border bg-card p-4 text-center text-sm"
+            >
+              <div className="grid size-10 place-items-center rounded-full bg-muted">
+                <Palette className="size-5" />
+              </div>
+              Схема пуста. Верните исключённые цвета, уменьшите порог или
+              включите «Вышивать канву».
+            </div>
+          )}
+        </div>
+        <div className="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-4 sm:p-6">
+          <label className="flex flex-col gap-2">
+            <span className="flex items-center justify-between text-sm font-semibold">
+              Максимум цветов DMC
+              <strong className="text-lg tabular-nums text-primary">
+                {numColors}
+              </strong>
+            </span>
             <input
               type="range"
-              aria-label="Количество цветов DMC"
               min={1}
               max={50}
-              step={1}
+              aria-label="Количество цветов DMC"
               value={numColors}
-              onChange={handleSliderChange}
-              className="h-2 flex-1 cursor-pointer appearance-none rounded-full bg-amber-200 accent-amber-600"
+              onChange={(e) =>
+                setSettings({ ...settings, numColors: Number(e.target.value) })
+              }
+              className="h-6 w-full accent-primary"
             />
-            <span className="min-w-[3ch] text-center text-lg font-bold text-amber-900">
-              {numColors}
+            <span className="flex justify-between text-xs text-muted-foreground">
+              <span>1 · Проще вышивать</span>
+              <span>50 · Больше оттенков</span>
             </span>
-          </div>
-
-          <div className="mt-1 flex justify-between px-0.5 text-xs text-amber-500">
-            <span>1</span>
-            <span>10</span>
-            <span>25</span>
-            <span>50</span>
-          </div>
-        </div>
-
-        <div className="mb-6">
+          </label>
           <Accordion defaultValue={[]}>
             <AccordionItem value="advanced">
-              <AccordionTrigger className="gap-2 text-amber-800 hover:text-amber-950 hover:no-underline">
-                <Settings2 className="h-4 w-4" />
-                <span>Расширенные настройки</span>
+              <AccordionTrigger className="gap-2">
+                <Settings2 className="size-4" />
+                Расширенные настройки
               </AccordionTrigger>
               <AccordionContent>
-                <div className="space-y-5 pt-3">
-                  <div>
-                    <div className="mb-1 flex items-baseline justify-between">
-                      <label className="text-xs font-medium text-amber-800">
-                        Порог детализации
-                      </label>
-                      <span className="text-xs text-amber-500">
-                        {detailThreshold}
-                      </span>
-                    </div>
+                <div className="flex flex-col gap-3 pt-2">
+                  <label className="flex flex-col gap-1">
+                    <span className="flex justify-between">
+                      Порог детализации<strong>{detailThreshold}</strong>
+                    </span>
                     <input
                       type="range"
-                      aria-label="Порог детализации"
                       min={1}
                       max={20}
-                      step={1}
+                      aria-label="Порог детализации"
                       value={detailThreshold}
-                      onChange={handleDetailThresholdChange}
-                      className="h-2 w-full cursor-pointer appearance-none rounded-full bg-amber-200 accent-amber-600"
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          detailThreshold: Number(e.target.value),
+                        })
+                      }
+                      className="h-6 w-full accent-primary"
                     />
-                    <div className="mt-1 flex justify-between px-0.5 text-[10px] text-amber-500">
-                      <span>Больше деталей</span>
-                      <span>Меньше деталей</span>
-                    </div>
-                  </div>
-
-                  {result && knownColors.length > 0 && (
-                    <div>
-                      <div className="mb-2 text-xs font-medium text-amber-800">
-                        Частота цветов
-                      </div>
-                      <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                        {knownColors.map((c) => {
-                          const freq = colorFrequencies[c.dmc.number] ?? 100;
-                          const isExcluded = freq === 0;
-                          const count =
-                            allColors.find(
-                              ({ color }) => color.dmc.number === c.dmc.number
-                            )?.color.count ?? 0;
+                    <span className="text-xs text-muted-foreground">
+                      {detailThreshold === 1
+                        ? "Все детали сохраняются."
+                        : `Группы меньше ${detailThreshold} клеток объединяются с соседними участками.`}
+                    </span>
+                  </label>
+                  {!!pattern?.availableThreads.length && (
+                    <>
+                      <p className="text-sm font-semibold">Частота цветов</p>
+                      <p className="text-xs text-muted-foreground">
+                        0% исключает нить. Освободившиеся клетки займёт
+                        ближайший оставшийся цвет.
+                      </p>
+                      <div className="max-h-60 overflow-y-auto pr-2">
+                        {pattern.availableThreads.map(({ dmc }) => {
+                          const freq = colorFrequencies[dmc.number] ?? 100;
                           return (
-                            <div
-                              key={c.dmc.number}
-                              className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 ${
-                                isExcluded
-                                  ? "border-red-200/50 bg-red-50/40"
-                                  : "border-amber-200/50 bg-white/60"
-                              }`}
+                            <label
+                              key={dmc.number}
+                              className="flex min-h-10 items-center gap-2 text-xs"
                             >
-                              <div
-                                className={`h-5 w-5 flex-shrink-0 rounded-md shadow-sm ring-1 ring-black/5 ${
-                                  isExcluded ? "opacity-40" : ""
-                                }`}
+                              <span
+                                className="size-5 shrink-0 rounded border"
                                 style={{
-                                  backgroundColor: `rgb(${c.dmc.r},${c.dmc.g},${c.dmc.b})`,
+                                  backgroundColor: `rgb(${dmc.r},${dmc.g},${dmc.b})`,
                                 }}
                               />
-                              <span className="min-w-0 flex-shrink-0 text-[11px] font-bold text-amber-900">
-                                {c.dmc.number}
-                              </span>
-                              <span className="text-[10px] text-amber-500">
-                                {count} крестиков
-                              </span>
+                              <strong className="w-10">{dmc.number}</strong>
                               <input
                                 type="range"
-                                aria-label={`Частота цвета DMC ${c.dmc.number}`}
                                 min={0}
                                 max={100}
-                                step={1}
+                                aria-label={`Частота цвета DMC ${dmc.number}`}
                                 value={freq}
                                 onChange={(e) =>
-                                  handleFrequencyChange(
-                                    c.dmc.number,
-                                    Number(e.target.value)
-                                  )
+                                  setSettings({
+                                    ...settings,
+                                    colorFrequencies: {
+                                      ...colorFrequencies,
+                                      [dmc.number]: Number(e.target.value),
+                                    },
+                                  })
                                 }
-                                className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-amber-200 accent-amber-600"
+                                className="h-6 min-w-0 flex-1 accent-primary"
                               />
-                              <span
-                                className={`min-w-[3ch] text-right text-xs font-bold ${
-                                  isExcluded ? "text-red-500" : "text-amber-700"
-                                }`}
-                              >
+                              <span className="w-10 text-right tabular-nums">
                                 {freq}%
                               </span>
-                              {isExcluded && (
-                                <span className="text-[10px] font-medium text-red-400">
-                                  искл.
-                                </span>
-                              )}
-                            </div>
+                            </label>
                           );
                         })}
                       </div>
-                    </div>
+                    </>
                   )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setSettings({
+                        ...settings,
+                        detailThreshold: 4,
+                        colorFrequencies: {},
+                      })
+                    }
+                  >
+                    <RotateCcw data-icon="inline-start" />
+                    Сбросить настройки
+                  </Button>
                 </div>
               </AccordionContent>
             </AccordionItem>
           </Accordion>
-        </div>
-
-        {isProcessing && !result && (
-          <div className="flex items-center justify-center py-16">
-            <div className="flex flex-col items-center gap-3">
-              <Paintbrush className="h-8 w-8 animate-pulse text-amber-400" />
-              <span className="text-sm text-amber-600">Подбираем цвета...</span>
-            </div>
+          <div className="flex justify-between gap-2">
+            <Button variant="outline" onClick={() => navigate("size")}>
+              <ArrowLeft data-icon="inline-start" />
+              Назад
+            </Button>
+            <Button disabled={!canPreview} onClick={() => navigate("preview")}>
+              Далее
+              <ArrowRight data-icon="inline-end" />
+            </Button>
           </div>
-        )}
-
-        {result && (
-          <>
-            <div className="relative mb-6 overflow-hidden rounded-xl bg-amber-50 ring-1 ring-amber-200/40">
-              <canvas
-                ref={canvasRef}
-                width={result.width}
-                height={result.height}
-                className="mx-auto w-full"
-                style={{
-                  imageRendering: "pixelated",
-                  maxWidth: `${Math.min(600, result.width * 4)}px`,
-                  aspectRatio: `${result.width} / ${result.height}`,
-                }}
-              />
-              {isProcessing && (
-                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-amber-50/70 backdrop-blur-[1px]">
-                  <Paintbrush className="h-8 w-8 animate-pulse text-amber-400" />
-                  <span className="text-sm font-medium text-amber-700">
-                    Обновляем...
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <div className="mb-6">
-              <div className="mb-3 flex items-center gap-2">
-                <Palette className="h-4 w-4 text-amber-600" />
-                <span className="text-sm font-medium text-amber-900">
-                  Цвета DMC (
-                  {
-                    result.colors.filter(
-                      (color) => color.dmc.number !== "canvas"
-                    ).length
-                  }
-                  )
-                </span>
-              </div>
-
-              <p className="mb-3 text-xs text-muted-foreground">
-                Оттенки на экране приблизительные. Палитра craft-color-codes от{" "}
-                <a
-                  className="underline"
-                  href="https://makebead.com/"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  MakeBead
-                </a>{" "}
-                (
-                <a
-                  className="underline"
-                  href="https://creativecommons.org/licenses/by/4.0/"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  CC BY 4.0
-                </a>
-                ).
-              </p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {allColors.map(({ color: c, excluded }) => (
+          <h2 className="border-t pt-4 text-sm font-semibold">
+            Цвета DMC ({threads.length})
+          </h2>
+          <div className="grid max-h-80 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+            {threads.map(({ dmc, count }) => (
+              <div key={dmc.number} className="flex min-w-0 items-center gap-3">
+                <span
+                  className="size-8 shrink-0 rounded-lg border"
+                  style={{ backgroundColor: `rgb(${dmc.r},${dmc.g},${dmc.b})` }}
+                />
+                <div className="min-w-0 text-xs">
+                  <strong>{dmc.number}</strong> ·{" "}
+                  {count.toLocaleString("ru-RU")} кр.
                   <div
-                    key={c.dmc.number}
-                    className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 ${
-                      excluded
-                        ? "border-red-200/50 bg-red-50/40"
-                        : "border-amber-200/50 bg-white/60"
-                    }`}
+                    className="truncate text-muted-foreground"
+                    title={dmc.name}
                   >
-                    <div
-                      className={`h-6 w-6 flex-shrink-0 rounded-md shadow-sm ring-1 ring-black/5 ${
-                        excluded ? "opacity-40" : ""
-                      }`}
-                      style={{
-                        backgroundColor: `rgb(${c.dmc.r},${c.dmc.g},${c.dmc.b})`,
-                      }}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline gap-1.5">
-                        <span
-                          className={`text-xs font-bold ${
-                            excluded ? "text-red-400" : "text-amber-900"
-                          }`}
-                        >
-                          {c.dmc.number}
-                        </span>
-                        <span
-                          className={`text-[10px] ${
-                            excluded ? "text-red-300" : "text-amber-500"
-                          }`}
-                        >
-                          {c.count} крестиков
-                        </span>
-                        {excluded && (
-                          <span className="text-[9px] font-medium text-red-400">
-                            искл.
-                          </span>
-                        )}
-                      </div>
-                      <div className="truncate text-[10px] text-amber-600/70">
-                        {c.dmc.name}
-                      </div>
-                    </div>
+                    {dmc.name}
                   </div>
-                ))}
+                </div>
               </div>
-            </div>
-
-            <div className="rounded-xl bg-gradient-to-r from-amber-100 to-orange-50 px-5 py-4 text-center ring-1 ring-amber-200/40">
-              <div className="text-xs font-medium uppercase tracking-wider text-amber-600/70">
-                Размер схемы
-              </div>
-              <div className="mt-1 text-lg font-bold text-amber-900">
-                {result.width}×{result.height} крестиков
-              </div>
-            </div>
-          </>
-        )}
-      </div>
-
-      <div className="mt-6 flex gap-3">
-        <Button
-          variant="outline"
-          onClick={() => {
-            try {
-              const settings = paletteSettingsSchema.parse({
-                numColors,
-                detailThreshold,
-                colorFrequencies,
-              });
-              writeSession({
-                "patterncraft-palette-settings": JSON.stringify(settings),
-              });
-              router.push("/upload?step=size");
-            } catch {
-              toast.error("Не удалось сохранить настройки палитры.");
-            }
-          }}
-          className="flex-1 gap-2 rounded-xl text-sm"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Назад
-        </Button>
-        <Button
-          disabled={!result || isProcessing}
-          onClick={() => {
-            if (!result || !pixelIndicesRef.current) return;
-            try {
-              const settings = paletteSettingsSchema.parse({
-                numColors,
-                detailThreshold,
-                colorFrequencies,
-              });
-              const canvasCount =
-                readSettings("patterncraft-size-settings", sizeSettingsSchema)
-                  ?.canvasCount ?? 18;
-              const previewData = {
-                width: result.width,
-                height: result.height,
-                pixelIndices: Array.from(pixelIndicesRef.current),
-                colors: result.colors.map((c) => ({
-                  dmc: {
-                    number: c.dmc.number,
-                    name: c.dmc.name,
-                    r: c.dmc.r,
-                    g: c.dmc.g,
-                    b: c.dmc.b,
-                  },
-                  count: c.count,
-                })),
-                canvasCount,
-              };
-              writeSession({
-                "patterncraft-preview": JSON.stringify(previewData),
-                "patterncraft-palette-settings": JSON.stringify(settings),
-              });
-              router.push("/upload?step=preview");
-            } catch {
-              toast.error(
-                "Не удалось сохранить схему. Уменьшите размер изображения."
-              );
-            }
-          }}
-          className="flex-1 gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-500 text-sm shadow-lg shadow-amber-200"
-        >
-          Далее
-          <ArrowRight className="h-4 w-4" />
-        </Button>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Оттенки на экране приблизительные. Палитра craft-color-codes от{" "}
+            <a
+              className="underline"
+              href="https://makebead.com/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              MakeBead
+            </a>{" "}
+            (
+            <a
+              className="underline"
+              href="https://creativecommons.org/licenses/by/4.0/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              CC BY 4.0
+            </a>
+            ).
+          </p>
+        </div>
       </div>
     </div>
   );

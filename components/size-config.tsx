@@ -117,10 +117,6 @@ export function SizeConfig() {
       try {
         writeSession({
           "patterncraft-size-settings": JSON.stringify(settings.data),
-          "patterncraft-canvas-color": JSON.stringify(
-            settings.data.canvasColor
-          ),
-          "patterncraft-embroider-canvas": String(embroiderCanvas),
           "patterncraft-preview": null,
         });
       } catch {

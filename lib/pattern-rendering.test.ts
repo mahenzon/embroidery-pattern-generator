@@ -78,7 +78,7 @@ test("PNG centers matching symbols, leaves canvas blank and omits subpixel symbo
         tag === "canvas"
           ? {
               getContext: () => context,
-              toDataURL: () => "data:image/png;base64,test",
+              toBlob: (callback: BlobCallback) => callback(new Blob(["test"])),
             }
           : { click() {} },
       body: { appendChild() {}, removeChild() {} },
@@ -118,4 +118,28 @@ test("PNG centers matching symbols, leaves canvas blank and omits subpixel symbo
     if (descriptor) Object.defineProperty(globalThis, "document", descriptor);
     else Reflect.deleteProperty(globalThis, "document");
   }
+});
+
+test("time rounds once, carrying 60 minutes and preserving very short jobs", async () => {
+  const { formatTime } = await import("./pattern-rendering");
+  assert.equal(formatTime(399, 200), "2 ч");
+  assert.equal(formatTime(1, 500), "< 1 мин");
+  assert.equal(formatTime(200, 0), "—");
+  assert.equal(formatTime(125, 100), "1 ч 15 мин");
+});
+test("visible ranges include partial edge cells and clip at chart boundaries", async () => {
+  const { visibleCells } = await import("./pattern-rendering");
+  assert.deepEqual(visibleCells(13, 50, 12, 100), [1, 6]);
+  assert.deepEqual(visibleCells(-50, 200, 12, 8), [0, 8]);
+  assert.deepEqual(visibleCells(71970, 30, 12, 6000), [5997, 6000]);
+});
+test("PDF tiles cover the grid with ten repeated edge cells", async () => {
+  const { chartTiles } = await import("./pattern-rendering");
+  assert.equal(chartTiles(60, 80).total, 1);
+  assert.deepEqual(chartTiles(61, 81), {
+    columns: [0, 50],
+    rows: [0, 70],
+    total: 4,
+  });
+  assert.equal(chartTiles(110, 150).total, 4);
 });

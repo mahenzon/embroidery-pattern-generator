@@ -1,44 +1,25 @@
-import jsPDF from "jspdf";
-import { NOTO_SANS_REGULAR_BASE64, NOTO_SANS_BOLD_BASE64 } from "./fonts";
-import { getPatternSymbols, getRenderScale } from "./pattern-rendering";
+import type jsPDF from "jspdf";
+import type { PaletteColor } from "./color-processor";
 
-interface SerializedDmcColor {
-  number: string;
-  name: string;
-  r: number;
-  g: number;
-  b: number;
-}
-
-interface SerializedPaletteColor {
-  dmc: SerializedDmcColor;
-  count: number;
-}
+import {
+  getPatternSymbols,
+  getRenderScale,
+  formatTime,
+  symbolInk,
+  chartTiles,
+} from "./pattern-rendering";
 
 interface PreviewData {
   width: number;
   height: number;
-  pixelIndices: number[];
-  colors: SerializedPaletteColor[];
+  pixelIndices: number[] | Uint8Array;
+  colors: PaletteColor[];
   canvasCount: number;
 }
 
-function pixelLuminance(r: number, g: number, b: number): number {
-  return 0.299 * r + 0.587 * g + 0.114 * b;
-}
-
-function formatTime(totalHours: number): string {
-  if (totalHours < 1) {
-    const mins = Math.round(totalHours * 60);
-    return `${mins} мин`;
-  }
-  const hours = Math.floor(totalHours);
-  const mins = Math.round((totalHours - hours) * 60);
-  if (mins === 0) return `${hours} ч`;
-  return `${hours} ч ${mins} мин`;
-}
-
-function loadCyrillicFont(doc: jsPDF): void {
+async function loadCyrillicFont(doc: jsPDF) {
+  const { NOTO_SANS_REGULAR_BASE64, NOTO_SANS_BOLD_BASE64 } =
+    await import("./fonts");
   doc.addFileToVFS("NotoSans-Regular.ttf", NOTO_SANS_REGULAR_BASE64);
   doc.addFileToVFS("NotoSans-Bold.ttf", NOTO_SANS_BOLD_BASE64);
   doc.addFont("NotoSans-Regular.ttf", "NotoSans", "normal");
@@ -48,8 +29,8 @@ function loadCyrillicFont(doc: jsPDF): void {
 function buildPixelCanvas(
   width: number,
   height: number,
-  pixelIndices: number[],
-  colors: SerializedPaletteColor[],
+  pixelIndices: number[] | Uint8Array,
+  colors: PaletteColor[],
   cellSizePx: number
 ): HTMLCanvasElement {
   const canvasW = Math.floor(width * cellSizePx);
@@ -82,7 +63,8 @@ function buildPixelCanvas(
   if (cellSizePx < 8) return canvas;
 
   const symbols = getPatternSymbols(colors);
-  const fontSize = cellSizePx * 0.5;
+  const inks = colors.map((c) => symbolInk(c.dmc));
+  const fontSize = cellSizePx * 0.65;
   ctx.font = `bold ${fontSize}px "Courier New", monospace`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -92,11 +74,9 @@ function buildPixelCanvas(
     for (let x = 0; x < width; x++) {
       const idx = y * width + x;
       const ci = pixelIndices[idx];
-      const c = colors[ci];
       const symbol = symbols[ci];
       if (symbol === null) continue;
-      const lum = pixelLuminance(c.dmc.r, c.dmc.g, c.dmc.b);
-      ctx.fillStyle = lum > 140 ? "#1a1a1a" : "#f5f5f5";
+      ctx.fillStyle = inks[ci];
       ctx.fillText(symbol, x * cellSizePx + halfPx, y * cellSizePx + halfPx);
     }
   }
@@ -107,8 +87,8 @@ function buildPixelCanvas(
 function buildGridCanvas(
   width: number,
   height: number,
-  pixelIndices: number[],
-  colors: SerializedPaletteColor[],
+  pixelIndices: number[] | Uint8Array,
+  colors: PaletteColor[],
   cellSizePx: number
 ): HTMLCanvasElement {
   const canvas = buildPixelCanvas(
@@ -118,6 +98,7 @@ function buildGridCanvas(
     colors,
     cellSizePx
   );
+  if (cellSizePx < 4) return canvas;
   const ctx = canvas.getContext("2d")!;
   const canvasW = canvas.width;
   const canvasH = canvas.height;
@@ -208,22 +189,6 @@ function drawVectorGrid(
   doc.setTextColor(0, 0, 0);
 }
 
-function createTileStarts(
-  totalCells: number,
-  tileSize: number,
-  overlap: number
-): number[] {
-  if (totalCells <= tileSize) return [0];
-
-  const step = tileSize - overlap;
-  const starts: number[] = [];
-  for (let start = 0; start < totalCells; start += step) {
-    starts.push(start);
-    if (start + tileSize >= totalCells) break;
-  }
-  return starts;
-}
-
 function buildSymbolIconDataUrl(symbol: string): string {
   const canvas = document.createElement("canvas");
   const size = 80;
@@ -241,52 +206,52 @@ function buildSymbolIconDataUrl(symbol: string): string {
   return canvas.toDataURL("image/png");
 }
 
-export function exportPNG(previewData: PreviewData): Promise<void> {
-  return new Promise((resolve, reject) => {
-    try {
-      const { width, height, pixelIndices, colors } = previewData;
-      const cellSizePx = getRenderScale(width, height, 20);
-      const gridCanvas = buildGridCanvas(
-        width,
-        height,
-        pixelIndices,
-        colors,
-        cellSizePx
-      );
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  try {
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+  } finally {
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
 
-      const dataUrl = gridCanvas.toDataURL("image/png");
-      const a = document.createElement("a");
-      a.href = dataUrl;
-      a.download = "patterncraft-schema.png";
-      document.body.appendChild(a);
-      a.click();
-
-      setTimeout(() => {
-        document.body.removeChild(a);
-        resolve();
-      }, 300);
-    } catch (e) {
-      reject(e);
-    }
-  });
+export async function exportPNG(previewData: PreviewData): Promise<void> {
+  const { width, height, pixelIndices, colors } = previewData;
+  // Never drop a row in a tall chart. Each stitch needs at least one pixel.
+  const scale = Math.max(1, Math.floor(getRenderScale(width, height, 20)));
+  const canvas = buildGridCanvas(width, height, pixelIndices, colors, scale);
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, "image/png")
+  );
+  if (!blob) throw new Error("Cannot encode chart");
+  downloadBlob(blob, "patterncraft-schema.png");
 }
 
 export async function exportPDF(
   previewData: PreviewData,
   speed: number,
-  totalStitches: number
+  totalStitches: number,
+  firstTile = 0,
+  endTile = chartTiles(previewData.width, previewData.height).total
 ): Promise<void> {
   const { width, height, pixelIndices, colors } = previewData;
   const symbols = getPatternSymbols(colors);
   const totalColors = symbols.filter((symbol) => symbol !== null).length;
 
-  const doc = new jsPDF({
+  const { default: PDF } = await import("jspdf");
+  const doc = new PDF({
     orientation: "p",
     unit: "mm",
     format: "a4",
+    compress: true,
   });
 
-  loadCyrillicFont(doc);
+  await loadCyrillicFont(doc);
   doc.setFont("NotoSans", "normal");
 
   const pageW = doc.internal.pageSize.getWidth();
@@ -294,13 +259,13 @@ export async function exportPDF(
   const margin = 10;
   const usableW = pageW - margin * 2;
 
-  const cellSizePx = 14;
+  const cellSizePx = 20;
   const fullCanvas = buildPixelCanvas(
     width,
     height,
     pixelIndices,
     colors,
-    getRenderScale(width, height, cellSizePx)
+    getRenderScale(width, height, 7)
   );
 
   // Overview page: keep the whole pattern visible before the detailed pages.
@@ -336,26 +301,29 @@ export async function exportPDF(
     overviewMmW,
     overviewMmH
   );
-  drawVectorGrid(
-    doc,
-    width,
-    height,
-    overviewX,
-    overviewY,
-    overviewMmW,
-    overviewMmH,
-    0,
-    0
-  );
+  if (overviewCellMm >= 1)
+    drawVectorGrid(
+      doc,
+      width,
+      height,
+      overviewX,
+      overviewY,
+      overviewMmW,
+      overviewMmH,
+      0,
+      0
+    );
 
   // Detailed pages follow established printed-chart conventions: repeated
   // edge cells, global coordinates and stronger lines every ten stitches.
   const tileWidth = 60;
   const tileHeight = 80;
   const overlap = 10;
-  const columnStarts = createTileStarts(width, tileWidth, overlap);
-  const rowStarts = createTileStarts(height, tileHeight, overlap);
-  const totalTiles = columnStarts.length * rowStarts.length;
+  const {
+    columns: columnStarts,
+    rows: rowStarts,
+    total: totalTiles,
+  } = chartTiles(width, height);
   const tileGridX = margin + 8;
   const tileGridY = 24;
   const tileMaxW = pageW - tileGridX - margin;
@@ -365,8 +333,11 @@ export async function exportPDF(
   let tileNumber = 0;
   for (let row = 0; row < rowStarts.length; row++) {
     for (let col = 0; col < columnStarts.length; col++) {
-      doc.addPage();
       tileNumber += 1;
+      if (tileNumber <= firstTile || tileNumber > endTile) continue;
+      if (tileNumber % 4 === 0)
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      doc.addPage();
 
       const startX = columnStarts[col];
       const startY = rowStarts[row];
@@ -500,11 +471,14 @@ export async function exportPDF(
   yPos += 5;
   doc.text(`Количество цветов DMC: ${totalColors}`, margin, yPos);
   yPos += 5;
-  doc.text(`Всего крестиков: ${totalStitches.toLocaleString()}`, margin, yPos);
+  doc.text(
+    `Всего крестиков: ${totalStitches.toLocaleString("ru-RU")}`,
+    margin,
+    yPos
+  );
   yPos += 5;
 
-  const totalHours = speed > 0 ? totalStitches / speed : 0;
-  const timeStr = speed > 0 ? formatTime(totalHours) : "\u2014";
+  const timeStr = formatTime(totalStitches, speed);
   doc.text(`Скорость вышивки: ${speed} кр./час`, margin, yPos);
   yPos += 5;
   doc.setFont("NotoSans", "bold");
@@ -619,7 +593,7 @@ export async function exportPDF(
 
     doc.setFontSize(8);
     doc.setFont("NotoSans", "normal");
-    doc.text(`${c.count.toLocaleString()} кр.`, countX, yPos + 6.5);
+    doc.text(`${c.count.toLocaleString("ru-RU")} кр.`, countX, yPos + 6.5);
 
     doc.setFontSize(7);
     doc.setTextColor(100, 80, 60);
@@ -658,19 +632,15 @@ export async function exportPDF(
   for (const x of colSeps) doc.line(x, pageTop, x, yPos);
   doc.line(tableRight, pageTop, tableRight, yPos);
 
-  const pdfBlob = doc.output("blob");
-  const pdfUrl = URL.createObjectURL(pdfBlob);
-  const pdfA = document.createElement("a");
-  pdfA.href = pdfUrl;
-  pdfA.download = "patterncraft-schema.pdf";
-  document.body.appendChild(pdfA);
-  pdfA.click();
-
-  await new Promise<void>((resolve) =>
-    setTimeout(() => {
-      document.body.removeChild(pdfA);
-      URL.revokeObjectURL(pdfUrl);
-      resolve();
-    }, 300)
+  doc.setFontSize(7);
+  doc.text(
+    "DMC · craft-color-codes, MakeBead (makebead.com) · CC BY 4.0 · creativecommons.org/licenses/by/4.0/",
+    margin,
+    pageH - 5
   );
+  const filename =
+    firstTile === 0 && endTile === totalTiles
+      ? "patterncraft-schema.pdf"
+      : `patterncraft-schema-${firstTile + 1}-${endTile}.pdf`;
+  downloadBlob(doc.output("blob"), filename);
 }
