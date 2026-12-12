@@ -37,6 +37,7 @@ export const sizeSettingsSchema = z.object({
 });
 export const paletteSettingsSchema = z.object({
   numColors: z.number().int().min(1).max(50),
+  standardOnly: z.boolean().optional(),
   detailThreshold: z.number().int().min(1).max(20),
   colorFrequencies: z.record(z.string(), z.number().int().min(0).max(100)),
 });

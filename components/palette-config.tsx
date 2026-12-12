@@ -5,11 +5,13 @@ import dynamic from "next/dynamic";
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   Palette,
   RotateCcw,
   Settings2,
 } from "lucide-react";
 import { toast } from "sonner";
+import type { z } from "zod";
 import { Button } from "@/components/ui/button";
 import {
   Accordion,
@@ -26,8 +28,14 @@ import {
   sizeSettingsSchema,
   writeSession,
 } from "@/lib/pattern-state";
+import { DMC_COLORS, STANDARD_DMC_COLORS } from "@/lib/dmc-colors";
 import type { ProcessResult } from "@/lib/color-processor";
 import type { PatternRequest } from "@/lib/pattern.worker";
+
+const DmcCatalog = dynamic(
+  () => import("./dmc-catalog").then((m) => m.DmcCatalog),
+  { loading: () => <Skeleton className="h-64" /> }
+);
 
 const PatternPreview = dynamic(
   () => import("./pattern-preview").then((m) => m.PatternPreview),
@@ -41,7 +49,7 @@ const defaults = {
   detailThreshold: 4,
   colorFrequencies: {} as Record<string, number>,
 };
-type Settings = typeof defaults;
+type Settings = z.infer<typeof paletteSettingsSchema>;
 
 function usePattern(settings: Settings, source: ReturnType<typeof readCrop>) {
   const grid = useRef<Promise<ImageData> | null>(null);
@@ -80,6 +88,7 @@ function usePattern(settings: Settings, source: ReturnType<typeof readCrop>) {
             canvasColor: { ...canvasColor, number: "canvas", name: "Канва" },
             ignoreCanvas: !embroiderCanvas,
             minIslandSize: settings.detailThreshold,
+            standardOnly: settings.standardOnly,
             colorFrequencies: settings.colorFrequencies,
           },
         };
@@ -142,14 +151,19 @@ export function PaletteConfig({ preview }: { preview: boolean }) {
   const detailDefault = source?.demo
     ? DEMO_MIN_STITCHES
     : defaults.detailThreshold;
-  const [settings, setSettings] = useState(
+  const [settings, setSettings] = useState<Settings>(
     () =>
       readSettings("patterncraft-palette-settings", paletteSettingsSchema) ?? {
         ...defaults,
         detailThreshold: detailDefault,
       }
   );
-  const { numColors, detailThreshold, colorFrequencies } = settings;
+  const {
+    numColors,
+    detailThreshold,
+    colorFrequencies,
+    standardOnly = false,
+  } = settings;
   const { size, pattern, busy, failed } = usePattern(settings, source);
   const canvas = useRef<HTMLCanvasElement>(null);
   const threads =
@@ -287,6 +301,27 @@ export function PaletteConfig({ preview }: { preview: boolean }) {
               </AccordionTrigger>
               <AccordionContent>
                 <div className="flex flex-col gap-3 pt-2">
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-1 size-4 shrink-0 accent-primary"
+                      checked={standardOnly}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          standardOnly: e.target.checked,
+                        })
+                      }
+                    />
+                    <span className="text-sm font-medium">
+                      Только основные оттенки DMC
+                      <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                        {standardOnly
+                          ? `Подбираем из ${STANDARD_DMC_COLORS.length} цветов без редких номеров.`
+                          : `Подбираем из ${DMC_COLORS.length} цветов. Семь номеров могут быть недоступны в вашем регионе.`}
+                      </span>
+                    </span>
+                  </label>
                   <label className="flex flex-col gap-1">
                     <span className="flex justify-between">
                       Порог детализации<strong>{detailThreshold}</strong>
@@ -366,6 +401,7 @@ export function PaletteConfig({ preview }: { preview: boolean }) {
                       setSettings({
                         ...settings,
                         detailThreshold: detailDefault,
+                        standardOnly: false,
                         colorFrequencies: {},
                       })
                     }
@@ -410,6 +446,17 @@ export function PaletteConfig({ preview }: { preview: boolean }) {
               </div>
             ))}
           </div>
+          <Accordion>
+            <AccordionItem value="catalog">
+              <AccordionTrigger className="gap-2">
+                <BookOpen className="size-4" />
+                Справочник DMC
+              </AccordionTrigger>
+              <AccordionContent>
+                <DmcCatalog standardOnly={standardOnly} />
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
           <p className="text-xs text-muted-foreground">
             Оттенки на экране приблизительные. Палитра craft-color-codes от{" "}
             <a

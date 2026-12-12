@@ -95,6 +95,7 @@ fabric. It also checks the robot's eyes in a square crop and a PNG upload.
 npx --yes @playwright/cli -s=pattern-smoke open http://localhost:8080
 npx --yes @playwright/cli -s=pattern-smoke run-code --filename=scripts/smoke-pattern.js
 npx --yes @playwright/cli -s=pattern-smoke run-code --filename=scripts/smoke-demos.js
+npx --yes @playwright/cli -s=pattern-smoke run-code --filename=scripts/smoke-dmc.js
 npx --yes @playwright/cli -s=pattern-smoke close
 ```
 
@@ -109,7 +110,56 @@ For a local static export, run `npm run build:pages` followed by
 
 ## Thread colors
 
-The 489 six-strand floss colors are adapted from [craft-color-codes 1.1.0](https://www.npmjs.com/package/craft-color-codes/v/1.1.0)
+Open **Справочник DMC** on the palette screen. Search by number, English
+name or a six-digit hex value such as `#0057FF`. A hex search shows the closest
+solid thread in the selected range. A pattern with a limited palette can use
+a different thread to stay within the color budget.
+
+The reference covers 649 six-strand cotton codes. DMC's product listings
+include 489 solid and 19 variegated [Mouliné Spécial](https://www.dmc.com/US/en/products/mouline-special)
+shades, 60 [Color Variations](https://www.dmc.com/US/en/products/mouline-color-variations)
+and 24 [Coloris](https://www.dmc.com/US/en/products/mouline-coloris) codes.
+The reference also lists 57 historical codes, including 3880–3895. A product
+listing does not guarantee local availability. Metallic, satin and other
+specialty thread lines are outside this cotton chart.
+
+Only the 489 solid shades participate in automatic matching. Turn on
+**Только основные оттенки DMC** in advanced settings to restrict matching to
+482 solids, excluding 504, 731, 776, 781, 806, 971 and 3773. These seven have
+documented replacements and are still listed by DMC. Published replacements
+in the reference may differ from the closest match by screen color.
+
+The browser converts sRGB to CIELAB under D65 and uses
+[CIEDE2000](https://hajim.rochester.edu/ece/sites/gsharma/ciede2000/)
+for thread selection, palette reduction, stitch assignment and substitutions.
+When reducing a palette, the selection algorithm weights errors by the cube
+of the color difference so a small contrasting detail can keep its own thread.
+For more than 512 distinct colors, palette selection uses a histogram of up
+to 4,096 average colors. Above 65,536 distinct colors, stitch assignment uses
+six bits per channel while preserving exact matches to selected swatches.
+Fabric removal and the minimum island size still apply independently.
+
+### Data and verification
+
+Solid sRGB values and names are adapted from [craft-color-codes 1.1.0](https://www.npmjs.com/package/craft-color-codes/v/1.1.0)
 by [MakeBead](https://makebead.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-The DMC floss data was reformatted for TypeScript. Screen colors are estimates.
-Compare samples with real thread before buying.
+The data was reformatted and spelling and abbreviations were cleaned up.
+Digital charts disagree on some RGB values. Compare actual thread with a
+physical color card before buying.
+
+Historical numbers and substitutes follow [Lord Libidan's list](https://lordlibidan.com/full-list-of-discontinued-dmc-threads/)
+and [updated replacement notes](https://lordlibidan.com/discontinued-thread-replacement-update/).
+Multicolor names were checked against [123Stitch Color Variations](https://123stitch.com/DMC-Color-Variations-Floss)
+and [Coloris](https://123stitch.com/DMC-Coloris-Floss).
+
+Run `npm run test:colors` offline to check the pinned code lists, every
+solid swatch, 4,096 sRGB samples and the 34 published CIEDE2000 pairs. Run
+`npm run check:dmc` to compare with the current public DMC product pages.
+To check saved product HTML instead, pass the pages in the same order.
+
+```sh
+npm run check:dmc -- mouline-special.html mouline-color-variations.html mouline-coloris.html
+```
+
+The check reports missing or extra codes and SHA-256 digests of the sorted,
+deduplicated codes. Review any changes before updating the test digests.
