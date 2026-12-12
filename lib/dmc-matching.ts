@@ -1,0 +1,178 @@
+import { deltaE2000Sq, rgbToLab, type LabColor } from "./color-distance";
+import { DMC_COLORS, STANDARD_DMC_COLORS, type DmcColor } from "./dmc-colors";
+
+function swatch(dmc: DmcColor) {
+  const { r, g, b } = dmc;
+  return { dmc, lab: rgbToLab(r, g, b), rgb: (r << 16) | (g << 8) | b };
+}
+
+const all = DMC_COLORS.map(swatch);
+const standard = STANDARD_DMC_COLORS.map(swatch);
+type Swatch = ReturnType<typeof swatch>;
+
+function nearest(lab: LabColor, palette: Swatch[]) {
+  let index = 0,
+    best = Infinity;
+  for (let j = 0; j < palette.length; j++) {
+    // The lightness term alone is a lower bound (SL < 1.75 for sRGB).
+    if ((lab.l - palette[j].lab.l) ** 2 > best * 1.75 ** 2) continue;
+    const d = deltaE2000Sq(lab, palette[j].lab);
+    if (d < best) {
+      best = d;
+      index = j;
+    }
+  }
+  return index;
+}
+
+export function nearestDmc(
+  r: number,
+  g: number,
+  b: number,
+  standardOnly = false
+) {
+  const choices = standardOnly ? standard : all;
+  return choices[nearest(rgbToLab(r, g, b), choices)].dmc;
+}
+
+interface ColorSample {
+  lab: LabColor;
+  weight: number;
+}
+
+function buildColorSamples(data: Uint8ClampedArray, cells: Uint8Array) {
+  // Keep individual shades for artwork. Bound the selection matrix for
+  // photographs to 4096 rows, averaging actual pixels in each occupied bin.
+  const exact = new Set<number>();
+  for (let i = 0; i < cells.length && exact.size <= 65536; i++) {
+    if (cells[i]) exact.add(rgbAt(data, i));
+  }
+  const mask = exact.size > 512 ? 0xf0f0f0 : 0xffffff;
+  const histogram = new Map<
+    number,
+    { r: number; g: number; b: number; count: number }
+  >();
+  for (let i = 0; i < cells.length; i++) {
+    if (!cells[i]) continue;
+    const key = rgbAt(data, i) & mask;
+    let entry = histogram.get(key);
+    if (!entry) {
+      entry = { r: 0, g: 0, b: 0, count: 0 };
+      histogram.set(key, entry);
+    }
+    entry.r += data[4 * i];
+    entry.g += data[4 * i + 1];
+    entry.b += data[4 * i + 2];
+    entry.count++;
+  }
+  const samples = Array.from(histogram.values(), ({ r, g, b, count }) => ({
+    lab: rgbToLab(
+      Math.round(r / count),
+      Math.round(g / count),
+      Math.round(b / count)
+    ),
+    // Preserve small high-contrast accents against a large background.
+    weight: count ** 0.85,
+  }));
+  return { samples, dense: exact.size > 65536 };
+}
+
+function rgbAt(data: Uint8ClampedArray, i: number) {
+  return (data[i * 4] << 16) | (data[i * 4 + 1] << 8) | data[i * 4 + 2];
+}
+
+function selectPalette(
+  samples: ColorSample[],
+  choices: Swatch[],
+  limit: number
+) {
+  if (!samples.length) return [];
+  // Typical illustrations fit without reduction. Neither the matrix nor
+  // a greedy search is needed when every source color has a palette slot.
+  if (samples.length <= limit) {
+    return Array.from(
+      new Set(samples.map(({ lab }) => choices[nearest(lab, choices)]))
+    );
+  }
+  // Reuse every expensive comparison through all rounds of palette reduction.
+  const best = new Float64Array(samples.length).fill(Infinity);
+  const closest = new Uint16Array(samples.length);
+  const distances = choices.map(({ lab }, j) =>
+    Float64Array.from(samples, (sample, i) => {
+      const d = deltaE2000Sq(sample.lab, lab);
+      if (d < best[i]) {
+        best[i] = d;
+        closest[i] = j;
+      }
+      return d * sample.weight;
+    })
+  );
+  // Limit candidates to shades that actually win a source pixel. Otherwise
+  // a limited palette can introduce an intermediate hue absent in the art.
+  const candidates = new Set(closest);
+  if (candidates.size <= limit)
+    return Array.from(candidates, (j) => choices[j]);
+
+  const selected: Swatch[] = [];
+  best.fill(Infinity);
+  while (selected.length < limit) {
+    let winner = -1,
+      lowestError = Infinity;
+    for (const j of candidates) {
+      const row = distances[j];
+      let error = 0;
+      for (let i = 0; i < samples.length; i++) {
+        error += Math.min(best[i], row[i]);
+        if (error >= lowestError) break;
+      }
+      if (error < lowestError) {
+        winner = j;
+        lowestError = error;
+      }
+    }
+    candidates.delete(winner);
+    selected.push(choices[winner]);
+    const row = distances[winner];
+    for (let i = 0; i < best.length; i++) best[i] = Math.min(best[i], row[i]);
+  }
+  return selected;
+}
+
+// Write one-based palette indices into the foreground mask. Zero stays fabric.
+export function matchThreads(
+  data: Uint8ClampedArray,
+  cells: Uint8Array,
+  limit: number,
+  standardOnly = false
+): DmcColor[] {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 255) {
+    throw new RangeError(
+      "The stitch palette must fit in a one-based byte index"
+    );
+  }
+  const { samples, dense } = buildColorSamples(data, cells);
+  const selected = selectPalette(samples, standardOnly ? standard : all, limit);
+  const cache = new Map(selected.map(({ rgb }, i) => [rgb, i + 1]));
+  // Determine precision once for the whole grid so scan order never changes
+  // a match. Only high-entropy photos need the bounded 6-bit/channel cache.
+  let lastRgb = -1,
+    lastIndex = 0;
+  for (let i = 0; i < cells.length; i++) {
+    if (!cells[i]) continue;
+    const rgb = rgbAt(data, i);
+    if (rgb !== lastRgb) {
+      const key = dense && !cache.has(rgb) ? (rgb & 0xfcfcfc) | 0x020202 : rgb;
+      let index = cache.get(key);
+      if (index === undefined) {
+        index =
+          nearest(rgbToLab(key >> 16, (key >> 8) & 255, key & 255), selected) +
+          1;
+        cache.set(key, index);
+      }
+      lastRgb = rgb;
+      lastIndex = index;
+    }
+    cells[i] = lastIndex;
+  }
+  return selected.map(({ dmc }) => dmc);
+}

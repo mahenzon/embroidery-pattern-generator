@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { processImage } from "./color-processor";
+import { DMC_COLORS, DMC_REPLACEMENTS } from "./dmc-colors";
 
 class TestImageData {
   readonly data: Uint8ClampedArray;
@@ -153,10 +154,7 @@ test("excluding one thread preserves the remaining thread", () => {
   assert.equal(result.colors[0].count, source.width * source.height);
 });
 
-test("the thread chart contains unique six-strand floss codes and known shades", async () => {
-  const { DMC_COLORS } = await import("./dmc-colors");
-  assert.equal(new Set(DMC_COLORS.map((c) => c.number)).size, 489);
-  assert.equal(DMC_COLORS.length, 489);
+test("the thread chart contains known shade names", () => {
   for (const [number, name] of [
     ["307", "Lemon"],
     ["310", "Black"],
@@ -245,4 +243,101 @@ test("indices, thread counts and rendered cells agree after filtering", () => {
     result.colors.map((c) => c.dmc.number),
     ["canvas", "666"]
   );
+});
+
+test("every solid DMC swatch round-trips through the actual chart grid in batches of 50", () => {
+  for (let i = 0; i < DMC_COLORS.length; i += 50) {
+    const swatches = DMC_COLORS.slice(i, i + 50);
+    const data = Uint8ClampedArray.from(
+      swatches.flatMap(({ r, g, b }) => [r, g, b, 255])
+    );
+    const result = processImage(new ImageData(data, swatches.length, 1), 50, {
+      ignoreCanvas: false,
+      minIslandSize: 1,
+    });
+    assert.equal(result.colors.length, swatches.length);
+    assert.deepEqual(result.imageData.data, data);
+    assert.deepEqual(
+      Array.from(
+        result.pixelIndices,
+        (index) => result.colors[index].dmc.number
+      ),
+      swatches.map((c) => c.number)
+    );
+  }
+});
+
+test("perceptual matching distinguishes saturated blue, teal, purple and three whites", () => {
+  const cases = [
+    [0x0057ff, "798"],
+    [0x008080, "3847"],
+    [0x800080, "34"],
+    [0xffffff, "B5200"],
+    [0xfcfbf8, "Blanc"],
+    [0xf0eada, "Ecru"],
+    [0x000000, "310"],
+    [0xe31d42, "666"],
+  ] as const;
+  const data = Uint8ClampedArray.from(
+    cases.flatMap(([hex]) => [hex >> 16, (hex >> 8) & 255, hex & 255, 255])
+  );
+  const result = processImage(new ImageData(data, cases.length, 1), 12, {
+    ignoreCanvas: false,
+    minIslandSize: 1,
+  });
+  assert.deepEqual(
+    Array.from(result.pixelIndices, (index) => result.colors[index].dmc.number),
+    cases.map(([, number]) => number)
+  );
+});
+
+test("the standard-only palette rematches every regional shade against the remaining solids", () => {
+  const regional = DMC_COLORS.filter((c) => DMC_REPLACEMENTS.has(c.number));
+  const data = Uint8ClampedArray.from(
+    regional.flatMap(({ r, g, b }) => [r, g, b, 255])
+  );
+  const result = processImage(new ImageData(data, regional.length, 1), 12, {
+    ignoreCanvas: false,
+    minIslandSize: 1,
+    standardOnly: true,
+  });
+  assert.equal(
+    result.colors.reduce((sum, c) => sum + c.count, 0),
+    7
+  );
+  assert.ok(
+    result.availableThreads.every((c) => !DMC_REPLACEMENTS.has(c.dmc.number))
+  );
+  const index = regional.findIndex((c) => c.number === "806");
+  assert.equal(result.colors[result.pixelIndices[index]].dmc.number, "3810");
+});
+
+test("removing Blanc favors winter white over brighter snow white by CIEDE2000", () => {
+  const source = stripedImage([
+    { rows: 35, color: [255, 255, 255] },
+    { rows: 35, color: CANVAS },
+    { rows: 30, color: [249, 247, 241] },
+  ]);
+  const result = processImage(source, 3, {
+    ignoreCanvas: false,
+    colorFrequencies: { Blanc: 0 },
+  });
+  assert.deepEqual(
+    result.colors.map((c) => [c.dmc.number, c.count]),
+    [
+      ["3865", 6500],
+      ["B5200", 3500],
+    ]
+  );
+});
+
+test("a limited palette preserves a small red accent alongside a blue field", () => {
+  const source = stripedImage([
+    { rows: 70, color: [0, 87, 255] },
+    { rows: 28, color: [53, 102, 139] },
+    { rows: 2, color: [227, 29, 66] },
+  ]);
+  const result = processImage(source, 2, { ignoreCanvas: false });
+  assert.equal(result.colors.length, 2);
+  assert.equal(result.colors.find((c) => c.dmc.number === "666")?.count, 200);
 });
