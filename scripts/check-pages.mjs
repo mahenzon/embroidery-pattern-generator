@@ -10,6 +10,8 @@ async function filesIn(directory) {
   const nested = await Promise.all(
     entries.map((entry) => {
       const filename = path.join(directory, entry.name);
+      // The upload action dereferences links when creating the Pages archive.
+      assert(!entry.isSymbolicLink(), `Unexpected symlink: ${filename}`);
       return entry.isDirectory() ? filesIn(filename) : [filename];
     })
   );
@@ -49,20 +51,35 @@ assert(
 
 for (const filename of files) {
   const relative = path.relative(output, filename);
+  const parts = relative.split(path.sep);
   assert(
-    !relative.split(path.sep).includes("api"),
-    `Server API leaked into Pages: ${relative}`
+    relative === ".nojekyll" || !parts.some((part) => part.startsWith(".")),
+    `Unexpected hidden file in Pages: ${relative}`
   );
+  assert(!parts.includes("api"), `Server API leaked into Pages: ${relative}`);
   assert(
-    !/(^|[/\\])\.env(?:\.|$)|\.(?:map|tsx?)$/.test(relative),
+    !/^(?:offline-preview[/\\]|dev-sw\.js$)|\.(?:map|tsx?)$/.test(relative),
     `Private/build source file in Pages: ${relative}`
   );
 }
 
-for (const route of ["index.html", "upload/index.html"]) {
+for (const route of ["index.html", "upload/index.html", "404.html"]) {
   const html = await readFile(path.join(output, route), "utf8");
+  assert(html.includes(`href="${basePath}/"`), `Missing home link: ${route}`);
+  if (route === "index.html") {
+    for (const suffix of ["upload/", "upload/?tab=demo"]) {
+      assert(
+        html.includes(`href="${basePath}/${suffix}"`),
+        `Missing editor link: ${suffix}`
+      );
+    }
+  }
   assert(
     html.includes(`rel="manifest" href="${basePath}/manifest.webmanifest"`)
+  );
+  assert(
+    html.includes(`rel="icon" href="${basePath}/icon.svg"`),
+    `Missing scoped favicon in ${route}, browser would request /favicon.ico`
   );
   assert(
     html.includes(
@@ -110,10 +127,16 @@ const manifest = JSON.parse(
 assert.equal(manifest.display, "standalone");
 for (const key of ["scope", "start_url", "id"])
   assert.equal(manifest[key], "./");
+assert.deepEqual(
+  manifest.shortcuts.map((shortcut) => shortcut.url).sort(),
+  ["./upload/", "./upload/?tab=demo"],
+  "App shortcuts must open the exported editor within the Pages scope"
+);
 for (const key of [
   "./",
   "upload/",
   "manifest.webmanifest",
+  "icon.svg",
   "icons/stitch-180.png",
 ])
   assert(precache.has(key), `Missing offline file: ${key}`);
@@ -159,5 +182,5 @@ for (const filename of await filesIn(path.resolve("public/assets/demo"))) {
 }
 
 console.log(
-  `Pages artifact verified: home, upload, RSC, chunks, demo assets, base path "${basePath}".`
+  `Pages artifact verified: home, upload, 404, RSC, chunks, demos, offline files, base path "${basePath}".`
 );

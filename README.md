@@ -4,6 +4,8 @@ Turn images into cross-stitch patterns with DMC thread colors. Crop your image,
 adjust the size and palette, then download PNG, PDF, SAGA or Paradise files.
 Images are processed in your browser.
 
+[Open PatternCraft](https://mahenzon.github.io/embroidery-pattern-generator/)
+
 ## Install and use offline
 
 Open the published HTTPS site in a regular browser window on **each device**.
@@ -48,7 +50,7 @@ using an unsecured LAN address cannot install a service worker.
 
 ## Create a pattern
 
-The [demo gallery](http://localhost:8080/upload?tab=demo) has four miniatures
+The [demo gallery](https://mahenzon.github.io/embroidery-pattern-generator/upload/?tab=demo) has four miniatures
 at 40 × 30 stitches and six designs at 72 × 54. Each card lists the thread
 count for the full design. You can change the crop, size or palette in the
 editor. The designs use flat DMC colors and leave the fabric visible around
@@ -155,12 +157,29 @@ npx --yes @playwright/cli -s=offline close
 
 ## GitHub Pages
 
-Select **Settings → Pages → Source → GitHub Actions**. The included workflow
-checks changes and deploys pushes to `master`. You can also run it manually
-from the **Actions** tab.
+The [Pages workflow](.github/workflows/pages.yaml) publishes pushes to
+`master` after tests, lint, type checks and static export checks pass.
+To redeploy, open [Actions → Checks and GitHub Pages](https://github.com/mahenzon/embroidery-pattern-generator/actions/workflows/pages.yaml)
+and choose **Run workflow** on `master`. Pull requests and manual runs on
+other branches only run checks.
 
-For a local static export, run `npm run build:pages` followed by
-`npm run check:pages`. Output is in `out/`. No database is needed for Pages.
+For a new repository, select **Settings → Pages → Build and deployment →
+Source → GitHub Actions** before the first deployment. The workflow uses
+GitHub's Pages URL to set the path, including for a custom domain. No
+personal token, database or separate `gh-pages` branch is required.
+
+To reproduce the project site locally with Node.js 24, run
+
+```sh
+npm ci
+npm run build:pages
+npm run check:pages
+```
+
+Only `out/` is published. The export excludes server routes and includes
+the editor, demo images and offline service worker. The default path is
+`/embroidery-pattern-generator`. For a root site, set `BASE_PATH=''` on
+both the build and check commands.
 
 ## Thread colors
 

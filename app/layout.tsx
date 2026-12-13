@@ -14,7 +14,10 @@ export const metadata: Metadata = {
   description: "Создавайте схемы для вышивки крестиком из фото с палитрой DMC.",
   applicationName: appName,
   manifest: `${homePath}manifest.webmanifest`,
-  icons: { apple: `${homePath}icons/stitch-180.png` },
+  icons: {
+    icon: `${homePath}icon.svg`,
+    apple: `${homePath}icons/stitch-180.png`,
+  },
   appleWebApp: { capable: true, title: appName, statusBarStyle: "default" },
 };
 
