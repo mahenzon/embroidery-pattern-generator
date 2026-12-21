@@ -12,6 +12,7 @@ import {
   CANVAS_COUNTS,
   readSettings,
   sizeSettingsSchema,
+  stitchHeight,
   writeSession,
 } from "@/lib/pattern-state";
 
@@ -63,11 +64,10 @@ export function SizeConfig() {
   const [failed, setFailed] = useState(false);
   const preview = useRef<HTMLCanvasElement>(null);
   const area = source?.crop;
-  const aspect = area ? area.width / area.height : 1;
   const width = Number(value);
-  const height = Math.max(1, Math.round(width / aspect));
+  const height = area && stitchHeight(width, area);
   const validWidth = sizeSettingsSchema.shape.width.safeParse(width).success;
-  const valid = validWidth && height <= 6000;
+  const valid = validWidth && height !== undefined;
   const sliderIndex = STITCH_VALUES.reduce(
     (best, n, i) =>
       Math.abs(n - width) < Math.abs(STITCH_VALUES[best] - width) ? i : best,

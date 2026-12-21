@@ -24,6 +24,16 @@ export const sizeSettingsSchema = z.object({
   canvasColor: z.object({ r: channel, g: channel, b: channel }),
   embroiderCanvas: z.boolean(),
 });
+
+export function stitchHeight(
+  width: number,
+  crop: { width: number; height: number }
+) {
+  // Multiply first so a half stitch isn't rounded down by an imprecise aspect ratio.
+  const height = Math.max(1, Math.round((width * crop.height) / crop.width));
+  return sizeSettingsSchema.shape.height.safeParse(height).data;
+}
+
 export const paletteSettingsSchema = z.object({
   numColors: z.number().int().min(1).max(50),
   standardOnly: z.boolean().optional(),

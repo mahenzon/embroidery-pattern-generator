@@ -99,6 +99,27 @@ test("background removal preserves enclosed white and pale cream details", () =>
   assert.notDeepEqual(colorAt(imageData, 30, 30), CANVAS);
 });
 
+test("only edge-connected transparency can remove adjacent white stitches", () => {
+  const source = new ImageData(new Uint8ClampedArray(9 * 9 * 4), 9, 9);
+  fillRect(source, 0, 0, 9, 9, [0, 0, 0]);
+  fillRect(source, 2, 2, 5, 5, [255, 255, 255]);
+  source.data[4 * (4 * 9 + 4) + 3] = 0;
+  const enclosed = processImage(source, 2);
+  assert.equal(
+    enclosed.colors.find((c) => c.dmc.number === "B5200")?.count,
+    24
+  );
+  assert.equal(
+    enclosed.colors.find((c) => c.dmc.number === "canvas")?.count,
+    1
+  );
+
+  // Open a transparent path from the edge to the same white region.
+  for (let y = 0; y < 2; y++) source.data[4 * (y * 9 + 4) + 3] = 0;
+  const open = processImage(source, 2);
+  assert.equal(open.colors.find((c) => c.dmc.number === "canvas")?.count, 27);
+});
+
 test("excluding the only thread leaves bare fabric across the entire chart", () => {
   const source = stripedImage([{ rows: 100, color: [227, 29, 66] }]);
   const result = processImage(source, 1, { colorFrequencies: { "666": 0 } });
@@ -150,6 +171,25 @@ test("reducing the dominant thread replaces its boundary without random specklin
     colorFrequencies: { "310": 50 },
   });
   assert.equal(colors.find((c) => c.dmc.number === "310")?.count, 4000);
+});
+
+test("partial frequency adjustments respect the detail threshold and keep controls available", () => {
+  const source = new ImageData(new Uint8ClampedArray(10 * 10 * 4), 10, 10);
+  fillRect(source, 0, 0, 10, 5, [0, 0, 0]);
+  fillRect(source, 0, 5, 10, 5, [227, 29, 66]);
+  const colorFrequencies = { "310": 2 };
+  const cleaned = processImage(source, 2, { colorFrequencies });
+  assert.deepEqual(
+    cleaned.colors.map((c) => c.dmc.number),
+    ["666"]
+  );
+  assert.equal(cleaned.availableThreads.length, 2);
+
+  const detailed = processImage(source, 2, {
+    colorFrequencies,
+    minIslandSize: 1,
+  });
+  assert.equal(detailed.colors.find((c) => c.dmc.number === "310")?.count, 1);
 });
 
 test("indices, thread counts and rendered cells agree after filtering", () => {

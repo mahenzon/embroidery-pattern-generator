@@ -58,12 +58,13 @@ function markForeground(
 ) {
   const cells = new Uint8Array(data.length / 4);
   const lab = rgbToLab(fabric.r, fabric.g, fabric.b);
-  let tail = 0;
+  let hasTransparency = false;
   for (let i = 0; i < cells.length; i++) {
     const p = i * 4;
     const alpha = data[p + 3] / 255;
     if (alpha === 0) {
-      if (ignore) queue[tail++] = i;
+      hasTransparency = true;
+      if (ignore) cells[i] = 2;
       continue;
     }
     if (alpha < 1) {
@@ -80,26 +81,33 @@ function markForeground(
       (color.l - lab.l) ** 2 + (color.a - lab.a) ** 2 + (color.b - lab.b) ** 2 <
         225 ||
       (color.l > 90 && color.a ** 2 + color.b ** 2 < 400)
-    ) {
-      if (
-        i < width ||
-        i >= cells.length - width ||
-        i % width === 0 ||
-        (i + 1) % width === 0
-      ) {
-        cells[i] = 0;
-        queue[tail++] = i;
-      } else cells[i] = 2;
-    }
+    )
+      cells[i] = 2;
   }
+  if (!ignore) return cells;
+  // Flood through transparent and near-fabric cells only from the perimeter.
+  // A transparent hole inside a motif must not erase the white around it.
+  let tail = 0;
   const enqueue = (n: number) => {
     if (cells[n] === 2) {
       cells[n] = 0;
       queue[tail++] = n;
     }
   };
+  for (let x = 0; x < width; x++) {
+    enqueue(x);
+    enqueue(cells.length - width + x);
+  }
+  for (let i = width; i < cells.length - width; i += width) {
+    enqueue(i);
+    enqueue(i + width - 1);
+  }
   for (let head = 0; head < tail; head++)
     neighbors(queue[head], width, cells.length, enqueue);
+  if (hasTransparency) {
+    for (let i = 0; i < cells.length; i++)
+      if (data[i * 4 + 3] === 0) cells[i] = 0;
+  }
   return cells;
 }
 
@@ -166,16 +174,19 @@ function reduceThreads(
   palette: DmcColor[],
   threads: PaletteColor[],
   frequencies: Record<string, number>,
+  minSize: number,
   queue: Uint32Array
 ) {
   const remaining = new Int32Array(palette.length);
   const substitutes = new Uint8Array(palette.length);
   const active = threads.filter((t) => frequencies[t.dmc.number] !== 0);
+  let partial = false;
   for (const { dmc, count } of threads) {
     const freq = frequencies[dmc.number] ?? 100;
     if (freq === 100) continue;
     const index = palette.indexOf(dmc);
     remaining[index] = Math.round((count * (100 - freq)) / 100);
+    if (freq > 0 && remaining[index] > 0) partial = true;
     const lab = rgbToLab(dmc.r, dmc.g, dmc.b);
     let best = Infinity;
     for (const { dmc: other } of active) {
@@ -222,6 +233,8 @@ function reduceThreads(
     neighbors(i, width, cells.length, enqueue);
     cells[i] = substitutes[color];
   }
+  // Partial reductions can split a region or leave a few stray stitches.
+  if (partial) removeIslands(cells, width, minSize, queue);
 }
 
 export function processImage(
@@ -252,7 +265,8 @@ export function processImage(
   );
   onProgress?.(90);
   const palette = [fabric, ...selected];
-  removeIslands(cells, width, options.minIslandSize ?? 4, queue);
+  const minSize = options.minIslandSize ?? 4;
+  removeIslands(cells, width, minSize, queue);
   onProgress?.(95);
   const availableThreads = countCells(cells, palette)
     .filter((c) => c.dmc !== fabric)
@@ -264,6 +278,7 @@ export function processImage(
       palette,
       availableThreads,
       options.colorFrequencies,
+      minSize,
       queue
     );
   const colors = countCells(cells, palette).sort((a, b) =>

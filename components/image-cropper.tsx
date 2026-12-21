@@ -170,7 +170,7 @@ export function ImageCropper() {
           />
         </label>
       )}
-      <div className="mt-1 flex justify-between gap-3">
+      <div className="mt-1 flex flex-wrap gap-3">
         <Button
           variant="outline"
           onClick={() => goToStep(demo ? "demo" : "upload")}
@@ -178,7 +178,7 @@ export function ImageCropper() {
           <ArrowLeft data-icon="inline-start" />
           {demo ? "Другой пример" : "Другое фото"}
         </Button>
-        <Button disabled={!pixels} onClick={apply}>
+        <Button className="ml-auto" disabled={!pixels} onClick={apply}>
           <Check data-icon="inline-start" />
           Применить
         </Button>

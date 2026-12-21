@@ -113,6 +113,26 @@ async (page) => {
     await page.getByText("Расширенные настройки").waitFor();
     await button("Назад").click();
     assert((await width.inputValue()) === "137", "Width was rounded or lost");
+    // Re-enter an earlier palette history entry after a change of aspect.
+    await page.setViewportSize({ width: 320, height: 640 });
+    await button("Назад").click();
+    await page.getByText(/800 × 600 пикс/).waitFor();
+    await checkWidth();
+    await button("1:1").click();
+    await page.getByText(/600 × 600 пикс/).waitFor();
+    await button("Применить").click();
+    await page.getByText("137 × 137", { exact: true }).waitFor();
+    await page.goBack();
+    await page.getByText(/600 × 600 пикс/).waitFor();
+    await page.goBack();
+    await width.waitFor();
+    await page.goBack();
+    const chart = page.getByLabel("Схема в цветах DMC");
+    await chart.waitFor();
+    assert(
+      await chart.evaluate((el) => el.width === 137 && el.height === 137),
+      "History restored stale dimensions after a square crop"
+    );
     assert(!errors.length, errors.join("\n"));
     return "Upload, crop, exact width, exclusions, recovery, zoom, reload and downloads passed";
   } finally {

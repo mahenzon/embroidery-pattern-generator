@@ -27,6 +27,7 @@ import {
   paletteSettingsSchema,
   readSettings,
   sizeSettingsSchema,
+  stitchHeight,
   writeSession,
 } from "@/lib/pattern-state";
 import { DMC_COLORS, STANDARD_DMC_COLORS } from "@/lib/dmc-colors";
@@ -82,9 +83,16 @@ function ColorProgress({ percent }: { percent: number | null }) {
 
 function usePattern(settings: Settings, source: ReturnType<typeof readCrop>) {
   const grid = useRef<Promise<ImageData> | null>(null);
-  const [size] = useState(() =>
-    readSettings("patterncraft-size-settings", sizeSettingsSchema)
-  );
+  const [size] = useState(() => {
+    const saved = readSettings(
+      "patterncraft-size-settings",
+      sizeSettingsSchema
+    );
+    if (!saved || !source) return;
+    // History can reopen this step after a recrop without revisiting Next.
+    const height = stitchHeight(saved.width, source.crop);
+    if (height !== undefined) return { ...saved, height };
+  });
   const [output, setOutput] = useState<{
     settings: Settings;
     pattern: ProcessResult;

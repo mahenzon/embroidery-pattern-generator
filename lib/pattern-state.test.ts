@@ -5,6 +5,7 @@ import {
   readSettings,
   saveSource,
   sizeSettingsSchema,
+  stitchHeight,
   writeSession,
 } from "./pattern-state";
 
@@ -58,6 +59,15 @@ test("quota rollback frees partial writes before restoring a larger image and re
   assert.equal(storage.getItem("last"), null);
 });
 
+test("stitch height uses the current crop and rounds half stitches up", () => {
+  assert.equal(stitchHeight(137, { width: 800, height: 600 }), 103);
+  assert.equal(stitchHeight(137, { width: 600, height: 600 }), 137);
+  assert.equal(stitchHeight(10, { width: 100, height: 145 }), 15);
+  assert.equal(stitchHeight(10, { width: 800, height: 1 }), 1);
+  assert.equal(stitchHeight(1500, { width: 1, height: 4 }), 6000);
+  assert.equal(stitchHeight(1500, { width: 1, height: 5 }), undefined);
+});
+
 test("settings reject corrupt, out-of-range dimensions and frequencies", () => {
   const size = {
     width: 100,
@@ -73,6 +83,7 @@ test("settings reject corrupt, out-of-range dimensions and frequencies", () => {
   for (const invalid of [
     { width: NaN },
     { height: 0 },
+    { height: 6001 },
     { canvasCount: 19 },
     { canvasColor: { r: -1, g: 0, b: 0 } },
   ]) {
