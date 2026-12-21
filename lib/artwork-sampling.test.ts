@@ -100,6 +100,34 @@ test("a one-pixel accent in an upload survives native sampling", () => {
   assert.deepEqual(known?.(24, 24), raster(24, 24, () => navy).data);
 });
 
+test("thin solid lines in pixel art vote by area alongside larger fills", () => {
+  // Column 8 covers 75% of stitch 6, but never forms a 2 × 2 block.
+  const source = raster(20, 20, (x) =>
+    x === 8 ? red : x < 16 ? navy : yellow
+  );
+  const expected = raster(15, 15, (x) =>
+    x === 6 ? red : x < 12 ? navy : yellow
+  );
+  assert.deepEqual(prepareArtwork(source)?.(15, 15), expected.data);
+  assert.deepEqual(
+    prepareArtwork(source)?.(10, 10),
+    raster(10, 10, (x) => (x < 8 ? navy : yellow)).data
+  );
+});
+
+test("one-row and one-column pixel art still use area sampling", () => {
+  for (const [width, height] of [
+    [3, 1],
+    [1, 3],
+  ]) {
+    const source = raster(width, height, (x, y) => (x + y === 1 ? navy : red));
+    assert.deepEqual(
+      prepareArtwork(source)?.(1, 1),
+      raster(1, 1, () => red).data
+    );
+  }
+});
+
 test("indexed pixel art needs no large uniform regions or intermediate shades", () => {
   const checks = raster(16, 16, (x, y) => ((x + y) % 2 ? red : navy));
   const sample = prepareArtwork(checks);

@@ -11,7 +11,6 @@ function rgb(data: Uint8ClampedArray, offset: number) {
 // Count only visible pixels so a transparent border cannot turn a photo into
 // a flat illustration. Translucent artwork needs the continuous-tone path.
 function detectFills({ data, width, height }: Raster) {
-  if (width < 2 || height < 2) return;
   const fills = new Set<number>();
   const exact = new Set<number>();
   const stride = width * 4;
@@ -29,6 +28,7 @@ function detectFills({ data, width, height }: Raster) {
       }
       const color = rgb(data, p);
       if (!translucent && exact.size <= 16) exact.add(color);
+      if (width < 2 || height < 2) continue;
       const right = x + 1 < width ? p + 4 : p - 4;
       const dy = y + 1 < height ? stride : -stride;
       if (
@@ -48,12 +48,18 @@ function detectFills({ data, width, height }: Raster) {
   // Small indexed drawings can consist entirely of one-pixel lines.
   // Only trust such a palette when it has hard edges and few colors.
   const flat = solid >= visible * 0.8;
-  if (!flat && (translucent || exact.size > 16)) return;
-  return Array.from(flat ? fills : exact, (c) => ({
-    r: c >> 16,
-    g: (c >> 8) & 255,
-    b: c & 255,
-  }));
+  const indexed = !translucent && exact.size <= 16;
+  if (!flat && !indexed) return;
+  return {
+    inks: Array.from(indexed ? exact : fills, (c) => ({
+      r: c >> 16,
+      g: (c >> 8) & 255,
+      b: c & 255,
+    })),
+    // Thin marks in an otherwise flat drawing may also be blended edges.
+    // Use the large fills as references before letting sharp marks vote.
+    references: flat && indexed && exact.size > fills.size ? fills : undefined,
+  };
 }
 
 // A mix of two inks can resemble a completely different fill elsewhere.
@@ -95,7 +101,8 @@ function edgeInk(
 }
 
 export function prepareArtwork(source: Raster, palette?: readonly Ink[]) {
-  const fills = palette ?? detectFills(source);
+  const detected = palette ? undefined : detectFills(source);
+  const fills = palette ?? detected?.inks;
   if (!fills?.length || fills.length >= EDGE) return;
   // A tie must not depend on scan order or the order of the DMC catalog.
   const inks = [...fills].sort((a, b) => a.r - b.r || a.g - b.g || a.b - b.b);
@@ -106,7 +113,12 @@ export function prepareArtwork(source: Raster, palette?: readonly Ink[]) {
   const labels = new Uint8Array(sw * sh);
   for (let i = 0; i < labels.length; i++) {
     const p = i * 4;
-    if (data[p + 3]) labels[i] = ids.get(rgb(data, p)) ?? EDGE;
+    if (!data[p + 3]) continue;
+    const color = rgb(data, p);
+    labels[i] =
+      detected?.references && !detected.references.has(color)
+        ? EDGE
+        : (ids.get(color) ?? EDGE);
   }
   // Resolve edges separately so their estimated colors never outvote
   // solid pixels. Texture far from any fill (e.g. a photo on a white page)
@@ -115,10 +127,18 @@ export function prepareArtwork(source: Raster, palette?: readonly Ink[]) {
   for (let i = 0; i < labels.length; i++) {
     if (labels[i] !== EDGE) continue;
     edges[i] = edgeInk(source, labels, inks, i, !!palette);
-    if (edges[i]) continue;
+    if (edges[i] || detected?.references) continue;
     if (data[i * 4 + 3] >= 128) return;
     // Disconnected, faint antialiasing cannot form a stitch on its own.
     labels[i] = 0;
+  }
+  // Resolve all edges against the same original map. An opaque indexed
+  // mark with zero or one nearby fill is not a blend of adjacent fills.
+  if (detected?.references) {
+    for (let i = 0; i < labels.length; i++) {
+      if (labels[i] === EDGE && (!edges[i] || edges[i] === EDGE))
+        labels[i] = ids.get(rgb(data, i * 4))!;
+    }
   }
 
   return function sample(width: number, height: number) {

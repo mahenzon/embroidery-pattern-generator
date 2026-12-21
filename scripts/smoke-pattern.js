@@ -54,11 +54,23 @@ async (page) => {
     await width.fill("137");
     await button("16").click();
     await checkWidth();
+    // Reload mid-edit. Only the last valid settings should be restored.
+    await width.fill("1501");
+    assert(await button("Далее").isDisabled(), "Oversized width accepted");
+    await page.reload();
+    assert((await width.inputValue()) === "137", "Reload lost the edited width");
+    assert((await button("16").getAttribute("aria-pressed")) === "true", "Reload lost the fabric count");
     await button("Далее").click();
     await page.getByText("137 × 103 клеток").waitFor();
     await button("Расширенные настройки").click();
     await page.getByLabel("Количество цветов DMC").press("Home");
     await page.getByText("Цвета DMC (1)").waitFor();
+    await page.goBack();
+    await width.waitFor();
+    await page.goForward();
+    assert((await page.getByLabel("Количество цветов DMC").inputValue()) === "1", "History lost palette edits");
+    await page.getByText("Цвета DMC (1)").waitFor();
+    await button("Расширенные настройки").click();
     const frequency = page.getByRole("slider", { name: /Частота цвета DMC/ });
     assert((await frequency.count()) === 1, "Stale thread control");
     await frequency.press("Home");
@@ -133,6 +145,24 @@ async (page) => {
       await chart.evaluate((el) => el.width === 137 && el.height === 137),
       "History restored stale dimensions after a square crop"
     );
+    // A zoom chosen on a phone can be smaller than Fit on a larger screen.
+    await button("Назад").click();
+    await width.fill("30");
+    await button("Далее").click();
+    await button("Далее").click();
+    await button("Приблизить").click();
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await page.waitForFunction(() => document.querySelector("canvas")?.clientWidth > 500);
+    await page.getByText("100%", { exact: true }).waitFor();
+    await button("По размеру экрана").click();
+    await button("Символы").click();
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.waitForFunction(() => document.querySelector("canvas")?.clientWidth < 320);
+    assert(
+      await viewport.evaluate((el) => el.scrollWidth >= 30 * 12),
+      "Resizing shrank visible symbols below 12 pixels per stitch"
+    );
+    await checkWidth();
     assert(!errors.length, errors.join("\n"));
     return "Upload, crop, exact width, exclusions, recovery, zoom, reload and downloads passed";
   } finally {

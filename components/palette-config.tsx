@@ -21,6 +21,7 @@ import {
   AccordionContent,
 } from "@/components/ui/accordion";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useStepSettings } from "./use-step-settings";
 import { readCrop, DEMO_MIN_STITCHES } from "@/lib/source-image";
 import {
   goToStep,
@@ -28,7 +29,6 @@ import {
   readSettings,
   sizeSettingsSchema,
   stitchHeight,
-  writeSession,
 } from "@/lib/pattern-state";
 import { DMC_COLORS, STANDARD_DMC_COLORS } from "@/lib/dmc-colors";
 import type { ProcessResult } from "@/lib/color-processor";
@@ -232,17 +232,14 @@ export function PaletteConfig({ preview }: { preview: boolean }) {
     if (preview && !busy && !canPreview) goToStep("colors", "replace");
   }, [preview, busy, canPreview]);
 
+  const saveSettings = useStepSettings(
+    "patterncraft-palette-settings",
+    size && paletteSettingsSchema.safeParse(settings).data,
+    "Не удалось сохранить настройки палитры."
+  );
+
   function navigate(step: "size" | "preview") {
-    try {
-      const data = paletteSettingsSchema.parse(settings);
-      writeSession({
-        "patterncraft-palette-settings": JSON.stringify(data),
-      });
-    } catch {
-      toast.error("Не удалось сохранить настройки палитры.");
-      if (step === "preview") return;
-    }
-    goToStep(step);
+    if (step === "size" || saveSettings()) goToStep(step);
   }
   if (!size || (preview && busy))
     return (

@@ -17,6 +17,7 @@ import {
 } from "@/lib/pattern-rendering";
 
 const scales = [0.1, 0.2, 0.5, 1, 2, 3, 4, 6, 8, 10, 12, 16, 20, 24, 32, 40];
+const minSymbolScale = 12;
 
 export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
   const { width, height, colors, imageData, pixelIndices } = pattern;
@@ -39,7 +40,9 @@ export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
     dimensions.width - 16,
     dimensions.height - 16
   );
-  const zoom = manual ?? fit;
+  // A resize can make a previous zoom smaller than Fit, or shrink a
+  // fit-to-screen chart until its symbols are unreadable.
+  const zoom = Math.max(fit, manual ?? 0, symbols ? minSymbolScale : 0);
   const center = useRef({ x: width / 2, y: height / 2 });
 
   useLayoutEffect(() => {
@@ -66,7 +69,7 @@ export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
                 el.scrollTop / zoom,
             };
       setManual(scale);
-      if (scale === null || scale < 12) setSymbols(false);
+      if (scale === null || scale < minSymbolScale) setSymbols(false);
     },
     [width, height, zoom]
   );
@@ -181,7 +184,7 @@ export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
           variant={symbols ? "default" : "outline"}
           aria-pressed={symbols}
           onClick={() => {
-            if (!symbols && zoom < 12) setScale(16);
+            if (!symbols && zoom < minSymbolScale) setScale(16);
             setSymbols(!symbols);
           }}
         >

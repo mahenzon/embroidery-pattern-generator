@@ -4,16 +4,15 @@ import { useState, useRef, useEffect } from "react";
 import { ArrowRight, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useStepSettings } from "./use-step-settings";
 import { readCrop } from "@/lib/source-image";
 import { demoSize } from "@/lib/demo-images";
-import { toast } from "sonner";
 import {
   goToStep,
   CANVAS_COUNTS,
   readSettings,
   sizeSettingsSchema,
   stitchHeight,
-  writeSession,
 } from "@/lib/pattern-state";
 
 const STITCH_VALUES = (() => {
@@ -102,25 +101,20 @@ export function SizeConfig() {
     };
   }, [source, valid, width, height]);
 
-  function navigate(step: "crop" | "colors") {
-    const settings = sizeSettingsSchema.safeParse({
+  const saveSettings = useStepSettings(
+    "patterncraft-size-settings",
+    sizeSettingsSchema.safeParse({
       width,
       height,
       canvasCount,
       canvasColor,
       embroiderCanvas,
-    });
-    if (settings.success) {
-      try {
-        writeSession({
-          "patterncraft-size-settings": JSON.stringify(settings.data),
-        });
-      } catch {
-        toast.error("Не удалось сохранить размер схемы.");
-        if (step === "colors") return;
-      }
-    } else if (step === "colors") return;
-    goToStep(step);
+    }).data,
+    "Не удалось сохранить размер схемы."
+  );
+
+  function navigate(step: "crop" | "colors") {
+    if (step === "crop" || saveSettings()) goToStep(step);
   }
   if (!source) return null;
   return (
