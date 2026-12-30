@@ -26,12 +26,40 @@ export function formatSize(
 
 const russianPlurals = new Intl.PluralRules("ru");
 
+function russianUnit(count: number, one: string, few: string, many: string) {
+  const rule = russianPlurals.select(count);
+  return rule === "one" ? one : rule === "few" ? few : many;
+}
+
 export function russianCount(
   count: number,
   one: string,
   few: string,
   many: string
 ) {
-  const rule = russianPlurals.select(count);
-  return `${count.toLocaleString("ru")} ${rule === "one" ? one : rule === "few" ? few : many}`;
+  return `${count.toLocaleString("ru")} ${russianUnit(count, one, few, many)}`;
+}
+
+export function gridUnit(
+  width: number,
+  height: number,
+  unit: "cells" | "stitches",
+  locale: Locale
+) {
+  if (locale === "en") {
+    const singular = unit === "cells" ? "cell" : "stitch";
+    return width * height === 1 ? singular : unit;
+  }
+  return unit === "cells"
+    ? russianUnit(height, "клетка", "клетки", "клеток")
+    : russianUnit(height, "крестик", "крестика", "крестиков");
+}
+
+export function formatGrid(
+  width: number,
+  height: number,
+  unit: "cells" | "stitches",
+  locale: Locale
+) {
+  return `${width} × ${height} ${gridUnit(width, height, unit, locale)}`;
 }

@@ -1,8 +1,8 @@
 import type { PatternGrid } from "../color-processor";
-import type { DmcColor } from "../dmc-colors";
+import { fabricOption, type RGB } from "../fabric";
+import type { Locale } from "../i18n/locale";
 import { symbolInk } from "../pattern-rendering";
 
-export type RGB = Pick<DmcColor, "r" | "g" | "b">;
 export type ChartSource = PatternGrid & {
   canvasCount: number;
   canvasColor: RGB;
@@ -12,14 +12,16 @@ export type ChartSource = PatternGrid & {
 // SAGA readers can truncate symbol codes to one byte. Use distinct printable
 // glyphs available in both the embedded Noto Sans and Paradise's Arial.
 const glyphs = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789+*=#%@&?!/<>$(){}~";
-export const attribution =
-  "DMC colors adapted from craft-color-codes by MakeBead (https://makebead.com/), CC BY 4.0 https://creativecommons.org/licenses/by/4.0/";
+const attribution = {
+  en: "DMC colors adapted from craft-color-codes by MakeBead",
+  ru: "Цвета DMC адаптированы по данным craft-color-codes от MakeBead",
+};
 
 function rgb({ r, g, b }: RGB) {
   return (r << 16) | (g << 8) | b;
 }
 
-export function prepareChart(source: ChartSource) {
+export function prepareChart(source: ChartSource, locale: Locale = "en") {
   const { width, height, canvasCount, canvasColor, pixelIndices, colors } =
     source;
   if (pixelIndices.length !== width * height)
@@ -65,9 +67,9 @@ export function prepareChart(source: ChartSource) {
     canvasCount,
     fabric,
     fabricName:
-      fabric === 0xfcfbf8
-        ? "White"
-        : "#" + fabric.toString(16).padStart(6, "0"),
+      fabricOption(canvasColor)?.label[locale] ??
+      "#" + fabric.toString(16).padStart(6, "0"),
+    attribution: `${attribution[locale]} (https://makebead.com/), CC BY 4.0 https://creativecommons.org/licenses/by/4.0/`,
     title: Array.from(title).slice(0, 120).join("") || "PatternCraft",
     threads,
     count,

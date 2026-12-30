@@ -1,6 +1,7 @@
 "use client";
 
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { useLanguage } from "@/components/language";
 import {
   CircleCheckIcon,
   InfoIcon,
@@ -10,8 +11,10 @@ import {
 } from "lucide-react";
 
 function Toaster(props: ToasterProps) {
+  const { t } = useLanguage();
   return (
     <Sonner
+      containerAriaLabel={t.notifications}
       theme="system"
       className="toaster group"
       icons={{
@@ -30,6 +33,7 @@ function Toaster(props: ToasterProps) {
         } as React.CSSProperties
       }
       toastOptions={{
+        closeButtonAriaLabel: t.closeNotification,
         classNames: {
           toast: "cn-toast",
         },

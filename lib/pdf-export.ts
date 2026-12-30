@@ -3,7 +3,7 @@ import { encode } from "fast-png";
 import { NOTO_SANS_REGULAR_BASE64, NOTO_SANS_BOLD_BASE64 } from "./fonts";
 import { chartSections, formatTime, PDF_TILE } from "./pattern-rendering";
 import { createPdfSymbols } from "./pdf-symbols";
-import { formatSize, type Locale } from "./i18n/locale";
+import { formatGrid, formatSize, type Locale } from "./i18n/locale";
 import { pdfMessages } from "./i18n/pdf";
 import type { PdfRequest } from "./export-file";
 
@@ -129,7 +129,11 @@ export async function renderPdf({
   const caption = partial
     ? t.partial(firstTile + 1, endTile, totalTiles)
     : t.open;
-  doc.text(`${width} × ${height} ${t.cells} · ${caption}`, margin, margin + 10);
+  doc.text(
+    `${formatGrid(width, height, "cells", locale)} · ${caption}`,
+    margin,
+    margin + 10
+  );
   pageLink(doc, t.threads, pageW - margin, margin + 4, sections.length + 2);
 
   // The pattern already is an indexed image. Preserve one sample per cell,
@@ -308,7 +312,11 @@ function drawLegend(
   doc.setFontSize(10);
   doc.setFont("NotoSans", "normal");
   doc.setTextColor(80, 60, 40);
-  doc.text(`${t.pattern}: ${width} × ${height} ${t.stitches}`, margin, yPos);
+  doc.text(
+    `${t.pattern}: ${formatGrid(width, height, "stitches", locale)}`,
+    margin,
+    yPos
+  );
   yPos += 5;
   doc.text(
     `${t.size(cc)}: ${formatSize(width, height, cc, locale)}`,

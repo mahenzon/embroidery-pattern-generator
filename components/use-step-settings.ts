@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect } from "react";
 import { toast } from "sonner";
+import { toastMessage } from "./language";
 import { readSession, writeSession } from "@/lib/pattern-state";
 
 // Keep valid edits in the tab even when browser navigation bypasses the
@@ -9,7 +10,7 @@ import { readSession, writeSession } from "@/lib/pattern-state";
 export function useStepSettings(
   key: string,
   settings: object | undefined,
-  errorMessage: string
+  step: "size" | "palette"
 ) {
   const value = JSON.stringify(settings);
   const save = useCallback(() => {
@@ -18,10 +19,13 @@ export function useStepSettings(
       if (readSession(key) !== value) writeSession({ [key]: value });
       return true;
     } catch {
-      toast.error(errorMessage, { id: key });
+      toast.error(
+        toastMessage((t) => t[step].saveError),
+        { id: key }
+      );
       return false;
     }
-  }, [key, value, errorMessage]);
+  }, [key, value, step]);
 
   useEffect(() => {
     save();

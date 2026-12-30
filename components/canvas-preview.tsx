@@ -5,7 +5,7 @@ import { useLanguage } from "./language";
 import { useCallback, useState, type ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { RGB } from "@/lib/native/chart";
+import type { RGB } from "@/lib/fabric";
 
 // A browser can refuse a canvas or reclaim it under memory pressure.
 // Retry just the drawing surface, keeping the computed chart and exports.

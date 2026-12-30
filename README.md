@@ -14,8 +14,11 @@ languages without losing your edits. The choice stays in the URL as
 `?lang=en` or `?lang=ru` across navigation and reloads. Open the plain site
 address to use browser detection again.
 
-The editor and PDF use the selected language. DMC thread names keep the
-English catalog spelling so you can look up the same shades in either language.
+The editor, notifications and PDF use the selected language. SAGA and
+Paradise files also use it for fabric colors, credits and example titles.
+DMC thread names keep the English catalog spelling so you can look up the
+same shades in either language. The installed app and its shortcuts open
+in the language used for installation.
 
 ## Install and use offline
 

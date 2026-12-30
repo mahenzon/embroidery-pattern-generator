@@ -26,14 +26,25 @@
     <a href="/">Open editor</a>
     <script>
       const statusText = document.querySelector("p");
-      const russian = [navigator.language, ...(navigator.languages ?? [])].some(
-        (lang) => /^ru(?:-|$)/i.test(lang)
-      );
+      const link = document.querySelector("a");
+      const params = new URLSearchParams(location.search);
+      const language = params.get("lang");
+      const target = new URL(link.href);
+      if (params.get("snapshot") === "1")
+        target.searchParams.set("snapshot", "1");
+      if (language === "en" || language === "ru")
+        target.searchParams.set("lang", language);
+      link.href = target.href;
+      const russian = target.searchParams.has("lang")
+        ? language === "ru"
+        : [navigator.language, ...(navigator.languages ?? [])].some((lang) =>
+            /^ru(?:-|$)/i.test(lang)
+          );
       if (russian) {
         document.documentElement.lang = "ru";
         statusText.textContent =
           "Загружаем редактор и примеры для работы без сети…";
-        document.querySelector("a").textContent = "Открыть редактор";
+        link.textContent = "Открыть редактор";
       }
       async function openEditor() {
         if (!navigator.serviceWorker) {
@@ -56,8 +67,7 @@
           });
         }
         await navigator.serviceWorker.ready;
-        const snapshot = new URLSearchParams(location.search).get("snapshot");
-        location.replace(snapshot === "1" ? "/?snapshot=1" : "/");
+        location.replace(target.href);
       }
       function failed() {
         statusText.textContent = russian

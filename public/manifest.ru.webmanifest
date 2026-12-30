@@ -4,7 +4,7 @@
   "description": "Схемы для вышивки крестиком из фото с палитрой DMC. Работает без сети.",
   "lang": "ru",
   "id": "./",
-  "start_url": "./",
+  "start_url": "./?lang=ru",
   "scope": "./",
   "display": "standalone",
   "theme_color": "#fcf9f4",
@@ -28,7 +28,7 @@
     }
   ],
   "shortcuts": [
-    { "name": "Загрузить изображение", "url": "./upload/" },
-    { "name": "Демо-картинки", "url": "./upload/?tab=demo" }
+    { "name": "Загрузить изображение", "url": "./upload/?lang=ru" },
+    { "name": "Демо-картинки", "url": "./upload/?tab=demo&lang=ru" }
   ]
 }

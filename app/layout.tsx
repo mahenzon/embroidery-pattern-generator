@@ -90,8 +90,8 @@ export default function RootLayout({
               </span>
             </div>
           </footer>
+          <Toaster richColors position="top-right" />
         </LanguageProvider>
-        <Toaster richColors position="top-right" />
       </body>
     </html>
   );

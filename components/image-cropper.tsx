@@ -1,6 +1,6 @@
 "use client";
 
-import { useLanguage } from "./language";
+import { toastMessage, useLanguage } from "./language";
 
 import { useEffect, useState } from "react";
 import Cropper, { type Area } from "react-easy-crop";
@@ -73,7 +73,7 @@ export function ImageCropper() {
   function apply() {
     const area = cropSchema.safeParse({ ...pixels, preset });
     if (!area.success) {
-      toast.error(t.crop.tooSmall);
+      toast.error(toastMessage((t) => t.crop.tooSmall));
       return;
     }
     try {
@@ -82,7 +82,7 @@ export function ImageCropper() {
       });
       goToStep("size");
     } catch {
-      toast.error(t.crop.saveError);
+      toast.error(toastMessage((t) => t.crop.saveError));
     }
   }
 
@@ -130,7 +130,7 @@ export function ImageCropper() {
           mediaProps={{
             alt: t.crop.source,
             onError: () => {
-              toast.error(t.crop.expired);
+              toast.error(toastMessage((t) => t.crop.expired));
               goToStep("upload", "replace");
             },
           }}

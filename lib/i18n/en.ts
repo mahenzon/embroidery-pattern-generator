@@ -2,6 +2,11 @@ export const en = {
   description:
     "Create cross-stitch patterns from your photos with DMC thread colors.",
   language: "Language",
+  notifications: "Notifications",
+  closeNotification: "Dismiss notification",
+  notFound: "Page not found",
+  pageError: "Couldn’t open this page.",
+  goHome: "Back to home",
   credit: "Color data from",
   back: "Back",
   next: "Next",
@@ -9,7 +14,6 @@ export const en = {
   stitches: (count: number) =>
     `${count.toLocaleString("en")} ${count === 1 ? "stitch" : "stitches"}`,
   shortCount: (count: number) => `${count.toLocaleString("en")} sts`,
-  cells: (width: number, height: number) => `${width} × ${height} cells`,
   home: {
     title: "Cross-stitch patterns",
     emphasis: "from your photos",
@@ -94,7 +98,6 @@ export const en = {
     },
     all: "All",
     filters: "Example categories",
-    stitches: "stitches",
     colors: (count: number) => `${count} ${count === 1 ? "color" : "colors"}`,
     errors: {
       demo: "Couldn’t load the example. Try again.",
@@ -145,12 +148,6 @@ export const en = {
     apply: "Apply",
   },
   size: {
-    fabric: {
-      white: "White",
-      cream: "Cream",
-      gray: "Light gray",
-      natural: "Natural",
-    },
     saveError: "Couldn’t save the pattern size.",
     title: "Pattern size",
     preview: "Pattern size preview before thread matching",

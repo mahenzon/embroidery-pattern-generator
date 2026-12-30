@@ -131,20 +131,18 @@ const russian = JSON.parse(
   await readFile(path.join(output, "manifest.ru.webmanifest"), "utf8")
 );
 assert.equal(russian.lang, "ru");
-for (const key of ["scope", "start_url", "id", "icons", "display"])
+for (const key of ["scope", "id", "icons", "display"])
   assert.deepEqual(russian[key], manifest[key]);
-assert.deepEqual(
-  russian.shortcuts.map((item) => item.url),
-  manifest.shortcuts.map((item) => item.url)
-);
 assert.equal(manifest.display, "standalone");
-for (const key of ["scope", "start_url", "id"])
-  assert.equal(manifest[key], "./");
-assert.deepEqual(
-  manifest.shortcuts.map((shortcut) => shortcut.url).sort(),
-  ["./upload/", "./upload/?tab=demo"],
-  "App shortcuts must open the exported editor within the Pages scope"
-);
+for (const key of ["scope", "id"]) assert.equal(manifest[key], "./");
+for (const { lang, start_url, shortcuts } of [manifest, russian]) {
+  assert.equal(start_url, `./?lang=${lang}`);
+  assert.deepEqual(
+    shortcuts.map((shortcut) => shortcut.url).sort(),
+    [`./upload/?lang=${lang}`, `./upload/?tab=demo&lang=${lang}`],
+    "App shortcuts must open the editor in the installation language"
+  );
+}
 for (const key of [
   "./",
   "upload/",

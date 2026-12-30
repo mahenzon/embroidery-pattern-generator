@@ -1,13 +1,13 @@
 "use client";
 
-import { useLanguage } from "./language";
+import { toastMessage, useLanguage } from "./language";
 
 import { useState, type Ref } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { PatternGrid } from "@/lib/color-processor";
-import type { RGB } from "@/lib/native/chart";
+import type { RGB } from "@/lib/fabric";
 import { getDemoImageById } from "@/lib/demo-images";
 import { readSession } from "@/lib/pattern-state";
 import { chartTiles, getRenderScale, PDF_TILE } from "@/lib/pattern-rendering";
@@ -56,7 +56,7 @@ export function PatternDownloads({
   async function download(format: Format) {
     if (exporting) return;
     if (format === "SAGA" && !globalThis.crypto?.subtle) {
-      toast.error(t.download.https);
+      toast.error(toastMessage((t) => t.download.https));
       return;
     }
     const title =
@@ -67,7 +67,7 @@ export function PatternDownloads({
           readSession("patterncraft-image-name") ??
           "")
         : "";
-    const id = toast.loading(t.download.preparing(format));
+    const id = toast.loading(toastMessage((t) => t.download.preparing(format)));
     setExporting(format);
     try {
       const data = {
@@ -93,6 +93,7 @@ export function PatternDownloads({
       } else
         await downloadChart({
           format,
+          locale,
           source: {
             ...data,
             canvasColor,
@@ -100,13 +101,18 @@ export function PatternDownloads({
           },
         });
       toast.success(
-        format === "PDF" && parts > 1
-          ? `${t.download.pdfReady} ${t.download.sections(first + 1, end, total)}`
-          : t.download.ready(format),
+        toastMessage((t) =>
+          format === "PDF" && parts > 1
+            ? `${t.download.pdfReady} ${t.download.sections(first + 1, end, total)}`
+            : t.download.ready(format)
+        ),
         { id }
       );
     } catch {
-      toast.error(t.download.error(format), { id });
+      toast.error(
+        toastMessage((t) => t.download.error(format)),
+        { id }
+      );
     } finally {
       setExporting(null);
     }

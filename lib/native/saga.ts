@@ -1,5 +1,5 @@
 import { Zip, ZipDeflate } from "fflate";
-import { attribution, type Chart } from "./chart";
+import type { Chart } from "./chart";
 import { notoLicense } from "./noto-license";
 
 const utf8 = new TextEncoder();
@@ -25,7 +25,14 @@ function calculator({ threads }: Chart) {
 
 // SAGA expects sibling XML fragments, including the .xml reference to the
 // packaged .xpub hoop and the historical spelling of "beetwen".
-function hoops({ threads, canvasCount, fabric, fabricName, title }: Chart) {
+function hoops({
+  threads,
+  canvasCount,
+  fabric,
+  fabricName,
+  title,
+  attribution,
+}: Chart) {
   const colors = threads.map(
     ({ code, name, rgb, ink, symbol }, id) =>
       `<color ColorUID="${id}" Font="_NotoSans" Unicode="${hex(symbol, 4)}" BlendsCount="0" SymbolColor="${hex(ink)}" threads_full="2" threads_half="2" threads_quarter="2" threads_back="2" threads_french="2" threads_petite="2" threads_special="2" threads_straight="2">

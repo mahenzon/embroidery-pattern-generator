@@ -1,6 +1,6 @@
 "use client";
 
-import { useLanguage } from "./language";
+import { toastMessage, useLanguage } from "./language";
 
 import { useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { ChartViewport } from "./chart-viewport";
 import { PatternDownloads } from "./pattern-downloads";
 import type { ProcessResult } from "@/lib/color-processor";
-import type { RGB } from "@/lib/native/chart";
+import type { RGB } from "@/lib/fabric";
 import { goToStep, readSession, writeSession } from "@/lib/pattern-state";
 import { formatSize } from "@/lib/i18n/locale";
 import { formatTime, symbolInk } from "@/lib/pattern-rendering";
@@ -128,7 +128,7 @@ export function PatternPreview({
                         "patterncraft-preview-speed": e.target.value,
                       });
                     } catch {
-                      toast.error(t.preview.speedError);
+                      toast.error(toastMessage((t) => t.preview.speedError));
                     }
                   }
                 }}

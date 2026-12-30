@@ -1,6 +1,7 @@
 "use client";
 
 import { useLanguage } from "./language";
+import { formatGrid } from "@/lib/i18n/locale";
 
 import { memo, useEffect } from "react";
 import { usePaletteHistory } from "./use-palette-history";
@@ -84,7 +85,7 @@ export function PaletteConfig({
   source: CropSource;
   preview: boolean;
 }) {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const detailDefault = source?.demo
     ? DEMO_MIN_STITCHES
     : defaults.detailThreshold;
@@ -123,7 +124,7 @@ export function PaletteConfig({
   const saveSettings = useStepSettings(
     "patterncraft-palette-settings",
     size && paletteSettingsSchema.safeParse(settings).data,
-    t.palette.saveError
+    "palette"
   );
 
   function navigate(step: "size" | "preview") {
@@ -219,7 +220,7 @@ export function PaletteConfig({
             className="flex flex-wrap justify-between gap-2 text-sm tabular-nums"
             aria-live="polite"
           >
-            <span>{t.cells(size.width, size.height)}</span>
+            <span>{formatGrid(size.width, size.height, "cells", locale)}</span>
             {canPreview && <strong>{t.stitches(stitches)}</strong>}
           </div>
           {!failed && !busy && !stitches && (

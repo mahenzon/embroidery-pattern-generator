@@ -4,6 +4,8 @@ import test from "node:test";
 import { inflateSync } from "node:zlib";
 import { unzipSync } from "fflate";
 import { DMC_COLORS } from "./dmc-colors";
+import { CANVAS_COLORS } from "./fabric";
+import type { Locale } from "./i18n/locale";
 import { prepareChart, type ChartSource } from "./native/chart";
 import { exportChart } from "./native/export";
 
@@ -27,8 +29,8 @@ const source: ChartSource = {
 };
 
 // Check the serialized bytes independently of the writers and browser APIs.
-async function readDize(source: ChartSource) {
-  const blob = await exportChart({ format: "Paradise", source });
+async function readDize(source: ChartSource, locale?: Locale) {
+  const blob = await exportChart({ format: "Paradise", source, locale });
   const bytes = Buffer.from(await blob.arrayBuffer());
   assert.equal(bytes.subarray(0, 8).toString("hex"), "44495a4500030002");
   const blocks: Buffer[] = [];
@@ -64,8 +66,8 @@ async function readDize(source: ChartSource) {
   return blocks;
 }
 
-async function readSaga(source: ChartSource) {
-  const blob = await exportChart({ format: "SAGA", source });
+async function readSaga(source: ChartSource, locale?: Locale) {
+  const blob = await exportChart({ format: "SAGA", source, locale });
   const files = unzipSync(new Uint8Array(await blob.arrayBuffer()));
   assert.ok(files["_NotoSans.ttf"].length > 1000);
   assert.match(
@@ -86,6 +88,26 @@ async function readSaga(source: ChartSource) {
   }
   return { info: xml("info"), hoops: xml("hoops"), blocks: xml("hoop_0") };
 }
+
+test("native downloads localize fabric and attribution while keeping DMC identifiers", async () => {
+  for (const locale of ["en", "ru"] as const) {
+    const credit = locale === "ru" ? "Цвета DMC" : "DMC colors";
+    for (const canvasColor of CANVAS_COLORS) {
+      const input = { ...source, canvasColor };
+      const { hoops } = await readSaga(input, locale);
+      const [, cloth, info] = await readDize(input, locale);
+      assert.ok(
+        hoops.includes(`canva_color_name="${canvasColor.label[locale]}"`)
+      );
+      assert.ok(hoops.includes(credit));
+      assert.ok(hoops.includes('ColorId="Blanc"'));
+      assert.ok(cloth.includes(Buffer.from(canvasColor.label[locale])));
+      assert.ok(info.includes(Buffer.from(credit)));
+    }
+  }
+  assert.equal(prepareChart(source).fabricName, "White");
+  assert.equal(prepareChart(source, "ru").fabricName, "Белый");
+});
 
 test("Paradise preserves the cloth, UTF-8 title, material IDs and full crosses", async () => {
   const [header, cloth, info, threads, crosses] = await readDize(source);

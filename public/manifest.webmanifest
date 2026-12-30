@@ -4,7 +4,7 @@
   "description": "Create cross-stitch patterns from your photos with DMC thread colors. Works offline.",
   "lang": "en",
   "id": "./",
-  "start_url": "./",
+  "start_url": "./?lang=en",
   "scope": "./",
   "display": "standalone",
   "theme_color": "#fcf9f4",
@@ -28,7 +28,7 @@
     }
   ],
   "shortcuts": [
-    { "name": "Upload an image", "url": "./upload/" },
-    { "name": "Examples", "url": "./upload/?tab=demo" }
+    { "name": "Upload an image", "url": "./upload/?lang=en" },
+    { "name": "Examples", "url": "./upload/?tab=demo&lang=en" }
   ]
 }

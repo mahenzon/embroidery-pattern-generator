@@ -78,6 +78,18 @@ export function useLanguage() {
   return { locale, t: messages[locale] };
 }
 
+// Sonner can outlive the action that created a toast. Resolve the message
+// where it's displayed so it also updates during an upload or export.
+type Message = (t: typeof en) => string;
+
+function LocalizedText({ text }: { text: Message }) {
+  return text(useLanguage().t);
+}
+
+export function toastMessage(text: Message) {
+  return <LocalizedText text={text} />;
+}
+
 function chooseLanguage(locale: Locale) {
   const url = new URL(window.location.href);
   url.searchParams.set("lang", locale);

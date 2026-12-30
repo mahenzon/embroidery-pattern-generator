@@ -1,5 +1,5 @@
 import { zlibSync } from "fflate";
-import { attribution, type Chart } from "./chart";
+import type { Chart } from "./chart";
 
 const utf8 = new TextEncoder();
 const mask = utf8.encode("CrossStitchParadise");
@@ -97,6 +97,7 @@ export function writeParadise(chart: Chart): Blob {
     canvasCount,
     fabric,
     fabricName,
+    attribution,
     threads,
     count,
     title,

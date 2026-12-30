@@ -1,9 +1,48 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { browserLocale, formatSize, languageOverride } from "./i18n/locale";
+import {
+  browserLocale,
+  formatGrid,
+  formatSize,
+  languageOverride,
+} from "./i18n/locale";
 import { en } from "./i18n/en";
 import { ru } from "./i18n/ru";
 import { pdfMessages } from "./i18n/pdf";
+import { demoImages } from "./demo-images";
+import { CANVAS_COLORS } from "./fabric";
+
+test("English and Russian have matching, translated labels including lists and templates", () => {
+  function checkPair(english: unknown, russian: unknown, path: string) {
+    if (english && typeof english === "object") {
+      assert.ok(russian && typeof russian === "object", path);
+      assert.deepEqual(
+        Object.keys(english).sort(),
+        Object.keys(russian).sort(),
+        path
+      );
+      for (const [key, value] of Object.entries(english)) {
+        checkPair(value, Reflect.get(russian, key), `${path}.${key}`);
+      }
+      return;
+    }
+
+    // Numeric placeholders keep the language check independent of user input.
+    const sample = (value: unknown) =>
+      typeof value === "function" ? value(1, 2, 3) : value;
+    const original = sample(english);
+    const translated = sample(russian);
+    assert.match(original, /[a-z]/i, path);
+    assert.doesNotMatch(original, /\p{Script=Cyrillic}/u, path);
+    assert.match(translated, /\p{Script=Cyrillic}/u, path);
+  }
+
+  checkPair(en, ru, "editor");
+  checkPair(pdfMessages.en, pdfMessages.ru, "pdf");
+  for (const { id, title } of demoImages) checkPair(title.en, title.ru, id);
+  for (const { label } of CANVAS_COLORS)
+    checkPair(label.en, label.ru, label.en);
+});
 
 test("browser detection accepts regional language tags and falls back to English", () => {
   assert.equal(browserLocale([]), "en");
@@ -35,4 +74,15 @@ test("fabric measurements and stitch counts use the selected language", () => {
   assert.equal(ru.upload.colors(7), "7 цветов");
   assert.equal(pdfMessages.en.section(4, 6), "Section 4 of 6");
   assert.equal(pdfMessages.ru.section(4, 6), "Фрагмент 4 из 6");
+  assert.equal(pdfMessages.en.speed(1), "Stitching speed: 1 stitch per hour");
+  assert.equal(pdfMessages.ru.size(18), "Размер на канве 18-го каунта");
+});
+
+test("grid labels agree with the final dimension in Russian", () => {
+  assert.equal(formatGrid(1, 1, "cells", "en"), "1 × 1 cell");
+  assert.equal(formatGrid(72, 54, "stitches", "en"), "72 × 54 stitches");
+  assert.equal(formatGrid(137, 103, "cells", "ru"), "137 × 103 клетки");
+  assert.equal(formatGrid(72, 54, "stitches", "ru"), "72 × 54 крестика");
+  assert.equal(formatGrid(40, 21, "cells", "ru"), "40 × 21 клетка");
+  assert.equal(formatGrid(40, 11, "stitches", "ru"), "40 × 11 крестиков");
 });

@@ -11,6 +11,7 @@ import { useStepSettings } from "./use-step-settings";
 import type { CropSource } from "@/lib/source-image";
 import { formatSize } from "@/lib/i18n/locale";
 import { demoSize } from "@/lib/demo-images";
+import { CANVAS_COLORS, fabricOption } from "@/lib/fabric";
 import {
   goToStep,
   CANVAS_COUNTS,
@@ -26,20 +27,6 @@ import {
   widthStops,
 } from "@/lib/stitch-width";
 
-interface CanvasColorOption {
-  label: "white" | "cream" | "gray" | "natural";
-  r: number;
-  g: number;
-  b: number;
-}
-
-const CANVAS_COLORS: CanvasColorOption[] = [
-  { label: "white", r: 252, g: 251, b: 248 },
-  { label: "cream", r: 248, g: 243, b: 227 },
-  { label: "gray", r: 225, g: 225, b: 225 },
-  { label: "natural", r: 240, g: 234, b: 218 },
-];
-
 export function SizeConfig({ source }: { source: CropSource }) {
   const { t, locale } = useLanguage();
   const [saved] = useState(() =>
@@ -52,13 +39,7 @@ export function SizeConfig({ source }: { source: CropSource }) {
     saved?.canvasCount ?? 18
   );
   const [canvasColor, setCanvasColor] = useState(
-    () =>
-      CANVAS_COLORS.find(
-        (c) =>
-          c.r === saved?.canvasColor.r &&
-          c.g === saved.canvasColor.g &&
-          c.b === saved.canvasColor.b
-      ) ?? CANVAS_COLORS[0]
+    () => (saved && fabricOption(saved.canvasColor)) ?? CANVAS_COLORS[0]
   );
   const [embroiderCanvas, setEmbroiderCanvas] = useState(
     saved?.embroiderCanvas ?? false
@@ -128,7 +109,7 @@ export function SizeConfig({ source }: { source: CropSource }) {
       canvasColor,
       embroiderCanvas,
     }).data,
-    t.size.saveError
+    "size"
   );
 
   function navigate(step: "crop" | "colors") {
@@ -356,7 +337,7 @@ export function SizeConfig({ source }: { source: CropSource }) {
             <div className="grid grid-cols-2 gap-2">
               {CANVAS_COLORS.map((c) => (
                 <Button
-                  key={c.label}
+                  key={c.label.en}
                   size="sm"
                   className="min-w-0 justify-start gap-1 px-1.5 text-xs whitespace-normal min-[380px]:gap-2 min-[380px]:px-2 min-[380px]:text-sm"
                   aria-pressed={c === canvasColor}
@@ -367,7 +348,7 @@ export function SizeConfig({ source }: { source: CropSource }) {
                     className="size-4 shrink-0 rounded-full border border-black/15"
                     style={{ backgroundColor: `rgb(${c.r},${c.g},${c.b})` }}
                   />
-                  {t.size.fabric[c.label]}
+                  {c.label[locale]}
                 </Button>
               ))}
             </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useLanguage } from "./language";
+import { toastMessage, useLanguage } from "./language";
 
 import { useEffect, useRef, useState } from "react";
 import { goToStep } from "@/lib/pattern-state";
@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { demoImages, demoSize, type DemoImage } from "@/lib/demo-images";
+import { gridUnit } from "@/lib/i18n/locale";
 import {
   ImageSourceError,
   prepareSource,
@@ -31,7 +32,7 @@ const modeClasses =
 const categories = [null, ...new Set(demoImages.map((img) => img.category))];
 
 function DemoDetails({ demo }: { demo: DemoImage }) {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const { width, height } = demoSize(demo);
   const count = demo.threads.length;
   return (
@@ -41,7 +42,10 @@ function DemoDetails({ demo }: { demo: DemoImage }) {
     >
       <span className="text-muted-foreground">
         {width} × {height}
-        <span className="sr-only"> {t.upload.stitches}</span>
+        <span className="sr-only">
+          {" "}
+          {gridUnit(width, height, "stitches", locale)}
+        </span>
       </span>
       <span className="font-semibold text-primary">
         {t.upload.colors(count)}
@@ -115,7 +119,7 @@ export function ImageUpload({
       if (selection.current !== id) return;
       const code = cause instanceof ImageSourceError ? cause.code : "failed";
       setError(code);
-      toast.error(t.upload.errors[code]);
+      toast.error(toastMessage((t) => t.upload.errors[code]));
       setBusy(null);
     } finally {
       if (src) releaseSource(src);

@@ -4,13 +4,17 @@ import { russianCount } from "./locale";
 export const ru: typeof en = {
   description: "Создавайте схемы для вышивки крестиком из фото с палитрой DMC.",
   language: "Язык",
+  notifications: "Уведомления",
+  closeNotification: "Закрыть уведомление",
+  notFound: "Страница не найдена",
+  pageError: "Не удалось открыть страницу.",
+  goHome: "На главную",
   credit: "Цвета по данным",
   back: "Назад",
   next: "Далее",
   retry: "Повторить",
   stitches: (count) => russianCount(count, "крестик", "крестика", "крестиков"),
   shortCount: (count) => `${count.toLocaleString("ru")} кр.`,
-  cells: (width, height) => `${width} × ${height} клеток`,
   home: {
     title: "Схема вышивки",
     emphasis: "из вашего фото",
@@ -93,7 +97,6 @@ export const ru: typeof en = {
     },
     all: "Все",
     filters: "Категории примеров",
-    stitches: "крестиков",
     colors: (count) => russianCount(count, "цвет", "цвета", "цветов"),
     errors: {
       demo: "Не удалось загрузить пример. Повторите попытку.",
@@ -144,12 +147,6 @@ export const ru: typeof en = {
     apply: "Применить",
   },
   size: {
-    fabric: {
-      white: "Белый",
-      cream: "Кремовый",
-      gray: "Светло-серый",
-      natural: "Натуральный",
-    },
     saveError: "Не удалось сохранить размер схемы.",
     title: "Размер схемы",
     preview: "Предварительный размер схемы без подбора ниток",
@@ -159,7 +156,7 @@ export const ru: typeof en = {
     failed:
       "Не удалось открыть кадр. Повторите попытку или выберите другое фото.",
     dimensions: "Клеток в схеме",
-    finished: (count) => `На канве ${count} ct`,
+    finished: (count) => `На канве ${count}-го каунта`,
     width: "Ширина схемы, крестиков",
     narrow:
       "Кадр слишком узкий. Вернитесь к кадрированию и выберите более широкий фрагмент.",
@@ -175,7 +172,7 @@ export const ru: typeof en = {
     countHelp:
       "Число клеток в дюйме (2,54 см). Чем оно выше, тем меньше вышивка.",
     color: "Цвет канвы",
-    stitchBackground: "Вышивать канву",
+    stitchBackground: "Вышивать фон",
     include: "Светлый фон будет вышит. Прозрачные клетки останутся пустыми.",
     exclude:
       "Светлый фон у краёв останется пустым. Белые детали внутри рисунка сохранятся.",
@@ -226,7 +223,7 @@ export const ru: typeof en = {
   },
   preview: {
     title: "Готовая схема",
-    fabric: (count) => `Канва ${count} ct`,
+    fabric: (count) => `Каунт канвы — ${count}`,
     speed: "Скорость, кр./час",
     speedError: "Не удалось запомнить скорость.",
     invalid:

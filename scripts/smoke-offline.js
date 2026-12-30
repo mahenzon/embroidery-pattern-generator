@@ -33,7 +33,7 @@ async (page) => {
     };
   });
   expect(manifest.standalone && manifest.icons && manifest.fits, "Invalid manifest, icons or phone layout");
-  expect(manifest.scope === origin + "/" && manifest.start === manifest.scope, "Invalid app scope");
+  expect(manifest.scope === origin + "/" && manifest.start === manifest.scope + "?lang=ru", "Invalid app scope or launch language");
   await button("Закрыть").click();
   const context = page.context();
   const workerErrors = [];
@@ -47,7 +47,6 @@ async (page) => {
   await context.setOffline(true);
   try {
     await page.goto(manifest.start);
-    await button("Русский").click();
     await button("Без сети").waitFor();
     expect(await page.evaluate(() => !navigator.onLine), "Browser is still online");
     await page.getByLabel("Сравнить оригинал и вышивку").waitFor();

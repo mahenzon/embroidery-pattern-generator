@@ -79,7 +79,7 @@ async (page) => {
     assert((await width.inputValue()) === "137", "Reload lost the edited width");
     assert((await button("16").getAttribute("aria-pressed")) === "true", "Reload lost the fabric count");
     await button("Далее").click();
-    await page.getByText("137 × 103 клеток").waitFor();
+    await page.getByText("137 × 103 клетки").waitFor();
     await button("Расширенные настройки").click();
     await page.getByLabel("Количество цветов DMC").press("Home");
     await page.getByText("Цвета DMC (1)").waitFor();
@@ -96,7 +96,7 @@ async (page) => {
     assert(await button("Далее").isDisabled(), "Empty chart can be exported");
     await button("Сбросить настройки").click();
     await button("Далее").click();
-    await page.getByText("Канва 16 ct").waitFor();
+    await page.getByText("Каунт канвы — 16").waitFor();
     await button("Символы").click();
     const viewport = page.getByRole("region", { name: "Прокрутка схемы" });
     await page.waitForFunction(() => {

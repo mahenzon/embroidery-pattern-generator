@@ -14,6 +14,8 @@ async (page) => {
     check(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Horizontal overflow");
     const manifest = await tab.locator('link[rel="manifest"]').getAttribute("href");
     check(manifest.endsWith(code === "ru" ? "/manifest.ru.webmanifest" : "/manifest.webmanifest"), "Wrong install language");
+    const notifications = code === "ru" ? "Уведомления" : "Notifications";
+    await tab.locator('section[aria-label^="' + notifications + '"]').waitFor({ state: "attached" });
   };
   tab.on("pageerror", error => errors.push(error.message));
   try {
@@ -39,10 +41,24 @@ async (page) => {
     await tab.getByRole("link", { name: "Попробовать пример" }).waitFor();
     await button("English").click();
     await locale("en");
+    await button("Install").click();
+    await tab.getByRole("dialog", { name: "Install PatternCraft" }).waitFor();
+    await button("Close").click();
     await tab.getByRole("link", { name: "Try an example" }).click();
     check(new URL(tab.url()).searchParams.get("lang") === "en", "Lost the manual choice on navigation");
     await button("Choose Robot").waitFor();
     await locale("en");
+    await button("Upload").click();
+    await tab.locator('input[type="file"]').setInputFiles({
+      name: "broken.png", mimeType: "image/png", buffer: Buffer.from("invalid"),
+    });
+    const toast = tab.locator("[data-sonner-toast] [data-title]");
+    await toast.filter({ hasText: "Unrecognized image format" }).waitFor();
+    await button("Русский").click();
+    await tab.locator("#image-error").filter({ hasText: "Не удалось распознать изображение" }).waitFor();
+    await toast.filter({ hasText: "Не удалось распознать изображение" }).waitFor();
+    await button("English").click();
+    await button("Examples").click();
     await button("Cities and tech").click();
     await button("Русский").click();
     await locale("ru");
@@ -58,11 +74,14 @@ async (page) => {
     await button("Reset").click();
     await button("Apply").click();
     const width = tab.getByRole("textbox");
+    await button("Cream").click();
     await width.fill("137");
     await button("Русский").click();
     await locale("ru");
     check((await width.inputValue()) === "137", "Lost the edited width");
+    check(await button("Кремовый").getAttribute("aria-pressed") === "true", "Lost the fabric selection");
     await button("Далее").click();
+    await tab.getByText("137 × 103 клетки").waitFor();
     await button("Расширенные настройки").click();
     await button("English").click();
     await locale("en");
@@ -83,6 +102,18 @@ async (page) => {
     await tab.getByRole("link", { name: "PatternCraft", exact: true }).click();
     await tab.getByRole("link", { name: "Загрузить изображение" }).waitFor();
     await locale("ru");
+    if (snapshot) {
+      await tab.goto("http://localhost:8080/offline-preview/404.html?lang=ru");
+      await tab.getByRole("heading", { name: "Страница не найдена" }).waitFor();
+      await button("English").click();
+      await tab.getByRole("heading", { name: "Page not found" }).waitFor();
+      const link = tab.getByRole("link", { name: "Back to home" });
+      check(await link.getAttribute("href") === "/?lang=en", "Lost the language on the 404 page");
+      await tab.goto("http://localhost:8080/offline-preview/open.html?snapshot=1&lang=en");
+      await tab.getByRole("link", { name: "Upload an image" }).waitFor();
+      await locale("en");
+      check(new URL(tab.url()).searchParams.get("lang") === "en", "Offline launcher ignored the override");
+    }
     check(!errors.length, errors.join("\n"));
     return "Browser detection, overrides, navigation, editor state, mobile layout and PDF languages passed";
   } finally {
