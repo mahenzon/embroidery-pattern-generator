@@ -3,12 +3,19 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import { Eye, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
+import { Eye, Maximize2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  chartOffset,
+  pickStitch,
+  revealStitch,
+  type Cell,
+} from "@/lib/chart-inspection";
 import type { ProcessResult } from "@/lib/color-processor";
 import {
   getFitScale,
@@ -34,6 +41,10 @@ export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
   const [dimensions, setDimensions] = useState({ width: 1, height: 1 });
   const [manual, setManual] = useState<number | null>(null);
   const [symbols, setSymbols] = useState(false);
+  const [selected, setSelected] = useState<Cell | null>(null);
+  const thread = selected
+    ? colors[pixelIndices[selected.y * width + selected.x]].dmc
+    : null;
   const fit = getFitScale(
     width,
     height,
@@ -60,18 +71,20 @@ export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
       center.current =
         scale === null
           ? { x: width / 2, y: height / 2 }
-          : {
-              x:
-                Math.min(width / 2, el.clientWidth / (2 * zoom)) +
-                el.scrollLeft / zoom,
-              y:
-                Math.min(height / 2, el.clientHeight / (2 * zoom)) +
-                el.scrollTop / zoom,
-            };
+          : selected
+            ? { x: selected.x + 0.5, y: selected.y + 0.5 }
+            : {
+                x:
+                  Math.min(width / 2, el.clientWidth / (2 * zoom)) +
+                  el.scrollLeft / zoom,
+                y:
+                  Math.min(height / 2, el.clientHeight / (2 * zoom)) +
+                  el.scrollTop / zoom,
+              };
       setManual(scale);
       if (scale === null || scale < minSymbolScale) setSymbols(false);
     },
-    [width, height, zoom]
+    [width, height, zoom, selected]
   );
 
   const changeZoom = useCallback(
@@ -104,6 +117,16 @@ export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
     );
   }, [zoom]);
 
+  // Keep the selected cell in view after geometry changes without panning
+  // on a pointer selection or disturbing ordinary scrolling.
+  const revealSelection = useEffectEvent(() => {
+    const el = viewport.current!;
+    if (selected) el.scrollTo(revealStitch(el, selected, zoom));
+  });
+  useLayoutEffect(() => {
+    revealSelection();
+  }, [dimensions, zoom]);
+
   useLayoutEffect(() => {
     const el = viewport.current!;
     const output = canvas.current!;
@@ -118,8 +141,7 @@ export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
     const paint = symbols ? canvasSymbolPainter(ctx, colors, zoom) : null;
     // A single viewport-sized raster keeps the symbols sharp at any zoom.
     function draw() {
-      const left = el.scrollLeft - Math.max(0, (w - width * zoom) / 2);
-      const top = el.scrollTop - Math.max(0, (h - height * zoom) / 2);
+      const { left, top } = chartOffset(el, { width, height }, zoom);
       ctx.clearRect(0, 0, w, h);
       ctx.drawImage(bitmap, -left, -top, width * zoom, height * zoom);
       if (!paint) return;
@@ -147,11 +169,12 @@ export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
 
   return (
     <section className="min-w-0 overflow-hidden rounded-2xl border bg-card">
-      <div className="flex flex-wrap items-center gap-1 border-b p-2">
+      <div className="flex flex-wrap items-center gap-0.5 border-b p-1 sm:gap-1 sm:p-2">
         <Button
           variant="ghost"
           size="icon-sm"
           aria-label="Отдалить"
+          title="Отдалить"
           disabled={zoom <= fit}
           onClick={() => changeZoom(-1)}
         >
@@ -161,6 +184,7 @@ export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
           variant="ghost"
           size="icon-sm"
           aria-label="Приблизить"
+          title="Приблизить"
           disabled={zoom >= 40}
           onClick={() => changeZoom(1)}
         >
@@ -179,7 +203,7 @@ export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
           {Math.round((100 * zoom) / fit)}%
         </span>
         <Button
-          className="ml-auto px-2"
+          className="ml-auto px-2 max-[380px]:text-xs"
           size="sm"
           variant={symbols ? "default" : "outline"}
           aria-pressed={symbols}
@@ -188,7 +212,7 @@ export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
             setSymbols(!symbols);
           }}
         >
-          <Eye data-icon="inline-start" />
+          <Eye className="max-[380px]:hidden" data-icon="inline-start" />
           Символы
         </Button>
       </div>
@@ -197,9 +221,58 @@ export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
         tabIndex={0}
         role="region"
         aria-label="Прокрутка схемы"
-        className="h-[clamp(240px,48dvh,520px)] overflow-auto bg-muted lg:h-[clamp(380px,60dvh,650px)]"
+        aria-describedby="stitch-help"
+        onClick={(event) => {
+          const el = event.currentTarget;
+          if (event.target !== canvas.current) return;
+          const rect = el.getBoundingClientRect();
+          el.focus({ preventScroll: true });
+          setSelected(
+            pickStitch(
+              el,
+              pattern,
+              zoom,
+              event.clientX - rect.left,
+              event.clientY - rect.top
+            )
+          );
+        }}
+        onKeyDown={(event) => {
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+            return;
+          if (event.key === "Escape") {
+            setSelected(null);
+            return;
+          }
+          const dx =
+            Number(event.key === "ArrowRight") -
+            Number(event.key === "ArrowLeft");
+          const dy =
+            Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp");
+          if (!dx && !dy && event.key !== "Enter") return;
+          event.preventDefault();
+          const el = event.currentTarget;
+          const cell =
+            selected ??
+            pickStitch(
+              el,
+              pattern,
+              zoom,
+              el.clientWidth / 2,
+              el.clientHeight / 2
+            );
+          if (!cell) return;
+          const next = {
+            x: Math.max(0, Math.min(width - 1, cell.x + dx)),
+            y: Math.max(0, Math.min(height - 1, cell.y + dy)),
+          };
+          setSelected(next);
+          el.scrollTo(revealStitch(el, next, zoom));
+        }}
+        className="pattern-linen h-[clamp(240px,48dvh,520px)] overflow-auto bg-muted focus-visible:-outline-offset-2 lg:h-[clamp(380px,60dvh,650px)]"
       >
         <div
+          className="relative"
           style={{
             width: Math.max(dimensions.width, width * zoom),
             height: Math.max(dimensions.height, height * zoom),
@@ -208,10 +281,76 @@ export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
           <canvas
             ref={canvas}
             aria-label={`Схема ${width} × ${height}`}
-            className="sticky top-0 left-0 block max-w-none"
+            className="sticky top-0 left-0 block max-w-none cursor-crosshair"
             style={{ width: dimensions.width, height: dimensions.height }}
           />
+          {selected && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 overflow-clip"
+            >
+              <span
+                className="absolute min-h-1.5 min-w-1.5 -translate-x-1/2 -translate-y-1/2 ring-2 ring-black outline-2 outline-offset-2 outline-white"
+                style={{
+                  width: zoom,
+                  height: zoom,
+                  left:
+                    Math.max(0, (dimensions.width - width * zoom) / 2) +
+                    (selected.x + 0.5) * zoom,
+                  top:
+                    Math.max(0, (dimensions.height - height * zoom) / 2) +
+                    (selected.y + 0.5) * zoom,
+                }}
+              />
+            </div>
+          )}
         </div>
+      </div>
+      <div className="flex min-h-12 items-center justify-between gap-2 border-t px-3 py-1 text-xs sm:text-sm">
+        <p
+          id="stitch-help"
+          className={selected ? "sr-only" : "text-muted-foreground"}
+        >
+          Нажмите на клетку или выберите её стрелками, чтобы узнать цвет нити.
+        </p>
+        <p
+          role="status"
+          aria-atomic="true"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums"
+        >
+          {selected && thread && (
+            <>
+              <span>
+                Ряд {selected.y + 1} · Столбец {selected.x + 1}
+              </span>
+              <strong className="inline-flex items-center gap-1.5">
+                <span
+                  aria-hidden
+                  className="size-4 rounded border border-black/15"
+                  style={{
+                    backgroundColor: `rgb(${thread.r},${thread.g},${thread.b})`,
+                  }}
+                />
+                {thread.number === "canvas"
+                  ? "Канва без крестика"
+                  : `DMC ${thread.number}`}
+              </strong>
+            </>
+          )}
+        </p>
+        {selected && (
+          <Button
+            aria-label="Снять выделение"
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => {
+              setSelected(null);
+              viewport.current?.focus({ preventScroll: true });
+            }}
+          >
+            <X />
+          </Button>
+        )}
       </div>
     </section>
   );

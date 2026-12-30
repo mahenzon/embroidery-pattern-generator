@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { chartOffset, pickStitch, revealStitch } from "./chart-inspection";
+
+const view = {
+  clientWidth: 300,
+  clientHeight: 240,
+  scrollLeft: 0,
+  scrollTop: 0,
+};
+
+test("hit testing ignores centered margins and treats each boundary consistently", () => {
+  const grid = { width: 20, height: 10 };
+  const pick = (x: number, y: number) => pickStitch(view, grid, 10, x, y);
+  assert.deepEqual(chartOffset(view, grid, 10), { left: -50, top: -70 });
+  assert.equal(pick(49.99, 70), null);
+  assert.equal(pick(50, 69.99), null);
+  assert.deepEqual(pick(50, 70), { x: 0, y: 0 });
+  assert.deepEqual(pick(60, 80), { x: 1, y: 1 });
+  assert.deepEqual(pick(249.99, 169.99), { x: 19, y: 9 });
+  assert.equal(pick(250, 169), null);
+  assert.equal(pick(249, 170), null);
+});
+
+test("zoomed inspection follows scroll while a narrow chart stays centered", () => {
+  const grid = { width: 10, height: 6000 };
+  const scrolled = { ...view, scrollTop: 71760 };
+  assert.deepEqual(pickStitch(scrolled, grid, 12, 209, 239), { x: 9, y: 5999 });
+  assert.deepEqual(revealStitch(scrolled, { x: 0, y: 5979 }, 12), {
+    left: 0,
+    top: 71748,
+  });
+});
+
+test("keyboard movement reveals only the clipped portion of a stitch", () => {
+  const scrolled = { ...view, scrollLeft: 9, scrollTop: 8 };
+  assert.deepEqual(revealStitch(scrolled, { x: 1, y: 1 }, 16), {
+    left: 9,
+    top: 8,
+  });
+  assert.deepEqual(revealStitch(scrolled, { x: 0, y: 15 }, 16), {
+    left: 0,
+    top: 16,
+  });
+  assert.deepEqual(revealStitch(scrolled, { x: 19, y: 0 }, 16), {
+    left: 20,
+    top: 0,
+  });
+});

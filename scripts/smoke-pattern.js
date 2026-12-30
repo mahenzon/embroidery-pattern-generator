@@ -45,6 +45,17 @@ async (page) => {
     assert(new URL(page.url()).searchParams.get("tab") === "demo", "Lost the selected tab");
     await page.goForward();
     await page.getByText(/800 × 600 пикс/).waitFor();
+    const zoom = page.getByRole("slider", { name: "Масштаб кадра" });
+    await button("Увеличить фото").click();
+    assert(await zoom.getAttribute("aria-valuetext") === "110%", "Crop zoom lost a step");
+    const crop = page.getByRole("group", { name: "Область кадрирования" });
+    const image = page.getByRole("img", { name: "Исходное изображение" });
+    const position = () => image.evaluate((img) => img.style.transform);
+    const beforePan = await position();
+    await crop.press("ArrowRight");
+    assert(await position() !== beforePan, "Keyboard could not pan the crop");
+    await button("Сбросить").click();
+    await page.getByText(/800 × 600 пикс/).waitFor();
     await button("Применить").click();
     const width = page.getByRole("textbox", {
       name: "Ширина схемы, крестиков",
@@ -52,11 +63,17 @@ async (page) => {
     await width.fill("");
     assert(await button("Далее").isDisabled(), "Empty width accepted");
     await width.fill("137");
+    const scale = page.getByRole("slider", { name: "Ширина схемы, крестиков" });
+    assert(await scale.getAttribute("aria-valuetext") === "137", "Exact typed size missing on slider");
+    await scale.press("ArrowRight");
+    assert(await width.inputValue() === "140", "Next size skipped a step");
+    await width.fill("137");
     await button("16").click();
     await checkWidth();
     // Reload mid-edit. Only the last valid settings should be restored.
     await width.fill("1501");
     assert(await button("Далее").isDisabled(), "Oversized width accepted");
+    await button("Задать ширину 1500").waitFor();
     await page.reload();
     assert((await width.inputValue()) === "137", "Reload lost the edited width");
     assert((await button("16").getAttribute("aria-pressed")) === "true", "Reload lost the fabric count");
@@ -90,6 +107,18 @@ async (page) => {
       await viewport.evaluate((el) => el.scrollWidth === el.clientWidth),
       "Fit leaves clipping"
     );
+    const stitch = page.getByRole("status").filter({ hasText: /Ряд \d+ · Столбец \d+/ });
+    await viewport.press("Enter");
+    await stitch.getByText("Ряд 52 · Столбец 69", { exact: true }).waitFor();
+    assert((await stitch.innerText()).includes("DMC"), "No thread number for the central stitch");
+    await viewport.press("ArrowRight");
+    await stitch.getByText("Ряд 52 · Столбец 70", { exact: true }).waitFor();
+    await viewport.press("Escape");
+    await stitch.waitFor({ state: "hidden" });
+    await viewport.locator("canvas").click();
+    await stitch.getByText("Ряд 52 · Столбец 69", { exact: true }).waitFor();
+    await button("Снять выделение").click();
+    await stitch.waitFor({ state: "hidden" });
     await checkWidth();
     await page.reload();
     await page.getByText("Нитки DMC (1)").waitFor();
@@ -116,10 +145,20 @@ async (page) => {
       const stream = await download.createReadStream();
       const chunks = [];
       for await (const chunk of stream) chunks.push(chunk);
+      const file = Buffer.concat(chunks);
       assert(
-        Buffer.concat(chunks).subarray(0, 4).toString("hex") === signature,
+        file.subarray(0, 4).toString("hex") === signature,
         "Unexpected file signature: " + format
       );
+      if (format === "PDF") {
+        const pdf = file.toString("latin1");
+        const pages = Array.from(pdf.matchAll(/(\d+) 0 obj\s*<<\s*\/Type\s*\/Page\b/g), m => m[1]);
+        const targets = Array.from(pdf.matchAll(/\/Dest\s*\[(\d+) 0 R/g), m => m[1]);
+        // 137 × 103 is six sections, plus the overview and legend.
+        assert(pages.length === 8, "Unexpected number of PDF pages");
+        assert(pages.every(id => targets.includes(id)), "Unreachable PDF section");
+        assert(targets.filter(id => id === pages[0]).length === 7, "Missing PDF return link");
+      }
     }
     await button("Назад").click();
     await page.getByText("Расширенные настройки").waitFor();
@@ -163,6 +202,10 @@ async (page) => {
       "Resizing shrank visible symbols below 12 pixels per stitch"
     );
     await checkWidth();
+    await button("Вернуться к этапу «Размер»").click();
+    assert(await width.inputValue() === "30", "Step navigation lost the width");
+    await button("Вернуться к этапу «Фото»").click();
+    await button("Выбрать: Звезда").waitFor();
     assert(!errors.length, errors.join("\n"));
     return "Upload, crop, exact width, exclusions, recovery, zoom, reload and downloads passed";
   } finally {
