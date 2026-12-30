@@ -10,11 +10,9 @@ import {
   sizeSettingsSchema,
   stitchHeight,
 } from "@/lib/pattern-state";
-import type { readCrop } from "@/lib/source-image";
+import type { CropSource } from "@/lib/source-image";
 
-type Source = ReturnType<typeof readCrop>;
-
-function restoreEditor(source: Source) {
+function restoreEditor(source: CropSource) {
   const saved = readSettings("patterncraft-size-settings", sizeSettingsSchema);
   if (!saved || !source) return;
   // History may reopen this step after a recrop without revisiting Next.
@@ -32,7 +30,7 @@ interface Update {
   percent?: number;
 }
 
-export function usePattern(settings: PaletteSettings, source: Source) {
+export function usePattern(settings: PaletteSettings, source: CropSource) {
   const [editor] = useState(() => restoreEditor(source));
   const [update, setUpdate] = useState<Update>();
 

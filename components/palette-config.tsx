@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { PaletteControls } from "./palette-controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStepSettings } from "./use-step-settings";
-import { readCrop, DEMO_MIN_STITCHES } from "@/lib/source-image";
+import { type CropSource, DEMO_MIN_STITCHES } from "@/lib/source-image";
 import {
   goToStep,
   paletteSettingsSchema,
@@ -71,8 +71,13 @@ function ColorProgress({ percent }: { percent: number | null }) {
   );
 }
 
-export function PaletteConfig({ preview }: { preview: boolean }) {
-  const [source] = useState(readCrop);
+export function PaletteConfig({
+  source,
+  preview,
+}: {
+  source: CropSource;
+  preview: boolean;
+}) {
   const detailDefault = source?.demo
     ? DEMO_MIN_STITCHES
     : defaults.detailThreshold;

@@ -81,14 +81,17 @@ export function selectSource(src: string, name: string, demoId: string | null) {
   releaseSource(previous);
 }
 
+export type CropSource = ReturnType<typeof readCrop>;
+
 export function readCrop() {
   const crop = readSettings("patterncraft-crop", cropSchema);
   const src = readSession("patterncraft-original-image");
   if (!src || !crop) return null;
   const demo = getDemoImageById(readSession("patterncraft-demo-id"));
-  // Keep the decoded crop and its ink map local to this editor step. A new
-  // crop gets a new sampler, even when it uses the same original image.
+  // One crop owns one sampler and the most recent grid. Size and palette
+  // share this read-only bitmap until the dimensions change or we recrop.
   let sampler: Promise<ImageSampler> | undefined;
+  let last: ImageData | undefined;
   return {
     crop,
     demo,
@@ -100,7 +103,11 @@ export function readCrop() {
           sampler = undefined;
           throw error;
         });
-      return (await sampler)(width, height);
+      const render = await sampler;
+      if (last?.width !== width || last.height !== height) {
+        last = render(width, height);
+      }
+      return last;
     },
   };
 }

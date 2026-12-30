@@ -21,7 +21,7 @@ export function createPatternJob(
   size: Size,
   sample: (width: number, height: number) => Promise<ImageData>
 ) {
-  let grid: Promise<ImageData> | undefined;
+  let first = true;
   let worker: Worker | undefined;
   let matched: PaletteSettings | undefined;
   let cancel: (() => void) | undefined;
@@ -47,11 +47,8 @@ export function createPatternJob(
     };
 
     async function start() {
-      grid ??= sample(width, height).catch((error) => {
-        grid = undefined;
-        throw error;
-      });
-      const image = await grid;
+      first = false;
+      const image = await sample(width, height);
       if (cancelled) return;
       const request = {
         image,
@@ -121,7 +118,7 @@ export function createPatternJob(
           if (!cancelled) observer.fail();
         });
       },
-      reuse ? 32 : grid ? 120 : 0
+      first ? 0 : reuse ? 32 : 120
     );
     cancel = () => {
       if (cancelled) return;
@@ -136,7 +133,7 @@ export function createPatternJob(
   function dispose() {
     cancel?.();
     closeWorker();
-    grid = undefined;
+    first = true;
   }
   return { run, dispose };
 }

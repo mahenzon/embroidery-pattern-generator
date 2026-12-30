@@ -3,7 +3,8 @@
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { readCrop } from "@/lib/source-image";
 import { ImageUpload } from "@/components/image-upload";
 
 function StepSkeleton() {
@@ -22,6 +23,17 @@ const PaletteConfig = dynamic(
   () => import("./palette-config").then((m) => m.PaletteConfig),
   { ssr: false, loading: StepSkeleton }
 );
+
+// Leaving these steps drops the decoded image and grid together. Applying
+// another crop always mounts a fresh workspace, including through history.
+function CropWorkspace({ step }: { step: "size" | "colors" | "preview" }) {
+  const [source] = useState(readCrop);
+  return step === "size" ? (
+    <SizeConfig source={source} />
+  ) : (
+    <PaletteConfig source={source} preview={step === "preview"} />
+  );
+}
 
 function UploadFlowInner() {
   const searchParams = useSearchParams();
@@ -67,10 +79,8 @@ function UploadFlowInner() {
       <div className="mx-auto max-w-5xl">
         {step === "crop" ? (
           <ImageCropper />
-        ) : step === "size" ? (
-          <SizeConfig />
-        ) : step === "colors" || step === "preview" ? (
-          <PaletteConfig preview={step === "preview"} />
+        ) : step === "size" || step === "colors" || step === "preview" ? (
+          <CropWorkspace step={step} />
         ) : (
           <>
             <div className="mb-8 text-center">

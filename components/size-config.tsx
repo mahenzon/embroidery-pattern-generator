@@ -5,7 +5,7 @@ import { ArrowRight, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useStepSettings } from "./use-step-settings";
-import { readCrop } from "@/lib/source-image";
+import type { CropSource } from "@/lib/source-image";
 import { demoSize } from "@/lib/demo-images";
 import {
   goToStep,
@@ -37,8 +37,7 @@ const CANVAS_COLORS: CanvasColorOption[] = [
   { label: "Натуральный", r: 240, g: 234, b: 218 },
 ];
 
-export function SizeConfig() {
-  const [source] = useState(readCrop);
+export function SizeConfig({ source }: { source: CropSource }) {
   const [saved] = useState(() =>
     readSettings("patterncraft-size-settings", sizeSettingsSchema)
   );

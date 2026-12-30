@@ -42,8 +42,14 @@ test("concurrent samples share a decode and a later sample can retry", async (t)
       if (++attempts === 1) throw new Error("decode 1");
     }
   }
-  const pixel = { width: 1, height: 1, data: new Uint8ClampedArray(4) };
-  const context = { drawImage() {}, getImageData: () => pixel };
+  let renders = 0;
+  const context = {
+    drawImage() {},
+    getImageData(_x: number, _y: number, width: number, height: number) {
+      renders++;
+      return { width, height, data: new Uint8ClampedArray(width * height * 4) };
+    },
+  };
   for (const [name, value] of Object.entries({
     sessionStorage: { getItem: (key: string) => session.get(key) ?? null },
     Image: RetriableImage,
@@ -62,7 +68,17 @@ test("concurrent samples share a decode and a later sample can retry", async (t)
     assert.rejects(source.sample(10, 10), /decode 1/),
     assert.rejects(source.sample(20, 20), /decode 1/),
   ]);
-  assert.equal(await source.sample(1, 1), pixel);
-  assert.equal(await source.sample(1, 1), pixel);
+  const [size, palette] = await Promise.all([
+    source.sample(100, 75),
+    source.sample(100, 75),
+  ]);
+  assert.equal(size, palette);
+  assert.equal(renders, 2); // One analysis raster and one shared grid.
+  assert.equal((await source.sample(100, 76)).height, 76);
+  assert.equal((await source.sample(101, 76)).width, 101);
+  assert.notEqual(await source.sample(100, 75), size);
+  assert.equal(renders, 5);
   assert.equal(attempts, 2);
+  assert.notEqual(await readCrop()?.sample(100, 75), size);
+  assert.equal(attempts, 3);
 });
