@@ -3,12 +3,23 @@
 import { useEffect, useRef, useState } from "react";
 import { goToStep } from "@/lib/pattern-state";
 import Image from "next/image";
-import { ArrowRight, Images, Loader2, LockKeyhole, Upload } from "lucide-react";
+import {
+  ArrowRight,
+  CircleAlert,
+  Images,
+  Loader2,
+  LockKeyhole,
+  Upload,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { demoImages, demoSize, type DemoImage } from "@/lib/demo-images";
 import { prepareSource, releaseSource, selectSource } from "@/lib/source-image";
 import { cn } from "@/lib/utils";
+
+const modeClasses =
+  "min-w-0 px-1 py-2 whitespace-normal aria-pressed:bg-card aria-pressed:font-semibold aria-pressed:text-primary aria-pressed:shadow-sm";
 
 const categoryLabels: Record<DemoImage["category"], string> = {
   mini: "Мини-схемы",
@@ -17,10 +28,26 @@ const categoryLabels: Record<DemoImage["category"], string> = {
   tech: "Город и техника",
 };
 
-function demoDetails(demo: DemoImage) {
+const categories = [null, ...new Set(demoImages.map((img) => img.category))];
+
+function DemoDetails({ demo }: { demo: DemoImage }) {
   const { width, height } = demoSize(demo);
   const count = demo.threads.length;
-  return `${width} × ${height} · ${count} ${count < 5 ? "цвета" : "цветов"}`;
+  return (
+    <span
+      id={`details-${demo.id}`}
+      className="mt-auto flex flex-wrap items-baseline justify-between gap-x-1 gap-y-0.5 px-2.5 pt-1.5 pb-3 text-xs tabular-nums sm:px-3"
+    >
+      <span className="text-muted-foreground">
+        {width} × {height}
+        <span className="sr-only"> крестиков</span>
+      </span>
+      <span className="font-medium text-primary">
+        {count} {count < 5 ? "цвета" : "цветов"}
+        <span className="sr-only"> DMC</span>
+      </span>
+    </span>
+  );
 }
 
 export function ImageUpload({
@@ -42,10 +69,15 @@ export function ImageUpload({
     };
   }, []);
 
-  function switchTab(demos: boolean) {
+  function cancelSelection() {
     selection.current++;
+    setDragging(false);
     setBusy(null);
     setError(null);
+  }
+
+  function switchTab(demos: boolean) {
+    cancelSelection();
     goToStep(demos ? "demo" : "upload", "replace");
   }
 
@@ -94,29 +126,38 @@ export function ImageUpload({
   }
 
   return (
-    <div className="flex flex-col gap-5" aria-busy={!!busy}>
-      <div className="mx-auto flex w-full max-w-md gap-1 rounded-xl bg-muted p-1">
+    <div className="flex flex-col gap-5" aria-busy={demo && !!busy}>
+      <div
+        role="group"
+        aria-label="Источник изображения"
+        className="mx-auto grid w-full max-w-md grid-cols-2 gap-1 rounded-xl bg-muted p-1"
+      >
         <Button
-          className="flex-1 px-2"
-          variant={!demo ? "outline" : "ghost"}
+          className={modeClasses}
+          variant="ghost"
           aria-pressed={!demo}
           onClick={() => switchTab(false)}
         >
-          <Upload data-icon="inline-start" />
+          <Upload className="max-[360px]:hidden" data-icon="inline-start" />
           Загрузить
         </Button>
         <Button
-          className="flex-1 px-2"
-          variant={demo ? "outline" : "ghost"}
+          className={modeClasses}
+          variant="ghost"
           aria-pressed={demo}
           onClick={() => switchTab(true)}
         >
-          <Images data-icon="inline-start" />
+          <Images className="max-[360px]:hidden" data-icon="inline-start" />
           Демо-картинки
         </Button>
       </div>
       {error && (
-        <p role="alert" className="text-center text-sm text-destructive">
+        <p
+          role="alert"
+          id="image-error"
+          className="mx-auto flex w-full max-w-2xl items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+        >
+          <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
           {error}
         </p>
       )}
@@ -137,10 +178,14 @@ export function ImageUpload({
           <button
             type="button"
             aria-label="Выбрать изображение"
+            aria-busy={!!busy}
+            aria-describedby={
+              error ? "image-formats image-error" : "image-formats"
+            }
             onClick={() => fileInput.current?.click()}
             onDragOver={(event) => {
               event.preventDefault();
-              setDragging(true);
+              setDragging(event.dataTransfer.types.includes("Files"));
             }}
             onDragLeave={() => setDragging(false)}
             onDrop={(event) => {
@@ -150,53 +195,69 @@ export function ImageUpload({
               if (file) void choose(file);
             }}
             className={cn(
-              "flex w-full cursor-pointer flex-col items-center rounded-2xl border-2 border-dashed px-4 py-14 transition-colors sm:py-20",
+              "pattern-linen flex w-full flex-col items-center rounded-2xl border-2 border-dashed px-4 py-10 text-center transition-colors motion-reduce:transition-none sm:py-14 [&>*]:pointer-events-none",
               dragging
                 ? "border-primary bg-secondary"
-                : "border-primary/40 bg-card hover:border-primary hover:bg-secondary/40"
+                : "border-input bg-card hover:border-primary hover:bg-secondary/40"
             )}
           >
-            <span className="mb-5 grid size-14 place-items-center rounded-full bg-secondary text-primary">
-              {busy ? (
-                <Loader2 className="size-6 animate-spin" />
-              ) : (
-                <Upload className="size-6" />
+            <span
+              className={cn(
+                buttonVariants({ size: "lg" }),
+                "max-w-full px-3 py-2 font-semibold whitespace-normal"
               )}
+            >
+              {busy ? (
+                <Loader2 aria-hidden className="motion-safe:animate-spin" />
+              ) : (
+                <Upload aria-hidden />
+              )}
+              {busy ? "Открываем изображение…" : "Выбрать изображение"}
             </span>
-            <span className="text-lg font-semibold">
-              {busy ? "Открываем изображение…" : "Выбрать файл"}
+            <span className="mt-3 text-sm font-medium">
+              {dragging ? "Отпустите файл здесь" : "или перетащите его сюда"}
             </span>
-            <span className="mt-1 text-sm text-muted-foreground">
-              или перетащите его сюда
-            </span>
-            <span className="mt-5 text-sm text-muted-foreground">
+            <span
+              id="image-formats"
+              className="mt-6 flex flex-col gap-1 text-sm text-muted-foreground"
+            >
               JPEG, PNG, WebP до 20 МБ
-            </span>
-            <span className="text-xs text-muted-foreground">
-              HEIC, если формат поддерживает браузер
+              <span className="text-xs text-balance">
+                HEIC, если формат поддерживает браузер
+              </span>
             </span>
           </button>
-          <p className="mt-4 flex items-center justify-center gap-2 text-sm text-muted-foreground">
-            <LockKeyhole className="size-4 shrink-0" />
+          <span role="status" className="sr-only">
+            {busy && "Открываем изображение…"}
+          </span>
+          <p className="mt-4 flex items-center justify-center gap-2 text-center text-sm text-balance text-muted-foreground">
+            <LockKeyhole aria-hidden className="size-4 shrink-0" />
             Фото обрабатывается только в этой вкладке.
           </p>
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap justify-center gap-2">
-            {[null, ...new Set(demoImages.map((img) => img.category))].map(
-              (cat) => (
-                <Button
-                  key={cat ?? "all"}
-                  variant={category === cat ? "default" : "outline"}
-                  size="sm"
-                  aria-pressed={category === cat}
-                  onClick={() => setCategory(cat)}
-                >
-                  {cat ? categoryLabels[cat] : "Все"}
-                </Button>
-              )
-            )}
+          <div
+            role="group"
+            aria-label="Категории примеров"
+            className="flex flex-wrap justify-center gap-1.5 sm:gap-2"
+          >
+            {categories.map((cat) => (
+              <Button
+                key={cat ?? "all"}
+                variant={category === cat ? "default" : "ghost"}
+                size="sm"
+                className="max-w-full rounded-full px-2.5 text-xs whitespace-normal sm:px-4 sm:text-sm"
+                aria-pressed={category === cat}
+                onClick={() => {
+                  if (category === cat) return;
+                  cancelSelection();
+                  setCategory(cat);
+                }}
+              >
+                {cat ? categoryLabels[cat] : "Все"}
+              </Button>
+            ))}
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-5">
             {demoImages
@@ -204,36 +265,42 @@ export function ImageUpload({
               .map((img) => (
                 <button
                   key={img.id}
+                  type="button"
                   aria-label={`Выбрать: ${img.title}`}
                   aria-describedby={`details-${img.id}`}
-                  disabled={busy === img.id}
-                  onClick={() => choose(img)}
-                  className="flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-card text-left shadow-sm hover:border-primary focus-visible:ring-2"
+                  aria-busy={busy === img.id}
+                  aria-disabled={busy === img.id}
+                  onClick={() => {
+                    if (busy !== img.id) void choose(img);
+                  }}
+                  className="group flex min-w-0 flex-col rounded-2xl border bg-card text-left shadow-xs transition-colors hover:border-primary aria-disabled:cursor-progress aria-disabled:border-primary motion-reduce:transition-none"
                 >
-                  <span className="relative block aspect-[4/3] w-full bg-muted">
+                  <span className="pattern-linen relative block aspect-[4/3] w-full rounded-t-2xl border-b bg-muted/60">
                     <Image
                       src={img.url}
                       loading="eager"
                       alt=""
                       fill
                       unoptimized
-                      className="object-contain"
+                      className="object-contain p-1.5"
                     />
-                  </span>
-                  <span className="flex w-full items-center justify-between gap-1 px-3 pt-3 text-sm font-medium">
-                    {img.title}
-                    {busy === img.id ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <ArrowRight className="size-4 shrink-0 text-primary" />
+                    {busy === img.id && (
+                      <span className="absolute inset-0 grid place-items-center rounded-t-2xl bg-card/80 text-primary">
+                        <Loader2
+                          aria-hidden
+                          className="size-6 motion-safe:animate-spin"
+                        />
+                      </span>
                     )}
                   </span>
-                  <span
-                    id={`details-${img.id}`}
-                    className="mt-auto px-3 pt-1 pb-3 text-xs text-muted-foreground tabular-nums"
-                  >
-                    {demoDetails(img)}
+                  <span className="flex items-start justify-between gap-1 px-2.5 pt-3 text-sm font-semibold [overflow-wrap:anywhere] group-hover:text-primary sm:px-3">
+                    {img.title}
+                    <ArrowRight
+                      aria-hidden
+                      className="mt-0.5 hidden size-4 shrink-0 text-primary sm:block"
+                    />
                   </span>
+                  <DemoDetails demo={img} />
                 </button>
               ))}
           </div>

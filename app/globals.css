@@ -28,27 +28,28 @@
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     sans-serif;
+  --font-serif: Georgia, Cambria, "Times New Roman", serif;
 }
 
 @layer base {
   :root {
     --background: #fcf9f4;
-    --foreground: #352820;
+    --foreground: #302321;
     --card: #fffefd;
     --card-foreground: var(--foreground);
     --popover: var(--card);
     --popover-foreground: var(--foreground);
-    --primary: #a63d23;
+    --primary: #aa3f2a;
     --primary-foreground: #ffffff;
     --secondary: #f9e6da;
     --secondary-foreground: #77331f;
     --muted: #f1ebe2;
-    --muted-foreground: #6f5c50;
+    --muted-foreground: #68584b;
     --accent: var(--secondary);
     --accent-foreground: var(--secondary-foreground);
     --destructive: #b31b24;
     --border: #e4d8c9;
-    --input: #baaa99;
+    --input: #95806f;
     --ring: var(--primary);
     --radius: 0.75rem;
   }
@@ -75,6 +76,10 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    /* Keep keyboard focus clear of the sticky brand bar. */
+    scroll-padding-top: 4.5rem;
+  }
   button:not(:disabled),
   input[type="range"] {
     cursor: pointer;
@@ -82,12 +87,21 @@
   input[type="range"] {
     min-height: 1.5rem;
   }
-  input[type="range"]:focus-visible,
-  button:focus-visible {
+  :is(a, button, input, select, [tabindex="0"]):focus-visible {
     outline: 2px solid var(--ring);
-    outline-offset: 2px;
+    outline-offset: 3px;
   }
   body {
     @apply bg-background text-foreground;
   }
+}
+
+/* Aida fabric holes, scoped to artwork surfaces so the controls stay quiet. */
+@utility pattern-linen {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--muted-foreground) 16%, transparent) 0.75px,
+    transparent 1px
+  );
+  background-size: 7px 7px;
 }

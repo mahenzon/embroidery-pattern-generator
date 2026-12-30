@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { existsSync } from "node:fs";
 import "./globals.css";
-import { Sparkles } from "lucide-react";
+import { X } from "lucide-react";
 import { BridgeProvider } from "@/components/bridge-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { InstallApp } from "@/components/install-app";
@@ -30,17 +30,22 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="ru" className="font-sans">
-      <body className="antialiased min-h-screen bg-background flex flex-col">
+      <body className="flex min-h-screen flex-col bg-background antialiased">
         <BridgeProvider />
-        <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-md">
-          <div className="container mx-auto px-4 h-14 flex items-center">
+        <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur-md">
+          <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center gap-2 px-5 max-[360px]:px-3 sm:min-h-16 sm:px-8">
             <a
               href={homePath}
-              className="flex items-center gap-2 text-lg font-semibold tracking-tight"
+              className="flex min-h-11 items-center gap-2 rounded-lg font-serif text-xl font-bold tracking-tight hover:text-primary max-[360px]:text-lg sm:gap-3 sm:text-2xl"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <Sparkles className="h-4 w-4" />
-              </div>
+              <span
+                aria-hidden="true"
+                className="grid size-8 shrink-0 grid-cols-2 grid-rows-2 rounded-lg bg-primary p-1 text-primary-foreground sm:size-9"
+              >
+                {[0, 1, 2, 3].map((stitch) => (
+                  <X key={stitch} className="size-full" strokeWidth={4} />
+                ))}
+              </span>
               {appName}
             </a>
             {(process.env.NODE_ENV === "production" ||
@@ -49,14 +54,14 @@ export default function RootLayout({
         </header>
         <main className="flex-1">{children}</main>
         <footer className="border-t">
-          <div className="container mx-auto flex flex-wrap justify-center gap-x-4 gap-y-1 px-4 py-6 text-center text-xs text-muted-foreground">
+          <div className="mx-auto flex max-w-6xl flex-wrap justify-center gap-x-4 gap-y-2 px-5 py-6 text-center text-xs leading-5 text-muted-foreground sm:justify-between sm:px-8">
             <span>
               © {new Date().getFullYear()} {appName}
             </span>
             <span>
               Цвета по данным{" "}
               <a
-                className="underline"
+                className="rounded-sm underline underline-offset-2 hover:text-primary"
                 href="https://github.com/makebead/craft-color-codes"
                 title="craft-color-codes"
                 target="_blank"
@@ -66,7 +71,7 @@ export default function RootLayout({
               </a>{" "}
               (
               <a
-                className="underline"
+                className="rounded-sm underline underline-offset-2 hover:text-primary"
                 href="https://creativecommons.org/licenses/by/4.0/"
                 target="_blank"
                 rel="noreferrer"

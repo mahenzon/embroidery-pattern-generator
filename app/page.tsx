@@ -1,86 +1,91 @@
-import { uploadPath } from "@/lib/app-path";
-import {
-  ArrowRight,
-  Download,
-  Images,
-  LockKeyhole,
-  SlidersHorizontal,
-  Upload,
-} from "lucide-react";
+import { ArrowRight, LockKeyhole, Upload, X } from "lucide-react";
 import { PatternComparison } from "@/components/pattern-comparison";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { uploadPath } from "@/lib/app-path";
+import { cn } from "@/lib/utils";
+
+const actionClasses = "max-w-full px-4 py-2 text-center whitespace-normal";
 
 const steps = [
   {
-    icon: Images,
     title: "Выберите рисунок",
-    text: "Загрузите фото или откройте один из десяти примеров. Оставьте весь кадр или обрежьте его.",
+    text: "Загрузите фото или выберите один из десяти примеров. Оставьте весь кадр или обрежьте его.",
   },
   {
-    icon: SlidersHorizontal,
-    title: "Настройте схему",
-    text: "Задайте ширину в крестиках, выберите канву и проверьте размер вышивки в сантиметрах.",
+    title: "Настройте размер",
+    text: "Задайте ширину в крестиках и выберите канву. Вы сразу увидите размер вышивки в сантиметрах.",
   },
   {
-    icon: Download,
-    title: "Подготовьте нитки",
-    text: "Проверьте цвета DMC и время работы. Скачайте схему в формате PDF, PNG, SAGA или Paradise.",
+    title: "Скачайте схему",
+    text: "Проверьте палитру DMC и время работы. Сохраните схему в формате PDF, PNG, SAGA или Paradise.",
   },
 ];
 
 export default function HomePage() {
   return (
     <div className="mx-auto max-w-6xl px-5 sm:px-8">
-      <section className="grid items-center gap-9 py-9 sm:py-14 lg:grid-cols-[1fr_1.1fr] lg:gap-16 lg:py-20">
-        <div className="max-w-xl">
-          <h1 className="font-serif text-[clamp(2.5rem,5vw,4.35rem)] leading-[1.05] tracking-[-0.035em] text-balance">
-            Схема для вышивки <em className="text-primary">из вашего фото</em>
+      <section className="mx-auto grid max-w-xl items-center gap-8 py-8 sm:py-12 lg:max-w-none lg:grid-cols-[1fr_1.06fr] lg:gap-10 lg:py-14 xl:gap-14 xl:py-16">
+        <div className="min-w-0">
+          <h1 className="font-serif text-[clamp(2rem,10vw,3.625rem)] leading-[1.05] font-bold tracking-[-0.04em] lg:text-[min(4.85vw,3.625rem)]">
+            Схема вышивки <em className="block text-primary">из вашего фото</em>
           </h1>
-          <p className="mt-5 max-w-md text-base leading-relaxed text-muted-foreground sm:text-lg">
-            Превратите рисунок в схему для вышивки крестиком. PatternCraft
-            подберёт нитки DMC и посчитает крестики каждого цвета.
+          <p className="mt-5 max-w-md text-base leading-relaxed text-pretty text-muted-foreground sm:text-lg">
+            Превратите фото в схему для вышивки крестиком. PatternCraft подберёт
+            нитки DMC и подсчитает крестики каждого цвета.
           </p>
-          <div className="mt-7 flex flex-wrap items-center gap-3">
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             <a
               href={uploadPath}
-              className={buttonVariants({ size: "lg", className: "gap-2" })}
+              className={cn(buttonVariants({ size: "lg" }), actionClasses)}
             >
               <Upload data-icon="inline-start" />
               Загрузить изображение
             </a>
             <a
               href={`${uploadPath}?tab=demo`}
-              className={buttonVariants({
-                size: "lg",
-                variant: "outline",
-                className: "gap-2",
-              })}
+              className={cn(
+                buttonVariants({ size: "lg", variant: "outline" }),
+                actionClasses
+              )}
             >
               Попробовать пример
               <ArrowRight data-icon="inline-end" />
             </a>
           </div>
-          <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
+          <p className="mt-4 flex items-center justify-center gap-2 text-sm text-muted-foreground sm:justify-start">
             <LockKeyhole className="size-4 shrink-0" />
             Фото остаётся в вашем браузере
           </p>
         </div>
         <PatternComparison />
       </section>
-      <section className="border-t border-dashed py-9 sm:py-12">
-        <h2 className="mb-6 font-serif text-3xl tracking-tight">
-          Как это работает
-        </h2>
-        <ol className="grid gap-7 md:grid-cols-3 md:gap-10">
-          {steps.map(({ title, text, icon: Icon }) => (
-            <li key={title}>
-              <div className="flex items-center gap-3">
-                <Icon className="size-5 text-primary" />
+      <section className="pb-10 sm:pb-14">
+        <div className="mb-6 flex items-center gap-4">
+          <h2 className="font-serif text-2xl font-bold tracking-tight sm:text-3xl">
+            Как это работает
+          </h2>
+          <span className="flex-1 border-t border-dashed border-input/60" />
+          <span aria-hidden="true" className="flex text-primary">
+            {[0, 1, 2].map((stitch) => (
+              <X key={stitch} className="size-3" strokeWidth={3} />
+            ))}
+          </span>
+        </div>
+        <ol className="grid gap-6 md:grid-cols-3 md:gap-8">
+          {steps.map(({ title, text }, index) => (
+            <li key={title} className="flex items-start gap-3">
+              <span
+                aria-hidden="true"
+                className="font-serif text-2xl leading-6 font-bold text-primary tabular-nums"
+              >
+                0{index + 1}
+              </span>
+              <div>
                 <h3 className="font-semibold">{title}</h3>
+                <p className="mt-1 text-sm leading-relaxed text-pretty text-muted-foreground">
+                  {text}
+                </p>
               </div>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                {text}
-              </p>
             </li>
           ))}
         </ol>
