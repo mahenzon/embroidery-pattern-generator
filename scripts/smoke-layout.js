@@ -26,8 +26,8 @@ async (page) => {
   await page.goto("http://localhost:8080/?lang=en" + (snapshot ? "&snapshot=1" : ""));
   const slider = page.getByRole("slider", { name: /Compare the original/ });
   const initial = await slider.inputValue();
-  const original = button("Original");
-  const stitched = button("Cross-stitch");
+  const original = button("Photo");
+  const stitched = page.locator("figure").getByRole("button", { name: "Stitched", exact: true });
   await original.press("Enter");
   if (await slider.inputValue() !== "100" || await original.getAttribute("aria-pressed") !== "true")
     throw new Error("Keyboard did not show the full original");
@@ -36,11 +36,11 @@ async (page) => {
     throw new Error("Could not show the full pattern");
   await stitched.click();
   if (await slider.inputValue() !== initial) throw new Error("Could not restore the split view");
-  await checkLayouts("figcaption > span");
+  await checkLayouts("figcaption > *, figure > div > button");
   await button("Русский").click();
-  await page.getByRole("link", { name: "Попробовать пример" }).waitFor();
-  await checkLayouts("figcaption > span");
-  await page.getByRole("link", { name: "Попробовать пример" }).click();
+  await page.getByRole("link", { name: "Все примеры" }).waitFor();
+  await checkLayouts("figcaption > *, figure > div > button");
+  await page.getByRole("link", { name: "Все примеры" }).click();
   await button("Выбрать: Робот").waitFor();
   await checkLayouts(".editor-steps > li");
   await button("English").click();

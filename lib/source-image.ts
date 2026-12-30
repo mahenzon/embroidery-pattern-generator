@@ -3,6 +3,7 @@ import { prepareArtwork } from "./artwork-sampling";
 import { getDemoImageById, type DemoImage } from "./demo-images";
 import {
   imageDataType,
+  type InitialPattern,
   readSession,
   readSettings,
   saveSource,
@@ -104,10 +105,11 @@ export function selectSource(
   src: string,
   name: string,
   demoId: string | null,
-  original: Blob
+  original: Blob,
+  initial?: InitialPattern
 ) {
   try {
-    saveSource(src, name, demoId);
+    saveSource(src, name, demoId, undefined, initial);
   } catch (error) {
     const type = imageDataType(src);
     if (
@@ -119,7 +121,7 @@ export function selectSource(
     // Keep the sniffed MIME type even if the file had a misleading label.
     src = URL.createObjectURL(original.slice(0, original.size, type));
     try {
-      saveSource(src, name, demoId);
+      saveSource(src, name, demoId, undefined, initial);
     } catch (retryError) {
       releaseSource(src);
       throw retryError;

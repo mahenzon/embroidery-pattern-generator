@@ -157,20 +157,31 @@ export function writeSession(
   }
 }
 
+export interface InitialPattern {
+  crop: import("./source-image").Crop;
+  size: z.infer<typeof sizeSettingsSchema>;
+  palette: z.infer<typeof paletteSettingsSchema>;
+}
+
 export function saveSource(
   src: string,
   name: string,
   demoId: string | null,
-  storage?: Session
+  storage?: Session,
+  initial?: InitialPattern
 ): void {
   writeSession(
     {
       "patterncraft-original-image": src,
       "patterncraft-image-name": name,
       "patterncraft-demo-id": demoId,
-      "patterncraft-crop": null,
-      "patterncraft-size-settings": null,
-      "patterncraft-palette-settings": null,
+      "patterncraft-crop": initial ? JSON.stringify(initial.crop) : null,
+      "patterncraft-size-settings": initial
+        ? JSON.stringify(initial.size)
+        : null,
+      "patterncraft-palette-settings": initial
+        ? JSON.stringify(initial.palette)
+        : null,
     },
     storage
   );

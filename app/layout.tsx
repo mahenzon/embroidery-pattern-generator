@@ -4,6 +4,7 @@ import "./globals.css";
 import { X } from "lucide-react";
 import { BridgeProvider } from "@/components/bridge-provider";
 import { Toaster } from "@/components/ui/sonner";
+import { Help } from "@/components/landing/help";
 import { InstallApp } from "@/components/install-app";
 import {
   ColorCredit,
@@ -38,14 +39,14 @@ export default function RootLayout({
         <BridgeProvider />
         <LanguageProvider>
           <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur-md">
-            <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center gap-2 px-5 max-[360px]:px-3 sm:min-h-16 sm:px-8">
+            <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center gap-1 px-5 max-[380px]:px-2 sm:min-h-16 sm:px-8">
               <LanguageLink
                 href={homePath}
-                className="flex min-h-11 items-center gap-2 rounded-lg font-serif text-xl font-bold tracking-tight hover:text-primary max-[360px]:text-lg sm:gap-3 sm:text-2xl"
+                className="flex min-h-11 items-center gap-2 rounded-lg font-serif text-xl font-bold tracking-tight hover:text-primary max-[360px]:gap-1 max-[360px]:text-base sm:gap-3 sm:text-2xl"
               >
                 <span
                   aria-hidden="true"
-                  className="grid size-8 shrink-0 grid-cols-2 grid-rows-2 rounded-lg bg-primary p-1 text-primary-foreground sm:size-9"
+                  className="grid size-8 max-[360px]:size-7 shrink-0 grid-cols-2 grid-rows-2 rounded-lg bg-primary p-1 text-primary-foreground sm:size-9"
                 >
                   {[0, 1, 2, 3].map((stitch) => (
                     <X key={stitch} className="size-full" strokeWidth={4} />
@@ -53,7 +54,8 @@ export default function RootLayout({
                 </span>
                 {appName}
               </LanguageLink>
-              <div className="ml-auto flex items-center gap-1 sm:gap-3">
+              <div className="ml-auto flex items-center sm:gap-2">
+                <Help />
                 {(process.env.NODE_ENV === "production" ||
                   existsSync("public/dev-sw.js")) && <InstallApp />}
                 <LanguageSwitch />

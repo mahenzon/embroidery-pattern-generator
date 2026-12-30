@@ -26,13 +26,16 @@ type Drag = {
   moved: boolean;
 };
 
-export function useChartNavigation(grid: { width: number; height: number }) {
+export function useChartNavigation(
+  grid: { width: number; height: number },
+  fitSymbols = false
+) {
   const viewport = useRef<HTMLDivElement>(null);
   const target = useRef<ScrollToOptions | null>(null);
   const drag = useRef<Drag | null>(null);
   const [dimensions, setDimensions] = useState({ width: 1, height: 1 });
   const [manual, setManual] = useState<number | null>(null);
-  const [symbols, setSymbols] = useState(false);
+  const [symbols, setSymbols] = useState(fitSymbols);
   const [selected, setSelected] = useState<Cell | null>(null);
   const fit = getFitScale(
     grid.width,
@@ -40,7 +43,11 @@ export function useChartNavigation(grid: { width: number; height: number }) {
     dimensions.width - 16,
     dimensions.height - 16
   );
-  const zoom = Math.max(fit, manual ?? 0, symbols ? minSymbolScale : 0);
+  const zoom = Math.max(
+    fit,
+    manual ?? 0,
+    symbols && !fitSymbols ? minSymbolScale : 0
+  );
   const previous = useRef({ dimensions, zoom });
 
   useLayoutEffect(() => {
@@ -59,7 +66,8 @@ export function useChartNavigation(grid: { width: number; height: number }) {
         ? null
         : zoomTarget(el, grid, zoom, scale, { pointer, selected });
     setManual(scale);
-    if (scale === null || scale < minSymbolScale) setSymbols(false);
+    if (!fitSymbols && (scale === null || scale < minSymbolScale))
+      setSymbols(false);
   }
 
   function changeZoom(direction: number, pointer?: { x: number; y: number }) {
@@ -213,7 +221,7 @@ export function useChartNavigation(grid: { width: number; height: number }) {
     interactions,
     resetZoom: () => setScale(null),
     toggleSymbols() {
-      if (!symbols && zoom < minSymbolScale) setScale(16);
+      if (!fitSymbols && !symbols && zoom < minSymbolScale) setScale(16);
       setSymbols(!symbols);
     },
     clearSelection() {

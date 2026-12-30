@@ -1,0 +1,85 @@
+.hoop {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  width: min(91%, 14.5rem);
+  border-radius: 50%;
+  border: 1px solid #aa723f;
+  background:
+    repeating-radial-gradient(
+      circle closest-side,
+      transparent 0 1.2px,
+      #7b480c24 1.45px,
+      transparent 1.9px
+    ),
+    conic-gradient(
+      #c7874f,
+      #f9daa1,
+      #ce8943,
+      #f6d29a,
+      #cb8342,
+      #f4d197,
+      #c7874f
+    );
+  box-shadow:
+    0 2px 0 #915a2c,
+    1px 5px 5px #824e2b30,
+    4px 11px 18px #623d1729,
+    inset 0 1px 2px #fff8;
+}
+.hoop::before {
+  content: "";
+  position: absolute;
+  inset: 3.8%;
+  border: 1px solid #9a652e;
+  border-radius: 50%;
+  box-shadow:
+    inset 2px 4px 10px #62361f59,
+    0 0 0 1px #ffe9bb;
+  background:
+    radial-gradient(#9c774933 0.5px, transparent 1px) 0 0/3px 3px,
+    #fcf7ed;
+}
+.clasp {
+  width: 23%;
+  height: 3.5%;
+  position: absolute;
+  top: -6%;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 1px, #4532145c 1px 2px),
+    linear-gradient(#60401d, #ffeda0, #83532b);
+  border-radius: 2px;
+}
+.clasp::before,
+.clasp::after {
+  content: "";
+  position: absolute;
+  width: 18%;
+  height: 200%;
+  bottom: -90%;
+  background: linear-gradient(
+    90deg,
+    #774912,
+    #f4d27e,
+    #a46a24,
+    #fbd88c,
+    #69511b
+  );
+  border-radius: 2px;
+  box-shadow: 0 1px #724410;
+  left: 18%;
+}
+.clasp::after {
+  left: 72%;
+}
+.hoop canvas {
+  position: absolute;
+  width: 84%;
+  height: auto;
+  mask-image: radial-gradient(ellipse 52% 70%, black 89%, transparent 99%);
+  mix-blend-mode: multiply;
+}
+.hoop[data-design="butterfly"] canvas {
+  width: 77%;
+}

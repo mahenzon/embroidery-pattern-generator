@@ -18,6 +18,7 @@ import {
 
 interface ChartProps {
   pattern: ProcessResult;
+  fitSymbols?: boolean;
   highlight: number | null;
   clearHighlight: () => void;
 }
@@ -32,6 +33,7 @@ export function ChartViewport(props: ChartProps) {
 
 function Chart({
   pattern,
+  fitSymbols,
   highlight,
   clearHighlight,
   unavailable,
@@ -52,7 +54,7 @@ function Chart({
     toggleSymbols,
     clearSelection,
     interactions,
-  } = useChartNavigation(pattern);
+  } = useChartNavigation(pattern, fitSymbols);
   const canvas = useRef<HTMLCanvasElement>(null);
   const source = useRef<HTMLCanvasElement | null>(null);
   useLayoutEffect(() => {

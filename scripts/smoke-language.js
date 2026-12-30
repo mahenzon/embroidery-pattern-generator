@@ -38,13 +38,13 @@ async (page) => {
       window.dispatchEvent(new Event("languagechange"));
     });
     await locale("ru");
-    await tab.getByRole("link", { name: "Попробовать пример" }).waitFor();
+    await tab.getByRole("link", { name: "Все примеры" }).waitFor();
     await button("English").click();
     await locale("en");
     await button("Install").click();
     await tab.getByRole("dialog", { name: "Install PatternCraft" }).waitFor();
     await button("Close").click();
-    await tab.getByRole("link", { name: "Try an example" }).click();
+    await tab.getByRole("link", { name: "All examples" }).click();
     check(new URL(tab.url()).searchParams.get("lang") === "en", "Lost the manual choice on navigation");
     await button("Choose Robot").waitFor();
     await locale("en");
@@ -106,7 +106,7 @@ async (page) => {
       check(Buffer.concat(chunks).toString("latin1").includes("/Lang (" + code + ")"), "Wrong PDF language");
     }
     await tab.getByRole("link", { name: "PatternCraft", exact: true }).click();
-    await tab.getByRole("link", { name: "Загрузить изображение" }).waitFor();
+    await tab.getByRole("link", { name: "Открыть редактор" }).waitFor();
     await locale("ru");
     if (snapshot) {
       await tab.goto("http://localhost:8080/offline-preview/404.html?lang=ru");
@@ -116,7 +116,7 @@ async (page) => {
       const link = tab.getByRole("link", { name: "Back to home" });
       check(await link.getAttribute("href") === "/?lang=en", "Lost the language on the 404 page");
       await tab.goto("http://localhost:8080/offline-preview/open.html?snapshot=1&lang=en");
-      await tab.getByRole("link", { name: "Upload an image" }).waitFor();
+      await tab.getByRole("link", { name: "Open editor" }).waitFor();
       await locale("en");
       check(new URL(tab.url()).searchParams.get("lang") === "en", "Offline launcher ignored the override");
     }

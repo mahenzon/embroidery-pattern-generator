@@ -42,9 +42,9 @@ export async function writeWorker(
     ]),
     ...(await assets(path.join(publicDir, "icons"), "icons/", /\.png$/)),
     ...(await assets(
-      path.join(publicDir, "assets/demo"),
-      "assets/demo/",
-      /\.svg$/
+      path.join(publicDir, "assets"),
+      "assets/",
+      /\.(?:svg|webp)$/
     )),
     ...(await assets(
       chunks,

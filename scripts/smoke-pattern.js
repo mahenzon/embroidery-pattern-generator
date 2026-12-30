@@ -28,7 +28,7 @@ async (page) => {
       "Comparison is not keyboard accessible"
     );
     await checkWidth();
-    await page.getByRole("link", { name: "Загрузить изображение" }).click();
+    await page.getByRole("link", { name: "Открыть редактор" }).click();
     // The server renders the upload controls before React attaches the picker.
     // UploadFlow moves focus into the editor when the step is ready.
     await page.locator("main :focus").waitFor();

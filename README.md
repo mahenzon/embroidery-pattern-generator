@@ -66,9 +66,20 @@ using an unsecured LAN address cannot install a service worker.
 
 ## Create a pattern
 
-On the home page, drag the divider to compare the original with the
-cross-stitch sample. Choose **Original** or **Cross-stitch** to see either
-side in full. Choose the same option again to bring back the split view.
+On the home page, drag the divider to compare the photo with the stitched
+sample. Select **Photo** or **Stitched** to see either side in full. Select
+the same option again to bring back the split view.
+
+Choose **Upload a photo** or drop a file on the comparison to try your own
+image. Select a hoop to adjust that design. **Adjust your pattern** lets
+you change the width and DMC color limit while viewing the full image,
+stitched result or symbol chart. Measurements use 14 ct Aida. Open
+**Chart & DMC threads** for zoom, stitch inspection and the thread list.
+**Edit and download** brings the original, size and palette into the editor.
+Trying a design leaves your previous work intact until you take that step.
+
+The ginger cat portrait is AI-generated. The chart and stitch previews use
+the same sampling and DMC matching code as the editor.
 
 The [demo gallery](https://mahenzon.github.io/embroidery-pattern-generator/upload/?tab=demo) has four miniatures
 at 40 × 30 stitches and six designs at 72 × 54. Each card lists the thread

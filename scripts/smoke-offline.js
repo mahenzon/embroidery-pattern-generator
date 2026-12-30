@@ -50,7 +50,7 @@ async (page) => {
     await button("Без сети").waitFor();
     expect(await page.evaluate(() => !navigator.onLine), "Browser is still online");
     await page.getByLabel("Сравнить оригинал и вышивку").waitFor();
-    await page.getByRole("link", { name: "Попробовать пример" }).click();
+    await page.getByRole("link", { name: "Все примеры" }).click();
     await page.getByRole("button", { name: "Выбрать: Робот" }).waitFor();
     await page.setViewportSize({ width: 820, height: 1180 });
     const designs = await page.getByRole("button", { name: /^Выбрать: / }).evaluateAll(async cards => {
@@ -86,7 +86,7 @@ async (page) => {
   }
   if (snapshot) {
     await page.goto(origin + "/?snapshot=1&lang=ru");
-    await page.getByRole("link", { name: "Попробовать пример" }).click();
+    await page.getByRole("link", { name: "Все примеры" }).click();
     await button("Выбрать: Робот").waitFor();
     const url = new URL(page.url());
     expect(url.searchParams.get("snapshot") === "1" && url.searchParams.get("tab") === "demo", "Lost the explicit preview on editor navigation");

@@ -150,12 +150,14 @@ for (const key of [
   "manifest.ru.webmanifest",
   "icon.svg",
   "icons/stitch-180.png",
+  "assets/landing/ginger-cat.webp",
+  "assets/landing/sunset.svg",
 ])
   assert(precache.has(key), `Missing offline file: ${key}`);
 for (const filename of files) {
   const name = path.relative(output, filename).split(path.sep).join("/");
   if (
-    /^(_next\/static\/.*\.(js|css|woff2?|wasm)|assets\/demo\/.*\.svg)$/.test(
+    /^(_next\/static\/.*\.(js|css|woff2?|wasm)|assets\/(?:demo|landing)\/.*\.(?:svg|webp))$/.test(
       name
     )
   )
@@ -163,7 +165,7 @@ for (const filename of files) {
 }
 for (const name of precache) {
   assert(
-    /^(\.\/|upload\/|icons\/|assets\/demo\/|_next\/static\/|manifest(\.ru)?\.webmanifest$|icon\.svg$|favicon\.ico$)/.test(
+    /^(\.\/|upload\/|icons\/|assets\/(?:demo|landing)\/|_next\/static\/|manifest(\.ru)?\.webmanifest$|icon\.svg$|favicon\.ico$)/.test(
       name
     )
   );

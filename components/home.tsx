@@ -1,132 +1,266 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
+import { usePathname } from "next/navigation";
 import {
+  ArrowDown,
   ArrowRight,
-  FileDown,
+  ChevronDown,
   History,
   ImagePlus,
   LockKeyhole,
-  Ruler,
+  SlidersHorizontal,
   Upload,
-  X,
 } from "lucide-react";
-import { PatternComparison } from "@/components/pattern-comparison";
-import { buttonVariants } from "@/components/ui/button-variants";
+import { toast } from "sonner";
 import { uploadPath } from "@/lib/app-path";
+import { cat, hoops, type Design, type Sample } from "@/lib/landing-pattern";
 import { resumeStep } from "@/lib/resume-editing";
-import { cn } from "@/lib/utils";
-import { LanguageLink, useLanguage } from "./language";
+import {
+  ImageSourceError,
+  prepareSource,
+  releaseSource,
+} from "@/lib/source-image";
+import { Button } from "./ui/button";
+import { Skeleton } from "./ui/skeleton";
+import { LanguageLink, toastMessage, useLanguage } from "./language";
+import { PatternComparison } from "./pattern-comparison";
+import { Gallery } from "./landing/gallery";
+import { Playground } from "./landing/playground";
+import { SampleDialog } from "./landing/sample-dialog";
 
-const stepIcons = [ImagePlus, Ruler, FileDown];
-
-const actionClasses =
-  "min-w-0 px-3 py-2 text-center font-semibold whitespace-normal";
+const Editor = dynamic(
+  () => import("./upload-flow").then((m) => m.UploadFlow),
+  {
+    loading: () => <Skeleton className="mx-auto h-96 max-w-5xl" />,
+  }
+);
 
 export function Home() {
-  const { t } = useLanguage();
+  // editSample keeps object URLs alive by navigating within the current
+  // document. The same editor handles Back/Forward and normal /upload visits.
+  const path = usePathname();
+  return path.replace(/\/$/, "") === "/upload" ? <Editor /> : <Landing />;
+}
+
+function subscribe(update: () => void) {
+  const media = matchMedia("(min-width: 768px)");
+  media.addEventListener("change", update);
+  return () => media.removeEventListener("change", update);
+}
+
+function Landing() {
+  const { t, locale } = useLanguage();
   const [resume, setResume] = useState<ReturnType<typeof resumeStep>>(null);
+  const [photo, setPhoto] = useState<Design>();
+  const [design, setDesign] = useState(hoops[2]);
+  const [dialog, setDialog] = useState<Sample>();
+  const [expanded, setExpanded] = useState<boolean>();
+  const desktop = useSyncExternalStore(
+    subscribe,
+    () => matchMedia("(min-width: 768px)").matches,
+    () => false
+  );
+  const open = expanded ?? desktop;
+  const [dragging, setDragging] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const pending = useRef<AbortController | null>(null);
+  const fold = useRef<HTMLButtonElement>(null);
+  const hero = photo ?? cat;
+
   useEffect(() => {
-    // Validate the saved image once per visit, including Back/Forward
-    // restores. Language changes should not rescan the full image data.
     const refresh = () => setResume(resumeStep());
     const frame = requestAnimationFrame(refresh);
-    const restore = (event: PageTransitionEvent) => {
-      if (event.persisted) refresh();
-    };
-    window.addEventListener("pageshow", restore);
+    window.addEventListener("pageshow", refresh);
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener("pageshow", restore);
+      window.removeEventListener("pageshow", refresh);
+      pending.current?.abort();
     };
   }, []);
+  useEffect(() => () => releaseSource(photo?.url ?? null), [photo]);
+
+  function choose(next: Design) {
+    setDesign(next);
+    setExpanded(true);
+    requestAnimationFrame(() => {
+      fold.current?.focus({ preventScroll: true });
+      fold.current?.scrollIntoView({ block: "start" });
+    });
+  }
+
+  async function loadPhoto(item: File) {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    try {
+      const url = await prepareSource(item);
+      if (controller.signal.aborted) return releaseSource(url);
+      const next: Design = { id: "custom", url, file: item };
+      setPhoto(next);
+      setDesign(next);
+      setExpanded(true);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const code = error instanceof ImageSourceError ? error.code : "failed";
+      toast.error(toastMessage((t) => t.upload.errors[code]));
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
   return (
-    <div className="mx-auto max-w-6xl px-5 sm:px-8">
-      <section className="mx-auto grid max-w-xl items-center gap-5 py-6 sm:gap-8 sm:py-9 lg:max-w-none lg:grid-cols-[1fr_1.06fr] lg:gap-9 xl:gap-12 xl:py-11">
+    <div className="mx-auto max-w-6xl px-5 max-[360px]:px-3 sm:px-8">
+      <section
+        aria-labelledby="home-title"
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDragging(event.dataTransfer.types.includes("Files"));
+        }}
+        onDragLeave={(event) => {
+          if (
+            !(
+              event.relatedTarget instanceof Node &&
+              event.currentTarget.contains(event.relatedTarget)
+            )
+          )
+            setDragging(false);
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragging(false);
+          const item = event.dataTransfer.files[0];
+          if (item) void loadPhoto(item);
+        }}
+        className="relative mx-auto grid max-w-xl items-center gap-6 py-7 text-center md:max-w-none md:grid-cols-[1fr_1.24fr] md:gap-x-[4%] md:py-12 md:text-left xl:py-16"
+      >
         <div className="min-w-0">
-          <h1 className="font-serif text-[clamp(1.875rem,9.25vw,3.625rem)] leading-[1.04] font-bold tracking-[-0.04em] text-balance lg:text-[min(4.65vw,3.5rem)]">
+          <h1
+            id="home-title"
+            className={`font-serif leading-[1.03] font-bold tracking-[-0.045em] ${locale === "ru" ? "text-[clamp(1.875rem,9.3vw,3.5rem)] md:text-[min(4.5vw,3.375rem)]" : "text-[clamp(2rem,10vw,3.75rem)] md:text-[min(5.4vw,4.125rem)]"}`}
+          >
             {t.home.title}{" "}
-            <em className="block text-primary">{t.home.emphasis}</em>
+            <em
+              className={`mt-1 block font-normal text-primary ${locale === "ru" ? "text-[1.09em]" : "md:text-[0.91em]"}`}
+            >
+              {t.home.emphasis}
+            </em>
           </h1>
-          <p className="mt-3 max-w-md leading-relaxed text-pretty text-muted-foreground sm:mt-5 sm:text-lg">
+          <p className="mx-auto mt-4 max-w-[35ch] text-base leading-relaxed text-pretty text-muted-foreground md:mx-0 lg:mt-6 lg:text-xl">
             {t.home.intro}
           </p>
-          <div className="mt-4 grid max-w-lg gap-2.5 sm:mt-6 sm:grid-cols-[1.08fr_1fr]">
-            <LanguageLink
-              href={uploadPath}
-              className={cn(buttonVariants({ size: "lg" }), actionClasses)}
+          <input
+            ref={file}
+            type="file"
+            className="hidden"
+            aria-label={t.upload.file}
+            accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/jpeg,image/png,image/webp,image/heic,image/heif"
+            onChange={(event) => {
+              const item = event.target.files?.[0];
+              event.target.value = "";
+              if (item) void loadPhoto(item);
+            }}
+          />
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 md:justify-start lg:mt-8 xl:gap-x-5">
+            <Button
+              size="lg"
+              aria-busy={busy}
+              className="min-h-12 rounded-xl px-4 text-base font-semibold min-[880px]:px-6 lg:min-h-14 xl:px-8 xl:text-lg"
+              onClick={() => file.current?.click()}
             >
-              <Upload data-icon="inline-start" />
-              {t.home.upload}
-            </LanguageLink>
-            <LanguageLink
-              href={`${uploadPath}?tab=demo`}
-              className={cn(
-                buttonVariants({ size: "lg", variant: "outline" }),
-                actionClasses
-              )}
-            >
-              {t.home.demo}
-              <ArrowRight data-icon="inline-end" />
-            </LanguageLink>
+              <Upload className="size-5" />
+              {busy ? t.upload.opening : t.home.upload}
+            </Button>
+            {photo ? (
+              <Button
+                variant="ghost"
+                className="px-0 font-semibold text-primary hover:bg-transparent hover:underline"
+                onClick={() => choose(photo)}
+              >
+                {t.home.tweak}
+                <ArrowDown />
+              </Button>
+            ) : (
+              <LanguageLink
+                href={uploadPath}
+                className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary underline-offset-4 hover:underline lg:text-base"
+              >
+                {t.home.editor}
+                <ArrowRight aria-hidden className="size-4" />
+              </LanguageLink>
+            )}
           </div>
-          <p className="mt-3 flex items-center justify-center gap-2 text-center text-sm text-balance text-muted-foreground sm:justify-start">
-            <LockKeyhole className="size-4 shrink-0" />
+          <p className="mt-2 flex items-center justify-center gap-1.5 text-xs text-muted-foreground md:justify-start lg:mt-4 lg:text-sm">
+            <LockKeyhole aria-hidden className="size-4 shrink-0" />
             {t.home.privacy}
           </p>
           {resume && (
             <LanguageLink
               href={`${uploadPath}?step=${resume}`}
-              className={cn(
-                buttonVariants({ variant: "link" }),
-                "mt-1 w-full px-0 sm:w-auto"
-              )}
+              className="mt-1 inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-primary underline underline-offset-4"
             >
-              <History aria-hidden />
+              <History className="size-4" />
               {t.home.resume}
             </LanguageLink>
           )}
         </div>
-        <PatternComparison />
+        <PatternComparison key={hero.url} design={hero} onView={setDialog} />
+        {dragging && (
+          <div className="pointer-events-none absolute inset-3 grid place-content-center justify-items-center gap-3 rounded-2xl border-2 border-dashed border-primary bg-background/95 font-semibold text-primary">
+            <ImagePlus className="size-8" />
+            {t.upload.drop}
+          </div>
+        )}
       </section>
-      <section className="pb-10 sm:pb-14">
-        <div className="mb-4 flex items-center gap-4">
-          <h2 className="font-serif text-2xl font-bold tracking-tight sm:text-3xl">
-            {t.home.how}
-          </h2>
-          <span className="flex-1 border-t border-dashed border-input/60" />
-          <span aria-hidden="true" className="flex text-primary">
-            {[0, 1, 2].map((stitch) => (
-              <X key={stitch} className="size-3" strokeWidth={3} />
-            ))}
-          </span>
+      <Gallery onChoose={choose} />
+      <section aria-labelledby="playground-title">
+        <h2 id="playground-title">
+          <button
+            type="button"
+            ref={fold}
+            className="flex w-full items-center gap-3 py-7 text-left font-serif text-[clamp(1.375rem,4vw,2.625rem)] leading-tight font-bold tracking-tight sm:gap-4 sm:py-10"
+            aria-expanded={open}
+            aria-controls="playground"
+            onClick={() => setExpanded(!open)}
+          >
+            <SlidersHorizontal
+              aria-hidden
+              className="size-[0.8em] text-primary"
+            />
+            {t.home.adjust}
+            <span className="ml-auto grid size-9 shrink-0 place-items-center rounded-full bg-muted sm:size-11">
+              <ChevronDown
+                aria-hidden
+                className={open ? "size-5 rotate-180" : "size-5"}
+              />
+            </span>
+          </button>
+        </h2>
+        <div id="playground" hidden={!open}>
+          {(open || expanded !== undefined) && (
+            <Playground
+              key={design.url}
+              design={design}
+              photo={photo}
+              onChoose={setDesign}
+              onView={setDialog}
+            />
+          )}
         </div>
-        <ol className="grid gap-5 rounded-2xl border bg-card p-5 md:grid-cols-3 md:gap-x-0 md:gap-y-2 md:divide-x md:divide-dashed md:divide-input/50 md:px-0 md:py-6">
-          {t.home.steps.map(({ title, text }, index) => {
-            const Icon = stepIcons[index];
-            return (
-              <li
-                key={title}
-                className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 md:row-span-2 md:grid-rows-subgrid md:px-5 lg:px-7"
-              >
-                <span
-                  aria-hidden
-                  className="grid size-10 place-items-center rounded-xl bg-secondary text-primary"
-                >
-                  <Icon className="size-5" />
-                </span>
-                <h3 className="font-serif text-lg leading-tight font-bold tracking-tight sm:text-xl">
-                  {title}
-                </h3>
-                <p className="col-span-2 self-start text-sm leading-relaxed text-pretty text-muted-foreground">
-                  {text}
-                </p>
-              </li>
-            );
-          })}
-        </ol>
       </section>
+      {dialog && (
+        <SampleDialog
+          sample={dialog}
+          onClose={() => setDialog(undefined)}
+          onAdjust={() => {
+            setDialog(undefined);
+            choose(dialog.design);
+          }}
+        />
+      )}
     </div>
   );
 }
