@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { processImage } from "./color-processor";
+import { preparePattern, processImage } from "./color-processor";
 import { DMC_COLORS, DMC_REPLACEMENTS } from "./dmc-colors";
 
 // Node has no canvas. The processor only needs RGBA bytes and dimensions.
@@ -353,5 +353,35 @@ test("a dense photo reports progress and keeps exact stitches across the grid", 
   assert.equal(
     result.colors.reduce((sum, c) => sum + c.count, 0),
     width * height
+  );
+});
+
+test("reusing DMC assignments survives transfers, undo and changing cleanup", () => {
+  const source = stripedImage([
+    { rows: 35, color: CANVAS },
+    { rows: 30, color: [0, 0, 0] },
+    { rows: 35, color: [227, 29, 66] },
+  ]);
+  fillRect(source, 50, 50, 2, 1, [227, 29, 66]);
+  const progress: number[] = [];
+  const report = (percent: number) => progress.push(percent);
+  const match = preparePattern(source, 3, {}, report);
+  const first = match.finish({}, report);
+  const referenceProgress: number[] = [];
+  assert.deepEqual(
+    first,
+    processImage(source, 3, {}, (p) => referenceProgress.push(p))
+  );
+  assert.deepEqual(progress, referenceProgress);
+  structuredClone(first, {
+    transfer: [first.pixelIndices.buffer, first.imageData.data.buffer],
+  });
+  const excluded = match.finish({ colorFrequencies: { "310": 0 } });
+  const options = { minIslandSize: 1, colorFrequencies: { "666": 50 } };
+  assert.deepEqual(match.finish(options), processImage(source, 3, options));
+  assert.deepEqual(match.finish(), processImage(source, 3));
+  assert.deepEqual(
+    excluded,
+    processImage(source, 3, { colorFrequencies: { "310": 0 } })
   );
 });

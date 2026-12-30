@@ -237,12 +237,12 @@ function reduceThreads(
   if (partial) removeIslands(cells, width, minSize, queue);
 }
 
-export function processImage(
+function matchPattern(
   imageData: ImageData,
   numColors: number,
   options: ProcessOptions = {},
   onProgress?: (percent: number) => void
-): ProcessResult {
+) {
   const { width, height } = imageData;
   const fabric = options.canvasColor ?? CANVAS_COLOR;
   const data = new Uint8ClampedArray(imageData.data);
@@ -264,7 +264,24 @@ export function processImage(
     onProgress && ((fraction) => onProgress(10 + Math.floor(80 * fraction)))
   );
   onProgress?.(90);
-  const palette = [fabric, ...selected];
+  return { width, height, data, queue, cells, palette: [fabric, ...selected] };
+}
+
+type FinishOptions = Pick<ProcessOptions, "minIslandSize" | "colorFrequencies">;
+
+function finishPattern(
+  {
+    width,
+    height,
+    data,
+    queue,
+    cells,
+    palette,
+  }: ReturnType<typeof matchPattern>,
+  options: FinishOptions,
+  onProgress?: (percent: number) => void
+): ProcessResult {
+  const fabric = palette[0];
   const minSize = options.minIslandSize ?? 4;
   removeIslands(cells, width, minSize, queue);
   onProgress?.(95);
@@ -303,4 +320,44 @@ export function processImage(
   };
   onProgress?.(100);
   return result;
+}
+
+// A one-shot caller can consume the matcher's buffers directly.
+export function processImage(
+  imageData: ImageData,
+  numColors: number,
+  options: ProcessOptions = {},
+  onProgress?: (percent: number) => void
+): ProcessResult {
+  const matched = matchPattern(imageData, numColors, options, onProgress);
+  return finishPattern(matched, options, onProgress);
+}
+
+// The worker can reuse DMC assignments across detail and frequency edits.
+// Copy only the byte indices before cleanup. Neither the mutated indices
+// nor the output bitmap may be retained after transfer to the main thread.
+export function preparePattern(
+  imageData: ImageData,
+  numColors: number,
+  options: ProcessOptions = {},
+  onProgress?: (percent: number) => void
+) {
+  const { data, cells, ...grid } = matchPattern(
+    imageData,
+    numColors,
+    options,
+    onProgress
+  );
+  let bitmap: Uint8ClampedArray<ArrayBuffer> | undefined = data;
+  return {
+    finish(options: FinishOptions = {}, report?: (percent: number) => void) {
+      const pixels = bitmap ?? new Uint8ClampedArray(cells.length * 4);
+      bitmap = undefined;
+      return finishPattern(
+        { ...grid, data: pixels, cells: cells.slice() },
+        options,
+        report
+      );
+    },
+  };
 }
