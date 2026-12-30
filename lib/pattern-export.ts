@@ -20,24 +20,19 @@ async function loadCyrillicFont(doc: jsPDF) {
   doc.addFont("NotoSans-Bold.ttf", "NotoSans", "bold");
 }
 
-function buildPixelCanvas(
-  { width, height, pixelIndices, colors }: PatternGrid,
-  cellSizePx: number
-): HTMLCanvasElement {
-  const canvasW = Math.max(1, Math.floor(width * cellSizePx));
-  const canvasH = Math.max(1, Math.floor(height * cellSizePx));
+function context(canvas: HTMLCanvasElement, width: number, height: number) {
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas unavailable");
+  return ctx;
+}
 
-  const canvas = document.createElement("canvas");
-  canvas.width = canvasW;
-  canvas.height = canvasH;
-  const ctx = canvas.getContext("2d")!;
-  ctx.imageSmoothingEnabled = false;
-
-  const offscreen = document.createElement("canvas");
-  offscreen.width = width;
-  offscreen.height = height;
-  const offCtx = offscreen.getContext("2d")!;
-  const imgData = offCtx.createImageData(width, height);
+function drawPixels(
+  ctx: CanvasRenderingContext2D,
+  { width, height, pixelIndices, colors }: PatternGrid
+) {
+  const imgData = ctx.createImageData(width, height);
   const imgOut = imgData.data;
   for (let i = 0; i < pixelIndices.length; i++) {
     const ci = pixelIndices[i];
@@ -48,32 +43,61 @@ function buildPixelCanvas(
     imgOut[pi + 2] = c.dmc.b;
     imgOut[pi + 3] = 255;
   }
-  offCtx.putImageData(imgData, 0, 0);
-  ctx.drawImage(offscreen, 0, 0, canvasW, canvasH);
-
-  if (cellSizePx < 8) return canvas;
-
-  const paint = canvasSymbolPainter(ctx, colors, cellSizePx);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      paint(pixelIndices[y * width + x], x * cellSizePx, y * cellSizePx);
-    }
-  }
-
-  return canvas;
+  ctx.putImageData(imgData, 0, 0);
 }
 
-function buildGridCanvas(
+async function encodeCanvas(
   grid: PatternGrid,
-  cellSizePx: number
-): HTMLCanvasElement {
-  const { width, height } = grid;
-  const canvas = buildPixelCanvas(grid, cellSizePx);
-  if (cellSizePx < 4) return canvas;
-  const ctx = canvas.getContext("2d")!;
-  const canvasW = canvas.width;
-  const canvasH = canvas.height;
+  cellSizePx: number,
+  lines: boolean
+) {
+  const { width, height, pixelIndices, colors } = grid;
+  const canvasW = Math.max(1, Math.floor(width * cellSizePx));
+  const canvasH = Math.max(1, Math.floor(height * cellSizePx));
+  const canvas = document.createElement("canvas");
+  try {
+    const ctx = context(canvas, canvasW, canvasH);
+    if (canvasW === width && canvasH === height) {
+      drawPixels(ctx, grid);
+    } else {
+      const scratch = document.createElement("canvas");
+      try {
+        drawPixels(context(scratch, width, height), grid);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(scratch, 0, 0, canvasW, canvasH);
+      } finally {
+        scratch.width = 0;
+      }
+    }
 
+    if (cellSizePx >= 8) {
+      const paint = canvasSymbolPainter(ctx, colors, cellSizePx);
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          paint(pixelIndices[y * width + x], x * cellSizePx, y * cellSizePx);
+        }
+      }
+    }
+    if (lines && cellSizePx >= 4) drawGrid(ctx, grid, cellSizePx);
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/png")
+    );
+    if (!blob) throw new Error("Cannot encode chart");
+    return blob;
+  } finally {
+    // Drop the backing store before another download or a large PDF batch.
+    canvas.width = 0;
+  }
+}
+
+function drawGrid(
+  ctx: CanvasRenderingContext2D,
+  { width, height }: PatternGrid,
+  cellSizePx: number
+) {
+  const canvasW = width * cellSizePx;
+  const canvasH = height * cellSizePx;
   function drawLines(step: number, color: string, thickness: number) {
     ctx.beginPath();
     ctx.strokeStyle = color;
@@ -90,8 +114,6 @@ function buildGridCanvas(
   }
   drawLines(1, "#b8a898", 1);
   drawLines(10, "#5a4a3a", 2);
-
-  return canvas;
 }
 
 function drawVectorGrid(
@@ -165,7 +187,7 @@ function downloadBlob(blob: Blob, filename: string) {
   }
 }
 
-async function buildChartFile(request: ExportRequest) {
+export async function buildChartFile(request: ExportRequest) {
   let worker: Worker | undefined;
   try {
     return await new Promise<Blob | null>((resolve, reject) => {
@@ -175,7 +197,11 @@ async function buildChartFile(request: ExportRequest) {
           type: "module",
         }
       );
-      worker.onmessage = ({ data }: MessageEvent<Blob | null>) => resolve(data);
+      worker.onmessage = ({ data }: MessageEvent<Blob | null | "retry">) => {
+        if (data === "retry") reject(new Error("Worker transfer failed"));
+        else resolve(data);
+      };
+      worker.onmessageerror = reject;
       worker.onerror = (event) => {
         event.preventDefault();
         reject(event.error);
@@ -184,12 +210,12 @@ async function buildChartFile(request: ExportRequest) {
       worker.postMessage(request);
     });
   } catch {
-    // Some embedded browsers block worker creation or script loading.
-    const { exportChart } = await import("./native/export");
-    return exportChart(request);
+    // Retry locally if the browser blocks workers or cannot transfer the result.
   } finally {
     worker?.terminate();
   }
+  const { exportChart } = await import("./native/export");
+  return exportChart(request);
 }
 
 export async function downloadChart(request: ExportRequest) {
@@ -203,11 +229,7 @@ export async function exportPNG(grid: PatternGrid): Promise<void> {
   const { width, height } = grid;
   // Never drop a row in a tall chart. Each stitch needs at least one pixel.
   const scale = Math.max(1, Math.floor(getRenderScale(width, height, 20)));
-  const canvas = buildGridCanvas(grid, scale);
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, "image/png")
-  );
-  if (!blob) throw new Error("Cannot encode chart");
+  const blob = await encodeCanvas(grid, scale, true);
   downloadBlob(blob, "patterncraft-schema.png");
 }
 
@@ -242,10 +264,6 @@ export async function exportPDF(
     previewData
   );
   const totalColors = symbols.filter(Boolean).length;
-  const fullCanvas = buildPixelCanvas(
-    previewData,
-    getRenderScale(width, height, 7)
-  );
 
   // Overview page: keep the whole pattern visible before the detailed pages.
   const overviewTop = 25;
@@ -272,8 +290,13 @@ export async function exportPDF(
     margin + 10
   );
 
+  const overview = await encodeCanvas(
+    previewData,
+    getRenderScale(width, height, 7),
+    false
+  );
   doc.addImage(
-    fullCanvas.toDataURL("image/png"),
+    new Uint8Array(await overview.arrayBuffer()),
     "PNG",
     overviewX,
     overviewY,

@@ -1,10 +1,12 @@
 import { exportChart, type ExportRequest } from "./export";
 
+self.onmessageerror = () => self.postMessage("retry");
 self.onmessage = async ({ data }: MessageEvent<ExportRequest>) => {
+  const blob = await exportChart(data).catch(() => null);
   try {
-    self.postMessage(await exportChart(data));
+    // A conversion failure (null) won't improve by repeating it locally.
+    self.postMessage(blob);
   } catch {
-    // Report conversion errors separately from a worker that failed to start.
-    self.postMessage(null);
+    self.postMessage("retry");
   }
 };
