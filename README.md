@@ -24,7 +24,7 @@ in the language used for installation.
 
 Open the published HTTPS site in a regular browser window on **each device**.
 Choose **Install** and wait for **Ready to use offline**. The first
-download is about 3.6 MiB including the gallery, DMC swatches, workers and
+download is about 3.7 MiB including the gallery, DMC swatches, workers and
 export fonts. No account or running computer is needed after that.
 
 - **Android, Chrome and Edge** — choose **Install app** in the
@@ -38,8 +38,10 @@ export fonts. No account or running computer is needed after that.
 Try airplane mode, reopen the app, select a photo or demo and download a
 chart. PNG, PDF, SAGA and Paradise work offline. The offline cache contains
 app files only. Download your chart before closing the editor. Clearing site
-data or browser storage eviction requires another online visit. To apply an
-update, close all PatternCraft windows and reopen the app.
+data or browser storage eviction requires another online visit. The app
+checks for missing files when it opens. If it finds a gap while offline,
+reconnect and select **Retry download**. To apply an update, close all
+PatternCraft windows and reopen the app.
 
 ## Portable build
 
@@ -64,6 +66,10 @@ using an unsecured LAN address cannot install a service worker.
 
 ## Create a pattern
 
+On the home page, drag the divider to compare the original with the
+cross-stitch sample. Choose **Original** or **Cross-stitch** to see either
+side in full. Choose the same option again to bring back the split view.
+
 The [demo gallery](https://mahenzon.github.io/embroidery-pattern-generator/upload/?tab=demo) has four miniatures
 at 40 × 30 stitches and six designs at 72 × 54. Each card lists the thread
 count for the full design. You can change the crop, size or palette in the
@@ -77,26 +83,43 @@ Photos and gradients use smooth resizing from the original crop. The default
 cleanup keeps connected details of two stitches or more in demos and four or
 more in uploads. You can change this in the advanced palette settings.
 
+On **Upload**, choose a file, drop it on the picker or paste an image with
+Ctrl+V or Command+V. The app only handles images you paste on this screen.
 JPEG, PNG and WebP files up to 20 MB are supported. HEIC requires a browser
 that can decode it. Originals over 2 MB stay in memory until you leave or
 reload the page. If a browser cannot copy a smaller image into the tab
 session, the editor can use the same in-memory path. Download the chart
-before reloading. A crop keeps the original pixels and transparent areas stay
+before reloading. For images the tab can restore, **Resume editing** on the
+home page opens the last usable crop, size or palette in that tab.
+
+A crop keeps the original pixels and transparent areas stay
 unstitched. The size slider uses larger steps at high widths. Type an exact
-width from 10 to 1500 stitches if needed. Tall crops can have a smaller
-maximum. Select any completed step to revisit it.
+width from 10 to 1500 stitches and press Enter to continue after the preview
+updates. Press Escape while it redraws to stay on this step. Tall crops can
+have a smaller maximum. Select any completed step to revisit it.
 
 On the palette step, use **Before thread matching** to compare the sampled crop
-with the DMC chart. Under **Advanced settings**, adjust the share of a
-thread or use **−** to exclude it and **+** to restore it. If the last
+with the DMC chart. Select a color under **DMC colors** to jump to its
+frequency slider in **Advanced settings**. Adjust the share of that thread
+or use **−** to exclude it and **+** to restore it. If the last
 thread disappears, **Restore all threads** restores the palette without
 changing the crop, size, or color limit.
+
+Use **Undo change** and **Redo change** to compare earlier palette choices.
+A slider drag counts as one change. The editor keeps up to six recent
+chart results in memory within a 12 MiB pixel buffer budget. Older and
+larger charts are recalculated when you revisit them.
 
 Click or tap a cell in the preview to see its row, column and DMC code.
 With the chart focused, press Enter to select the center, use the arrows
 to move and press Escape to clear the selection. Use **+** and **−** to
 zoom, **0** to fit the chart, and drag to pan. Ctrl or Command with the
 mouse wheel zooms around the pointer or the selected stitch.
+
+Choose a thread in **DMC threads** to highlight just its stitches. The
+other colors fade so you can still see the outline of the design. Select
+**Show all** to return to the full chart at the same zoom. Downloads always
+contain all thread colors.
 
 Enable symbols in the preview to see the stitch grid. Large PNGs omit
 symbols when cells would be too small to read. For printing, choose PDF.
@@ -170,6 +193,9 @@ on the same idle machine before and after changes to the image processor.
 The benchmark covers pixel art, fractional resizing, flat fills, isolated
 stitches, palette reduction, thread exclusion, a photo-like gradient and a
 repeated detail edit. Compare medians and output hashes for the same workload.
+The browser suite also times six undo and redo actions on a 480 × 360 chart.
+It checks the restored pixels and that no new worker starts during those
+actions. The timings are informational and vary with the machine.
 
 To run all browser checks against one compiled snapshot, keep the development
 server running at `http://localhost:8080` and run these commands on the host.
@@ -193,6 +219,8 @@ source pixels under it and checks thread counts, isolated stitches and bare
 fabric. It also checks the robot's eyes in a square crop and a PNG upload.
 The recovery test simulates a lost canvas, exports the second part of a
 large PDF while the preview is unavailable and checks the links in that file.
+Other cases evict and restore an offline asset and compare PNG downloads
+before and after highlighting one thread.
 
 ```sh
 npx --yes @playwright/cli -s=pattern-smoke open http://localhost:8080
@@ -279,6 +307,10 @@ extra byte per stitch. Changing the detail threshold starts from the original
 matched grid. Changing the thread limit or the available
 DMC catalog triggers a new match. Returning to the size or crop step
 releases the worker.
+
+If matching makes no progress for two minutes, the editor stops the worker
+and lets you retry. A worker creating a PDF, SAGA or Paradise file has
+three minutes per download. Timeouts leave the current editor settings in place.
 
 ### Data and verification
 
