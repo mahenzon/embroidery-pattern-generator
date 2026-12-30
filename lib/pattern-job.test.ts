@@ -37,7 +37,7 @@ const result = {
   availableThreads: [],
 };
 
-function setup(t: TestContext, sample = async () => image) {
+function setup(t: TestContext, sample = async () => image, grid = size) {
   const workers: TestWorker[] = [];
   class TestWorker extends EventTarget {
     messages: PatternRequest[] = [];
@@ -62,7 +62,7 @@ function setup(t: TestContext, sample = async () => image) {
     configurable: true,
     value: TestWorker,
   });
-  const job = createPatternJob(size, sample);
+  const job = createPatternJob(grid, sample);
   t.after(() => {
     job.dispose();
     if (previous) Object.defineProperty(globalThis, "Worker", previous);
@@ -244,4 +244,108 @@ test("repeated or decreasing progress cannot keep stalled work alive", async (t)
   t.mock.timers.tick(60_000);
   assert.deepEqual(events, [10, "failed"]);
   assert.ok(worker.stopped);
+});
+
+test("undo and redo reuse their own bitmap without changing the worker's match", async (t) => {
+  const { job, observer, workers, flush } = setup(t);
+  const completed: unknown[] = [];
+  const watch = {
+    ...observer,
+    complete: (pattern: unknown, original: ImageData) => {
+      assert.equal(original, image);
+      completed.push(pattern);
+    },
+  };
+  const changed = { ...settings, numColors: 13 };
+  const other = { ...result, pixelIndices: result.pixelIndices.slice() };
+  job.run(settings, watch);
+  await flush();
+  workers[0].reply(result);
+  job.run(changed, watch);
+  await flush();
+  workers[1].reply(other);
+
+  for (const [edit, expected] of [
+    [settings, result],
+    [changed, other],
+    [settings, result],
+  ] as const) {
+    job.run(edit, watch);
+    await flush();
+    assert.equal(completed.at(-1), expected);
+    assert.equal(workers.length, 2);
+    assert.equal(workers[1].messages.length, 1);
+  }
+  // The worker still has 13 colors. A detail edit on the restored 12-color
+  // result must send the original bitmap and start a fresh match.
+  job.run({ ...settings, detailThreshold: 6 }, watch);
+  await flush();
+  assert.ok(workers[1].stopped);
+  assert.ok("image" in workers[2].messages[0]);
+  assert.equal(completed.length, 5);
+});
+
+test("cancel, least-recent eviction, explicit retry and disposal invalidate history work", async (t) => {
+  const { job, observer, workers, flush, events } = setup(t);
+  const entries = Array.from({ length: 7 }, (_, i) => ({
+    ...settings,
+    detailThreshold: i + 1,
+  }));
+  for (const entry of entries.slice(0, 6)) {
+    job.run(entry, observer);
+    await flush();
+    workers[0].reply(result);
+  }
+  const cancel = job.run(entries[0], observer);
+  cancel();
+  await flush();
+  assert.equal(events.length, 6);
+  job.run(entries[0], observer);
+  await flush();
+  assert.equal(events.length, 7);
+  job.run(entries[6], observer);
+  await flush();
+  workers[0].reply(result);
+  job.run(entries[1], observer);
+  await flush();
+  assert.equal(workers[0].messages.length, 8);
+  workers[0].reply(result);
+  job.run({ ...entries[1] }, observer);
+  await flush();
+  assert.equal(workers[0].messages.length, 9);
+  workers[0].reply(result);
+  job.dispose();
+  job.run(entries[1], observer);
+  await flush();
+  assert.equal(workers.length, 2);
+  assert.ok("image" in workers[1].messages[0]);
+});
+
+test("skip result caching when two bitmaps would exceed the history budget", async (t) => {
+  const grid = { ...size, width: 1280, height: 1024 };
+  const count = grid.width * grid.height;
+  const original = new ImageData(
+    new Uint8ClampedArray(4 * count),
+    grid.width,
+    grid.height
+  );
+  const { job, observer, workers, flush } = setup(
+    t,
+    async () => original,
+    grid
+  );
+  job.run(settings, observer);
+  await flush();
+  workers[0].reply({
+    width: grid.width,
+    height: grid.height,
+    imageData: original,
+    pixelIndices: new Uint8Array(count),
+    colors: [{ ...result.colors[0], count }],
+    availableThreads: [],
+  });
+  job.run(settings, observer);
+  await flush();
+  assert.equal(workers[0].messages.length, 2);
+  assert.ok(!("image" in workers[0].messages[1]));
 });

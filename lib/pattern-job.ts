@@ -10,6 +10,7 @@ export type PaletteSettings = z.infer<typeof paletteSettingsSchema>;
 type Size = z.infer<typeof sizeSettingsSchema>;
 
 const WORKER_IDLE_MS = 120_000;
+const HISTORY_BYTES = 12 * 1024 * 1024;
 const channel = z.int().min(0).max(255);
 const paletteEntry = z.object({
   count: z.int().positive(),
@@ -78,6 +79,21 @@ export function createPatternJob(
   let matched: PaletteSettings | undefined;
   let cancel: (() => void) | undefined;
 
+  // Undo and redo return the exact immutable settings objects from history.
+  // Keep the most recent results only for this crop. Each result owns one
+  // RGBA bitmap and a byte per stitch. The sampler shares the original.
+  const capacity = Math.min(
+    6,
+    Math.floor(HISTORY_BYTES / (size.width * size.height * 5))
+  );
+  const history = new Map<PaletteSettings, ProcessResult>();
+  function remember(settings: PaletteSettings, result: ProcessResult) {
+    if (capacity < 2) return;
+    history.delete(settings);
+    history.set(settings, result);
+    if (history.size > capacity) history.delete(history.keys().next().value!);
+  }
+
   function closeWorker() {
     worker?.terminate();
     worker = undefined;
@@ -86,10 +102,10 @@ export function createPatternJob(
 
   function run(settings: PaletteSettings, observer: Observer) {
     cancel?.();
+    const cached = history.get(settings);
     const reuse =
       matched?.numColors === settings.numColors &&
       !!matched.standardOnly === !!settings.standardOnly;
-    if (!reuse) closeWorker();
     let cancelled = false;
     let idleTimer: ReturnType<typeof setTimeout> | undefined;
     function stopWaiting() {
@@ -116,6 +132,16 @@ export function createPatternJob(
       first = false;
       const image = await sample(width, height);
       if (cancelled) return;
+      if (cached) {
+        // The worker still owns its last real match. A new edit after
+        // undo must compare against that match, not this displayed one.
+        remember(settings, cached);
+        observer.complete(cached, image);
+        return;
+      }
+      // Discard the old match only once the next rematch actually starts.
+      // A slider can cross several values and return during the debounce.
+      if (!reuse) closeWorker();
       const request = {
         image,
         numColors: settings.numColors,
@@ -172,6 +198,7 @@ export function createPatternJob(
           stopWaiting();
           worker?.removeEventListener("messageerror", fallback);
           matched = settings;
+          remember(settings, data);
           observer.complete(data, image);
         };
         worker.onerror = (event) => {
@@ -195,7 +222,7 @@ export function createPatternJob(
           if (!cancelled) observer.fail();
         });
       },
-      first ? 0 : reuse ? 32 : 120
+      first || cached ? 0 : reuse ? 32 : 120
     );
     cancel = () => {
       if (cancelled) return;
@@ -212,7 +239,9 @@ export function createPatternJob(
   }
   function dispose() {
     cancel?.();
+    cancel = undefined;
     closeWorker();
+    history.clear();
     first = true;
   }
   return { run, dispose };
