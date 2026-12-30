@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  imageDataType,
   paletteSettingsSchema,
   readSession,
   readSettings,
@@ -209,6 +210,13 @@ test("settings reject corrupt, out-of-range dimensions and frequencies", () => {
   );
 });
 
+test("large legacy image payloads validate through the final byte", () => {
+  const data = "data:IMAGE/PNG;base64," + "AQID".repeat(1_000_000);
+  assert.equal(imageDataType(data, 3_000_000), "image/png");
+  assert.equal(imageDataType(data, 2_999_999), undefined);
+  assert.equal(imageDataType(data.slice(0, -1) + "!"), undefined);
+});
+
 test("restored images stay local to the editor", (t) => {
   const key = "patterncraft-original-image";
   const storage = memoryStorage({});
@@ -225,6 +233,7 @@ test("restored images stay local to the editor", (t) => {
   }
   for (const source of [
     "data:image/svg+xml;charset=utf-8;base64,PHN2Zz4=",
+    "data:image/svg+xml;foo=%23x;base64,QQ==",
     "data:image/svg+xml;charset=utf-8;foo=1;base64,PHN2Zz4=",
     "data:image/jpeg;base64,/9j/4A==",
     "data:image/webp;base64,UklGRg==",
@@ -242,7 +251,14 @@ test("restored images stay local to the editor", (t) => {
     "/missing",
     "data:text/plain;base64,YQ==",
     "data:image/png;base64,",
+    "data:image/png;base64,iVBORw=",
+    "data:image/png;base64,iVBO====",
+    "data:image/png;base64,iVB=Rw==",
+    "data:image/png;base64,iVB!Rw==",
+    "data:image/png;base64,iVBO\nA==",
     "data:image/svg+xml;foo=1,2;base64,PHN2Zz4=",
+    "data:image/svg+xml;foo=#x;base64,QQ==",
+    "data:image/svg+xml;fo#o=x;base64,QQ==",
     "data:image/svg+xml;foo=1\n;base64,PHN2Zz4=",
     "blob:https://other.example/photo",
   ]) {

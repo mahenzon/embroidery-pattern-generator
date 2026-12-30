@@ -99,29 +99,36 @@ function drawGrid(
 }
 
 function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
+  const url = URL.createObjectURL(blob);
   try {
     a.href = url;
     a.download = filename;
     document.body.appendChild(a);
     a.click();
   } finally {
-    document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    a.remove();
   }
 }
 
+const EXPORT_TIMEOUT_MS = 180_000;
+
 export async function buildChartFile(request: FileRequest) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   let worker: Worker | undefined;
   try {
     return await new Promise<Blob | null>((resolve, reject) => {
       worker = new Worker(new URL("./export.worker.ts", import.meta.url), {
         type: "module",
       });
-      worker.onmessage = ({ data }: MessageEvent<Blob | null | "retry">) => {
-        if (data === "retry") reject(new Error("Worker transfer failed"));
-        else resolve(data);
+      // Treat a stalled encoder like a conversion failure. Retrying expensive
+      // work on the UI thread after a timeout could freeze the editor.
+      timer = setTimeout(() => resolve(null), EXPORT_TIMEOUT_MS);
+      worker.onmessage = ({ data }: MessageEvent<unknown>) => {
+        if (data === null || (data instanceof Blob && data.size > 0))
+          resolve(data);
+        else reject(new Error("Worker transfer failed"));
       };
       worker.addEventListener("messageerror", reject, { once: true });
       worker.onerror = (event) => {
@@ -134,6 +141,7 @@ export async function buildChartFile(request: FileRequest) {
   } catch {
     // Retry locally if the browser blocks workers or cannot transfer the result.
   } finally {
+    clearTimeout(timer);
     worker?.terminate();
   }
   return renderFile(request);

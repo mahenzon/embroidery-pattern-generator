@@ -43,10 +43,26 @@ export const paletteSettingsSchema = z.object({
 
 type Session = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-export function imageDataType(value: string) {
-  return /^data:(image\/(?:jpeg|png|webp|heic|svg\+xml))(?:;[^,;=\r\n]+=[^,;\r\n]*)*;base64,[a-z0-9+/]/i.exec(
-    value
-  )?.[1];
+// Validate the full FileReader payload without decoding a second image buffer.
+// Keep the body scan separate from the header and avoid repeating base64 groups
+// in a regexp, which can exhaust the stack on multi-megabyte photos.
+export function imageDataType(value: string, expectedBytes?: number) {
+  const header =
+    /^data:(image\/(?:jpeg|png|webp|heic|svg\+xml))(?:;[^,;=#\r\n]+=[^,;#\r\n]*)*;base64,/i.exec(
+      value
+    );
+  if (!header) return;
+  const length = value.length - header[0].length;
+  if (!length || length % 4 !== 0) return;
+  const padding = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
+  if (
+    expectedBytes !== undefined &&
+    (length / 4) * 3 - padding !== expectedBytes
+  )
+    return;
+  const body = value.slice(header[0].length, value.length - padding);
+  if (/[^a-zA-Z0-9+/]/.test(body)) return;
+  return header[1].toLowerCase();
 }
 
 // Both the cropper and the sampler feed this value directly to an image.

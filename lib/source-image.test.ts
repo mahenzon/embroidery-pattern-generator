@@ -203,6 +203,49 @@ class MockImage {
   async decode() {}
 }
 
+test("unreadable image headers fail before allocating an object URL", async (t) => {
+  const file = new Blob(["missing"]);
+  t.mock.method(file, "slice", () => ({
+    arrayBuffer: async () => {
+      throw new DOMException("File moved", "NotReadableError");
+    },
+  }));
+  const create = t.mock.method(URL, "createObjectURL");
+  await assert.rejects(prepareSource(file), { code: "decode" });
+  assert.equal(create.mock.callCount(), 0);
+});
+
+test("a partial or mislabeled copy never replaces the decoded image", async (t) => {
+  let result = "";
+  class Reader {
+    result = result;
+    onload!: () => void;
+    readAsDataURL() {
+      this.onload();
+    }
+  }
+  mockGlobals(t, { Image: MockImage, FileReader: Reader });
+  t.mock.method(URL, "createObjectURL", () => "blob:local/photo");
+  const revoke = t.mock.method(URL, "revokeObjectURL", () => {});
+  const file = new Blob([new Uint8Array([255, 216, 255, 0])]);
+  for (result of [
+    "data:image/jpeg;base64,/9j/",
+    "data:image/jpeg;base64,/9j/AAA=",
+    "data:image/jpeg;base64,/9j/!A==",
+    "data:image/jpeg;base64,/9j/=A==",
+    "data:image/png;base64,/9j/AA==",
+  ]) {
+    assert.equal(await prepareSource(file), "blob:local/photo");
+  }
+  assert.equal(revoke.mock.callCount(), 0);
+  result = "data:image/jpeg;base64,/9j/AA==";
+  assert.equal(await prepareSource(file), result);
+  result = "data:image/svg+xml;charset=utf-8;base64,QQ==";
+  const demo = new Blob(["A"], { type: "image/svg+xml;charset=utf-8" });
+  assert.equal(await prepareSource(demo, true), result);
+  assert.equal(revoke.mock.callCount(), 2);
+});
+
 test("reader failures keep a decoded URL while success and decode errors release it", async (t) => {
   const file = new Blob([new Uint8Array([255, 216, 255])]);
   const data = "data:image/jpeg;base64,/9j/";

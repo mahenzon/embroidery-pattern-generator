@@ -61,9 +61,14 @@ function readDataUrl(blob: Blob) {
 
 export async function prepareSource(blob: Blob, demo = false) {
   if (blob.size > 20 * 1024 * 1024) throw new ImageSourceError("large");
-  const type = demo
-    ? blob.type
-    : detectImageType(new Uint8Array(await blob.slice(0, 12).arrayBuffer()));
+  let type;
+  try {
+    type = demo
+      ? blob.type
+      : detectImageType(new Uint8Array(await blob.slice(0, 12).arrayBuffer()));
+  } catch {
+    throw new ImageSourceError("decode");
+  }
   if (!type) throw new ImageSourceError("format");
   const imageBlob = blob.slice(0, blob.size, type);
   const url = URL.createObjectURL(imageBlob);
@@ -77,7 +82,12 @@ export async function prepareSource(blob: Blob, demo = false) {
   // make a second, base64-encoded copy for the tab session.
   if (blob.size > 2 * 1024 * 1024) return url;
   const data = await readDataUrl(imageBlob).catch(() => null);
-  if (!data || !imageDataType(data)) return url;
+  if (
+    !data ||
+    imageDataType(data, imageBlob.size) !==
+      imageBlob.type.split(";", 1)[0].trim()
+  )
+    return url;
   URL.revokeObjectURL(url);
   return data;
 }

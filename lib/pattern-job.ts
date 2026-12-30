@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { z } from "zod";
 import type { ProcessResult } from "./color-processor";
 import type {
   paletteSettingsSchema,
@@ -8,6 +8,58 @@ import type { PatternRequest, PatternResponse } from "./pattern.worker";
 
 export type PaletteSettings = z.infer<typeof paletteSettingsSchema>;
 type Size = z.infer<typeof sizeSettingsSchema>;
+
+const WORKER_IDLE_MS = 120_000;
+const channel = z.int().min(0).max(255);
+const paletteEntry = z.object({
+  count: z.int().positive(),
+  dmc: z.object({
+    number: z.string().min(1),
+    name: z.string().min(1),
+    r: channel,
+    g: channel,
+    b: channel,
+  }),
+});
+
+// Validate the transferred buffers and small palettes without a second scan
+// of the full stitch grid on the UI thread.
+function validResult(result: ProcessResult, size: Size, numColors: number) {
+  const { width, height } = size;
+  const cells = width * height;
+  const { imageData, pixelIndices, colors, availableThreads } = result;
+  if (
+    result.width !== width ||
+    result.height !== height ||
+    !(imageData instanceof ImageData) ||
+    imageData.width !== width ||
+    imageData.height !== height ||
+    !(imageData.data instanceof Uint8ClampedArray) ||
+    imageData.data.length !== cells * 4 ||
+    !(pixelIndices instanceof Uint8Array) ||
+    pixelIndices.length !== cells ||
+    !Array.isArray(colors) ||
+    colors.length > numColors + 1 ||
+    !Array.isArray(availableThreads) ||
+    availableThreads.length > numColors
+  )
+    return false;
+  function total(entries: ProcessResult["colors"], includeCanvas: boolean) {
+    const seen = new Set<string>();
+    if (!includeCanvas) seen.add("canvas");
+    let count = 0;
+    for (const entry of entries) {
+      if (!paletteEntry.safeParse(entry).success) return NaN;
+      if (seen.has(entry.dmc.number)) return NaN;
+      seen.add(entry.dmc.number);
+      count += entry.count;
+    }
+    return count;
+  }
+  return (
+    total(colors, true) === cells && total(availableThreads, false) <= cells
+  );
+}
 
 interface Observer {
   progress: (percent: number) => void;
@@ -39,7 +91,21 @@ export function createPatternJob(
       !!matched.standardOnly === !!settings.standardOnly;
     if (!reuse) closeWorker();
     let cancelled = false;
-    let pending = false;
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
+    function stopWaiting() {
+      clearTimeout(idleTimer);
+      idleTimer = undefined;
+    }
+    function waitForWorker() {
+      stopWaiting();
+      idleTimer = setTimeout(() => {
+        stopWaiting();
+        closeWorker();
+        // Repeating a stalled computation on the UI thread could freeze the
+        // editor. Let the user retry with a fresh worker instead.
+        observer.fail();
+      }, WORKER_IDLE_MS);
+    }
     const { width, height, canvasColor, embroiderCanvas } = size;
     const options = {
       minIslandSize: settings.detailThreshold,
@@ -63,8 +129,8 @@ export function createPatternJob(
       // Embedded browsers can block worker creation, loading or messaging.
       // Keep the sampled image usable for the same computation on this thread.
       async function fallback() {
-        if (cancelled || !pending) return;
-        pending = false;
+        if (idleTimer === undefined) return;
+        stopWaiting();
         closeWorker();
         try {
           const { processImage } = await import("./color-processor");
@@ -77,22 +143,33 @@ export function createPatternJob(
           if (!cancelled) observer.fail();
         }
       }
-      pending = true;
+      waitForWorker();
       try {
         worker ??= new Worker(new URL("./pattern.worker.ts", import.meta.url), {
           type: "module",
         });
+        let lastProgress = -1;
         worker.onmessage = ({ data }: MessageEvent<PatternResponse>) => {
-          if (cancelled || !pending) return;
-          if (data === "retry") {
+          if (idleTimer === undefined) return;
+          if (data === null || typeof data !== "object") {
             void fallback();
             return;
           }
           if ("progress" in data) {
-            observer.progress(data.progress);
+            const { progress } = data;
+            if (Number.isFinite(progress) && progress >= 0 && progress <= 100) {
+              if (progress <= lastProgress) return;
+              lastProgress = progress;
+              waitForWorker();
+              observer.progress(progress);
+            } else void fallback();
             return;
           }
-          pending = false;
+          if (!validResult(data, size, settings.numColors)) {
+            void fallback();
+            return;
+          }
+          stopWaiting();
           worker?.removeEventListener("messageerror", fallback);
           matched = settings;
           observer.complete(data, image);
@@ -126,7 +203,10 @@ export function createPatternJob(
       cancelled = true;
       // Only a completed worker is safe to reuse. Its previous result has
       // already been delivered, so no stale result can reach the next edit.
-      if (pending) closeWorker();
+      if (idleTimer !== undefined) {
+        stopWaiting();
+        closeWorker();
+      }
     };
     return cancel;
   }

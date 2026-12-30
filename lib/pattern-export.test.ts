@@ -2,14 +2,58 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { inflateSync } from "node:zlib";
 import { DMC_COLORS } from "./dmc-colors";
-import { buildChartFile, exportPNG } from "./pattern-export";
+import { buildChartFile, downloadChart, exportPNG } from "./pattern-export";
+
+const request = {
+  format: "Paradise" as const,
+  source: {
+    title: "Test",
+    width: 1,
+    height: 1,
+    canvasCount: 14,
+    canvasColor: { r: 255, g: 255, b: 255 },
+    colors: [{ dmc: DMC_COLORS[0], count: 1 }],
+    pixelIndices: Uint8Array.of(0),
+  },
+};
+
+test("failed download insertion preserves the error and releases its URL", async (t) => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const failure = new Error("Cannot insert link");
+  const remove = t.mock.fn();
+  Object.defineProperty(globalThis, "document", {
+    configurable: true,
+    value: {
+      createElement: () => ({ remove }),
+      body: {
+        appendChild() {
+          throw failure;
+        },
+      },
+    },
+  });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, "document", previous);
+    else Reflect.deleteProperty(globalThis, "document");
+  });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.mock.method(URL, "createObjectURL", () => "blob:download");
+  const revoked: string[] = [];
+  t.mock.method(URL, "revokeObjectURL", (url: string) => revoked.push(url));
+  await assert.rejects(downloadChart(request), failure);
+  assert.equal(remove.mock.callCount(), 1);
+  assert.deepEqual(revoked, []);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(revoked, ["blob:download"]);
+});
 
 test("native exports retry transfer failures but not conversion failures", async (t) => {
-  let response: "messageerror" | "retry" | null = "messageerror";
+  let response: unknown;
   let terminated = 0;
   class BrokenTransfer extends EventTarget {
     onmessage?: (event: MessageEvent) => void;
     postMessage() {
+      if (response === "stall") return;
       queueMicrotask(() => {
         if (response === "messageerror")
           this.dispatchEvent(new MessageEvent("messageerror"));
@@ -29,26 +73,25 @@ test("native exports retry transfer failures but not conversion failures", async
     if (previous) Object.defineProperty(globalThis, "Worker", previous);
     else Reflect.deleteProperty(globalThis, "Worker");
   });
-  const request = {
-    format: "Paradise" as const,
-    source: {
-      title: "Test",
-      width: 1,
-      height: 1,
-      canvasCount: 14,
-      canvasColor: { r: 255, g: 255, b: 255 },
-      colors: [{ dmc: DMC_COLORS[0], count: 1 }],
-      pixelIndices: Uint8Array.of(0),
-    },
-  };
-  for (response of ["messageerror", "retry"] as const) {
+  const failures = ["messageerror", "retry", { size: 7 }, new Blob()];
+  for (response of failures) {
     const blob = await buildChartFile(request);
     assert.ok(blob);
     assert.equal(await blob.slice(0, 4).text(), "DIZE");
   }
   response = null;
   assert.equal(await buildChartFile(request), null);
-  assert.equal(terminated, 3);
+  assert.equal(terminated, failures.length + 1);
+
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  response = "stall";
+  const stalled = buildChartFile(request);
+  t.mock.timers.tick(180_000);
+  assert.equal(await stalled, null);
+  assert.equal(terminated, failures.length + 2);
+  response = new Blob(["successful retry"]);
+  assert.equal(await buildChartFile(request), response);
+  assert.equal(terminated, failures.length + 3);
 });
 
 test("failed PNG encoding releases both scaled and native-size canvases", async (t) => {
