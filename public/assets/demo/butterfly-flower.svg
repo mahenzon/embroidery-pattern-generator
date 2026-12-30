@@ -1,14 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 80 60">
   <g id="left">
-    <path fill="#347d75" d="M40 54Q26 60 15 46Q30 42 40 54"/>
-    <path fill="#e96a67" d="M40 56Q26 56 26 43Q34 42 40 48Z"/>
-    <path fill="#633666" d="M40 26C35 15 18 3 8 6C5 14 11 25 21 29C9 42 26 52 40 35Z"/>
-    <path fill="#e04848" d="M36 27Q16 28 13 11Q28 13 36 27"/>
-    <path fill="#ffc840" d="M35 32Q28 44 22 39Q19 35 25 31Z"/>
-    <path fill="#ffc840" d="M25 24Q16 21 13 11Q20 12 25 16Z"/>
-    <path stroke="#633666" stroke-width="3" stroke-linecap="round" fill="none" d="M40 23Q39 14 34 11"/>
+    <path fill="#347d75" d="M37 55Q26 59 14 46Q28 43 37 55Z"/>
+    <path fill="#e96a67" d="M40 56Q26 57 26 44Q36 43 40 51Z"/>
+    <path fill="#633666" d="M40 24C35 14 21.5 4 11 4Q6 4 6 9Q6 21 20 26C8 36 22 50 40 32Z"/>
+    <path fill="#e04848" d="M35 25C23 25 12 20 12 10C21 10 30 16 35 25Z"/>
+    <path fill="#ffc840" d="M28 21C22 21 17 18 16 13Q24 14 28 21ZM34 29C30 37 22 40 21 35C20 30 28 28 34 29Z"/>
+    <path stroke="#1b2853" stroke-width="2.6" stroke-linecap="round" fill="none" d="M40 20Q39 12 33 9"/>
   </g>
   <use href="#left" transform="translate(80 0) scale(-1 1)"/>
-  <path fill="#ffc840" d="M40 41Q50 49 40 56Q30 49 40 41"/>
-  <path fill="#1b2853" d="M36 23A4 4 0 1 1 44 23L42 39Q40 44 38 39Z"/>
+  <path fill="#1b2853" d="M36 21A4 4 0 1 1 44 21Q43 38 40 38Q37 38 36 21Z"/>
+  <path fill="#ffc840" d="M40 41Q50 49 40 56Q30 49 40 41Z"/>
 </svg>
