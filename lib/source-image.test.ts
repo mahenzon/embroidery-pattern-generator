@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import { cropSchema, detectImageType, readCrop } from "./source-image";
+import test, { type TestContext } from "node:test";
+import {
+  cropSchema,
+  detectImageType,
+  prepareSource,
+  readCrop,
+  readSource,
+  selectSource,
+} from "./source-image";
 
 test("identifies uploads from content even with an empty or misleading MIME type", () => {
   for (const [header, expected] of [
@@ -26,42 +33,8 @@ test("rejects empty or malformed crop rectangles", () => {
     assert.equal(cropSchema.safeParse({ ...area, ...bad }).success, false);
 });
 
-test("concurrent samples share a decode and a later sample can retry", async (t) => {
-  let attempts = 0;
-  const session = new Map([
-    ["patterncraft-original-image", "data:image/png;base64,iVBORw=="],
-    [
-      "patterncraft-crop",
-      JSON.stringify({ x: 0, y: 0, width: 1, height: 1, preset: "original" }),
-    ],
-  ]);
-  class RetriableImage {
-    naturalWidth = 1;
-    naturalHeight = 1;
-    async decode() {
-      if (++attempts === 1) throw new Error("decode 1");
-    }
-  }
-  let renders = 0;
-  const canvases: { width: number }[] = [];
-  const context = {
-    drawImage() {},
-    getImageData(_x: number, _y: number, width: number, height: number) {
-      renders++;
-      return { width, height, data: new Uint8ClampedArray(width * height * 4) };
-    },
-  };
-  for (const [name, value] of Object.entries({
-    sessionStorage: { getItem: (key: string) => session.get(key) ?? null },
-    Image: RetriableImage,
-    document: {
-      createElement() {
-        const canvas = { width: 0, getContext: () => context };
-        canvases.push(canvas);
-        return canvas;
-      },
-    },
-  })) {
+function mockGlobals(t: TestContext, globals: Record<string, unknown>) {
+  for (const [name, value] of Object.entries(globals)) {
     const previous = Object.getOwnPropertyDescriptor(globalThis, name);
     Object.defineProperty(globalThis, name, { configurable: true, value });
     t.after(() => {
@@ -69,8 +42,251 @@ test("concurrent samples share a decode and a later sample can retry", async (t)
       else Reflect.deleteProperty(globalThis, name);
     });
   }
+}
+
+test("only the current document's selected blob can be restored or replaced", (t) => {
+  const key = "patterncraft-original-image";
+  const crop = JSON.stringify({
+    x: 0,
+    y: 0,
+    width: 1,
+    height: 1,
+    preset: "original",
+  });
+  const session = new Map([
+    [key, "blob:https://example.org/stale"],
+    ["patterncraft-crop", crop],
+  ]);
+  let denied = false;
+  mockGlobals(t, {
+    location: new URL("https://example.org/editor/"),
+    sessionStorage: {
+      getItem: (name: string) => session.get(name) ?? null,
+      setItem(name: string, value: string) {
+        if (denied) throw new Error("Denied");
+        session.set(name, value);
+      },
+      removeItem: (name: string) => session.delete(name),
+    },
+  });
+  const revoked: string[] = [];
+  t.mock.method(URL, "revokeObjectURL", (src: string) => revoked.push(src));
+  assert.equal(readSource(), null);
+  assert.equal(readCrop(), null);
+  const photo = "blob:https://example.org/photo";
+  const other = "blob:https://example.org/other";
+  const file = new Blob();
+  selectSource(photo, "image.png", null, file);
+  selectSource(photo, "image.png", null, file);
+  assert.equal(readSource(), photo);
+  session.set("patterncraft-crop", crop);
+  assert.ok(readCrop());
+  denied = true;
+  assert.throws(() => selectSource(other, "image.png", null, file), /Denied/);
+  assert.equal(readSource(), photo);
+  assert.ok(readCrop());
+  assert.deepEqual(revoked, []);
+  denied = false;
+  selectSource(other, "image.png", null, file);
+  assert.equal(readSource(), other);
+  assert.deepEqual(revoked, [photo]);
+  selectSource("data:image/png;base64,iVBORw==", "small.png", null, file);
+  assert.deepEqual(revoked, [photo, other]);
+  session.set("patterncraft-crop", crop);
+  assert.ok(readCrop());
+  session.set(key, other);
+  assert.equal(readCrop(), null);
+});
+
+test("only data URL quota failures retry using an in-memory original", (t) => {
+  const file = new Blob(["png"], { type: "text/plain" });
+  const data = "data:image/png;base64,cG5n";
+  const session = new Map<string, string>();
+  const revoked: string[] = [];
+  let created = 0;
+  t.mock.method(URL, "revokeObjectURL", (src: string) => revoked.push(src));
+  t.mock.method(URL, "createObjectURL", (blob: Blob) => {
+    assert.equal(blob.type, "image/png");
+    assert.equal(blob.size, file.size);
+    return "blob:https://example.org/" + ++created;
+  });
+  let failure = "SecurityError";
+  let rejectBlob = false;
+  mockGlobals(t, {
+    location: new URL("https://example.org/editor/"),
+    sessionStorage: {
+      getItem: (key: string) => session.get(key) ?? null,
+      setItem(key: string, value: string) {
+        if (value === "longer-photo.png") {
+          assert.equal(
+            session.get("patterncraft-original-image"),
+            "blob:https://example.org/3"
+          );
+          throw new DOMException("Filename too long", failure);
+        }
+        if (
+          failure &&
+          (value === data || (rejectBlob && value.startsWith("blob:")))
+        )
+          throw new DOMException("Storage error", failure);
+        session.set(key, value);
+      },
+      removeItem: (key: string) => session.delete(key),
+    },
+  });
+  const select = (src = data) => selectSource(src, "photo.png", null, file);
+  assert.throws(() => select(), { name: "SecurityError" });
+  assert.equal(created, 0);
+  failure = "QuotaExceededError";
+  select();
+  assert.equal(readSource(), "blob:https://example.org/1");
+  session.set("patterncraft-crop", "old crop");
+  rejectBlob = true;
+  assert.throws(() => select(), { name: failure });
+  assert.throws(() => select("blob:https://example.org/already"), {
+    name: failure,
+  });
+  assert.equal(created, 2);
+  assert.deepEqual(revoked, ["blob:https://example.org/2"]);
+  assert.equal(readSource(), "blob:https://example.org/1");
+  assert.equal(session.get("patterncraft-crop"), "old crop");
+  rejectBlob = false;
+  assert.throws(
+    () => selectSource(data, "longer-photo.png", null, file),
+    /Filename too long/
+  );
+  assert.equal(readSource(), "blob:https://example.org/1");
+  assert.equal(session.get("patterncraft-image-name"), "photo.png");
+  assert.equal(session.get("patterncraft-crop"), "old crop");
+  assert.deepEqual(revoked, [
+    "blob:https://example.org/2",
+    "blob:https://example.org/3",
+  ]);
+  failure = "";
+  select();
+  assert.equal(readSource(), data);
+  assert.deepEqual(revoked, [
+    "blob:https://example.org/2",
+    "blob:https://example.org/3",
+    "blob:https://example.org/1",
+  ]);
+});
+
+function mockCrop(t: TestContext, image: unknown, context: object) {
+  const session = new Map([
+    ["patterncraft-original-image", "data:image/png;base64,iVBORw=="],
+    [
+      "patterncraft-crop",
+      JSON.stringify({ x: 0, y: 0, width: 1, height: 1, preset: "original" }),
+    ],
+  ]);
+  const canvases: { width: number }[] = [];
+  mockGlobals(t, {
+    sessionStorage: { getItem: (key: string) => session.get(key) ?? null },
+    Image: image,
+    document: {
+      createElement() {
+        const canvas = { width: 0, getContext: () => context };
+        canvases.push(canvas);
+        return canvas;
+      },
+    },
+  });
   const source = readCrop();
   assert.ok(source);
+  return { source, canvases };
+}
+
+class MockImage {
+  naturalWidth = 1;
+  naturalHeight = 1;
+  async decode() {}
+}
+
+test("reader failures keep a decoded URL while success and decode errors release it", async (t) => {
+  const file = new Blob([new Uint8Array([255, 216, 255])]);
+  const data = "data:image/jpeg;base64,/9j/";
+  let readerResult = "data:text/plain;base64,QQ==";
+  let outcome: "onabort" | "onerror" | "onload" | "throw" = "onabort";
+  class Reader {
+    result = readerResult;
+    onabort!: () => void;
+    onerror!: () => void;
+    onload!: () => void;
+    readAsDataURL() {
+      if (outcome === "throw") throw new Error("Cannot read");
+      this[outcome]();
+    }
+  }
+  mockGlobals(t, { Image: MockImage, FileReader: Reader });
+  let created = 0;
+  const revoked: string[] = [];
+  t.mock.method(URL, "createObjectURL", () => "blob:local/" + ++created);
+  t.mock.method(URL, "revokeObjectURL", (src: string) => revoked.push(src));
+  assert.equal(await prepareSource(file), "blob:local/1");
+  outcome = "onerror";
+  assert.equal(await prepareSource(file), "blob:local/2");
+  outcome = "throw";
+  assert.equal(await prepareSource(file), "blob:local/3");
+  assert.deepEqual(revoked, []);
+  outcome = "onload";
+  assert.equal(await prepareSource(file), "blob:local/4");
+  assert.deepEqual(revoked, []);
+  readerResult = data;
+  assert.equal(await prepareSource(file), data);
+  t.mock.method(MockImage.prototype, "decode", async () => {
+    throw new Error("Decode failed");
+  });
+  await assert.rejects(prepareSource(file));
+  assert.deepEqual(revoked, ["blob:local/5", "blob:local/6"]);
+});
+
+test("lost analysis and sample canvases are released and never cached", async (t) => {
+  let lost = true;
+  let reads = 0;
+  const { source, canvases } = mockCrop(t, MockImage, {
+    isContextLost: () => lost,
+    drawImage() {
+      assert.equal(lost, false);
+    },
+    getImageData(_x: number, _y: number, width: number, height: number) {
+      // Lose both the first sample and the first resize during readback.
+      reads++;
+      lost = reads === 2 || reads === 4;
+      return { width, height, data: new Uint8ClampedArray(width * height * 4) };
+    },
+  });
+  await assert.rejects(source.sample(10, 10), /Canvas unavailable/);
+  assert.equal(reads, 0);
+  lost = false;
+  await assert.rejects(source.sample(10, 10), /Canvas unavailable/);
+  lost = false;
+  const sample = await source.sample(10, 10);
+  assert.equal(sample, await source.sample(10, 10));
+  assert.equal(reads, 3);
+  await assert.rejects(source.sample(20, 20), /Canvas unavailable/);
+  assert.equal(sample, await source.sample(10, 10));
+  lost = false;
+  assert.equal((await source.sample(20, 20)).width, 20);
+  assert.equal(reads, 5);
+  assert.ok(canvases.every((canvas) => canvas.width === 0));
+});
+
+test("concurrent samples share a decode and a later sample can retry", async (t) => {
+  let attempts = 0;
+  class RetriableImage extends MockImage {
+    async decode() {
+      if (++attempts === 1) throw new Error("decode 1");
+    }
+  }
+  let renders = 0;
+  const { source, canvases } = mockCrop(t, RetriableImage, {
+    drawImage() {},
+    getImageData(_x: number, _y: number, width: number, height: number) {
+      renders++;
+      return { width, height, data: new Uint8ClampedArray(width * height * 4) };
+    },
+  });
   await Promise.all([
     assert.rejects(source.sample(10, 10), /decode 1/),
     assert.rejects(source.sample(20, 20), /decode 1/),

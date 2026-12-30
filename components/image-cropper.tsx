@@ -11,7 +11,7 @@ import {
   readSettings,
   writeSession,
 } from "@/lib/pattern-state";
-import { cropSchema, type Crop } from "@/lib/source-image";
+import { cropSchema, readSource, type Crop } from "@/lib/source-image";
 import "react-easy-crop/react-easy-crop.css";
 
 const presets = [
@@ -23,7 +23,7 @@ const presets = [
 ] as const;
 
 export function ImageCropper() {
-  const [src] = useState(() => readSession("patterncraft-original-image"));
+  const [src] = useState(readSource);
   const [name] = useState(() => readSession("patterncraft-image-name"));
   const [demo] = useState(() => readSession("patterncraft-demo-id"));
   const [saved] = useState(() => readSettings("patterncraft-crop", cropSchema));

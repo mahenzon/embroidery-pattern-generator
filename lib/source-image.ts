@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { prepareArtwork } from "./artwork-sampling";
 import { getDemoImageById, type DemoImage } from "./demo-images";
-import { readSession, readSettings, saveSource } from "./pattern-state";
+import {
+  imageDataType,
+  readSession,
+  readSettings,
+  saveSource,
+} from "./pattern-state";
 
 // Demo artwork already has clean edges. A pair of stitches can be a
 // deliberate feature, such as a stem or an antenna.
@@ -36,6 +41,16 @@ async function decodeImage(src: string) {
   return image;
 }
 
+function readDataUrl(blob: Blob) {
+  return new Promise<string | null>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      resolve(typeof reader.result === "string" ? reader.result : null);
+    reader.onerror = reader.onabort = () => resolve(null);
+    reader.readAsDataURL(blob);
+  });
+}
+
 export async function prepareSource(blob: Blob, demo = false) {
   if (blob.size > 20 * 1024 * 1024)
     throw new Error("Максимальный размер файла — 20 МБ.");
@@ -50,17 +65,6 @@ export async function prepareSource(blob: Blob, demo = false) {
   const url = URL.createObjectURL(imageBlob);
   try {
     await decodeImage(url);
-    // Keep only small originals in the existing tab session. A blob URL
-    // avoids a second, base64-encoded copy of larger files.
-    if (blob.size > 2 * 1024 * 1024) return url;
-    const data = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(imageBlob);
-    });
-    URL.revokeObjectURL(url);
-    return data;
   } catch {
     URL.revokeObjectURL(url);
     throw new Error(
@@ -69,23 +73,62 @@ export async function prepareSource(blob: Blob, demo = false) {
         : "Не удалось открыть изображение. Проверьте файл или выберите другой."
     );
   }
+  // Keep the decoded URL for large originals or when the browser can't
+  // make a second, base64-encoded copy for the tab session.
+  if (blob.size > 2 * 1024 * 1024) return url;
+  const data = await readDataUrl(imageBlob).catch(() => null);
+  if (!data || !imageDataType(data)) return url;
+  URL.revokeObjectURL(url);
+  return data;
 }
 
 export function releaseSource(src: string | null) {
   if (src?.startsWith("blob:")) URL.revokeObjectURL(src);
 }
 
-export function selectSource(src: string, name: string, demoId: string | null) {
-  const previous = readSession("patterncraft-original-image");
-  saveSource(src, name, demoId);
-  releaseSource(previous);
+// Unlike sessionStorage, object URLs belong to the document that created
+// them. A reload or a second tab can inherit the string without the photo.
+let ownedBlob: string | null = null;
+
+export function selectSource(
+  src: string,
+  name: string,
+  demoId: string | null,
+  original: Blob
+) {
+  try {
+    saveSource(src, name, demoId);
+  } catch (error) {
+    const type = imageDataType(src);
+    if (
+      !type ||
+      !(error instanceof DOMException) ||
+      error.name !== "QuotaExceededError"
+    )
+      throw error;
+    // Keep the sniffed MIME type even if the file had a misleading label.
+    src = URL.createObjectURL(original.slice(0, original.size, type));
+    try {
+      saveSource(src, name, demoId);
+    } catch (retryError) {
+      releaseSource(src);
+      throw retryError;
+    }
+  }
+  if (ownedBlob !== src) releaseSource(ownedBlob);
+  ownedBlob = src.startsWith("blob:") ? src : null;
 }
 
 export type CropSource = ReturnType<typeof readCrop>;
 
+export function readSource() {
+  const src = readSession("patterncraft-original-image");
+  return src?.startsWith("blob:") && src !== ownedBlob ? null : src;
+}
+
 export function readCrop() {
   const crop = readSettings("patterncraft-crop", cropSchema);
-  const src = readSession("patterncraft-original-image");
+  const src = readSource();
   if (!src || !crop) return null;
   const demo = getDemoImageById(readSession("patterncraft-demo-id"));
   // One crop owns one sampler and the most recent grid. Size and palette
@@ -145,7 +188,7 @@ export async function prepareSampler(
     canvas.height = height;
     try {
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      if (!ctx) throw new Error("Canvas unavailable");
+      if (!ctx || ctx.isContextLost?.()) throw new Error("Canvas unavailable");
       ctx.imageSmoothingEnabled = smooth;
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(
@@ -159,7 +202,10 @@ export async function prepareSampler(
         width,
         height
       );
-      return ctx.getImageData(0, 0, width, height);
+      const pixels = ctx.getImageData(0, 0, width, height);
+      // A context lost during readback can return an all-transparent buffer.
+      if (ctx.isContextLost?.()) throw new Error("Canvas unavailable");
+      return pixels;
     } finally {
       // getImageData owns a copy. Release the scratch surface immediately,
       // including when the browser runs out of canvas memory.

@@ -43,15 +43,19 @@ export const paletteSettingsSchema = z.object({
 
 type Session = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
+export function imageDataType(value: string) {
+  return /^data:(image\/(?:jpeg|png|webp|heic|svg\+xml))(?:;[^,;=\r\n]+=[^,;\r\n]*)*;base64,[a-z0-9+/]/i.exec(
+    value
+  )?.[1];
+}
+
 // Both the cropper and the sampler feed this value directly to an image.
 // Only restore local URLs produced by FileReader or createObjectURL.
 function isLocalSource(value: string) {
   if (value.startsWith("blob:")) {
     return new URL(value).origin === location.origin;
   }
-  return /^data:image\/(?:jpeg|png|webp|heic|svg\+xml)(?:;[^,;=\r\n]+=[^,;\r\n]*)*;base64,[a-z0-9+/]/i.test(
-    value
-  );
+  return !!imageDataType(value);
 }
 
 export function readSession(key: string): string | null {
@@ -89,6 +93,11 @@ export function writeSession(
     .map(([key, value]) => ({ key, value, previous: storage.getItem(key) }))
     .filter(({ value, previous }) => value !== previous);
   const removals = changes.filter(({ value }) => value === null);
+  // Shrink existing values before growing others (e.g. a shorter filename
+  // can make room for a larger photo). Keep removals deferred as below.
+  const shrinks = ({ value, previous }: (typeof changes)[number]) =>
+    value !== null && previous !== null && value.length < previous.length;
+  changes.sort((a, b) => Number(shrinks(b)) - Number(shrinks(a)));
   const applied: typeof changes = [];
   function clearObsolete() {
     for (const change of removals) {

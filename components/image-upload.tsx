@@ -102,7 +102,8 @@ export function ImageUpload({
         selectSource(
           src,
           isDemo ? item.title : item.name,
-          isDemo ? item.id : null
+          isDemo ? item.id : null,
+          blob
         );
       } catch {
         throw new Error(

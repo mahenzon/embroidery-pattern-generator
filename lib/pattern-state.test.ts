@@ -100,6 +100,58 @@ test("a larger replacement can reuse the quota of obsolete settings", () => {
   assert.equal(storage.getItem("patterncraft-crop"), null);
 });
 
+test("a larger photo can use space released by a shorter filename", () => {
+  const storage = memoryStorage(
+    {
+      "patterncraft-original-image": "old",
+      "patterncraft-image-name": "photo.jpg",
+    },
+    12
+  );
+  saveSource("new-pic", "a.jpg", null, storage);
+  assert.equal(storage.getItem("patterncraft-original-image"), "new-pic");
+  assert.equal(storage.getItem("patterncraft-image-name"), "a.jpg");
+});
+
+test("a photo exceeding quota restores the shortened filename and crop", () => {
+  const old = {
+    "patterncraft-original-image": "old",
+    "patterncraft-image-name": "photo.jpg",
+    "patterncraft-crop": "crop",
+  };
+  const storage = memoryStorage(old, 16);
+  assert.throws(
+    () => saveSource("too-large-photo", "a.jpg", null, storage),
+    /Quota/
+  );
+  for (const [key, value] of Object.entries(old))
+    assert.equal(storage.getItem(key), value);
+});
+
+test("a denied photo write restores the filename without removing the crop", () => {
+  const old = {
+    "patterncraft-original-image": "old",
+    "patterncraft-image-name": "photo.jpg",
+    "patterncraft-crop": "crop",
+  };
+  const storage = memoryStorage(old);
+  const set = storage.setItem;
+  const writes: string[] = [];
+  storage.setItem = (key, value) => {
+    if (key === "patterncraft-original-image")
+      throw new DOMException("Denied", "SecurityError");
+    writes.push(value);
+    set(key, value);
+  };
+  storage.removeItem = () => assert.fail("unexpected removal");
+  assert.throws(() => saveSource("new-pic", "a.jpg", null, storage), {
+    name: "SecurityError",
+  });
+  assert.deepEqual(writes, ["a.jpg", "photo.jpg"]);
+  for (const [key, value] of Object.entries(old))
+    assert.equal(storage.getItem(key), value);
+});
+
 test("unchanged session values do not require a writable store", () => {
   const storage = memoryStorage({ image: "old" });
   storage.setItem = storage.removeItem = () => assert.fail("unexpected write");
