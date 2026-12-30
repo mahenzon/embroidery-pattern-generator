@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chartOffset, pickStitch, revealStitch } from "./chart-inspection";
+import {
+  chartOffset,
+  pickStitch,
+  revealStitch,
+  zoomTarget,
+} from "./chart-inspection";
 
 const view = {
   clientWidth: 300,
@@ -46,4 +51,28 @@ test("keyboard movement reveals only the clipped portion of a stitch", () => {
     left: 20,
     top: 0,
   });
+});
+
+test("wheel zoom keeps a stitch under the pointer across centered and scrollable axes", () => {
+  const grid = { width: 100, height: 100 };
+  const pointer = { x: 110, y: 80 };
+  const target = zoomTarget(view, grid, 2, 8, pointer);
+  assert.deepEqual(target, { left: 130, top: 160 });
+  const scrolled = { ...view, scrollLeft: target.left, scrollTop: target.top };
+  for (const zoom of [6, 12, 40]) {
+    const { left, top } = zoomTarget(scrolled, grid, 8, zoom, pointer);
+    const next = { ...view, scrollLeft: left, scrollTop: top };
+    assert.deepEqual(pickStitch(next, grid, zoom, pointer.x, pointer.y), {
+      x: 30,
+      y: 30,
+    });
+  }
+  assert.deepEqual(zoomTarget(scrolled, grid, 8, 12), { left: 270, top: 300 });
+  assert.deepEqual(
+    zoomTarget(scrolled, grid, 8, 12, pointer, { x: 50, y: 60 }),
+    {
+      left: 456,
+      top: 606,
+    }
+  );
 });

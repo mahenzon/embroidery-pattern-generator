@@ -1,31 +1,13 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useLayoutEffect, useRef } from "react";
+import { useChartNavigation } from "./use-chart-navigation";
 import { Eye, Maximize2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CanvasPreview, drawBitmap } from "./canvas-preview";
-import {
-  chartOffset,
-  pickStitch,
-  revealStitch,
-  type Cell,
-} from "@/lib/chart-inspection";
+import { chartOffset } from "@/lib/chart-inspection";
 import type { ProcessResult } from "@/lib/color-processor";
-import {
-  getFitScale,
-  canvasSymbolPainter,
-  visibleCells,
-} from "@/lib/pattern-rendering";
-
-const scales = [0.1, 0.2, 0.5, 1, 2, 3, 4, 6, 8, 10, 12, 16, 20, 24, 32, 40];
-const minSymbolScale = 12;
+import { canvasSymbolPainter, visibleCells } from "@/lib/pattern-rendering";
 
 export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
   return (
@@ -43,7 +25,19 @@ function Chart({
   unavailable: () => void;
 }) {
   const { width, height, colors, imageData, pixelIndices } = pattern;
-  const viewport = useRef<HTMLDivElement>(null);
+  const {
+    viewport,
+    dimensions,
+    fit,
+    zoom,
+    selected,
+    symbols,
+    changeZoom,
+    resetZoom,
+    toggleSymbols,
+    clearSelection,
+    interactions,
+  } = useChartNavigation(pattern);
   const canvas = useRef<HTMLCanvasElement>(null);
   const source = useRef<HTMLCanvasElement | null>(null);
   useLayoutEffect(() => {
@@ -60,94 +54,9 @@ function Chart({
       source.current = null;
     };
   }, [imageData, unavailable]);
-  const [dimensions, setDimensions] = useState({ width: 1, height: 1 });
-  const [manual, setManual] = useState<number | null>(null);
-  const [symbols, setSymbols] = useState(false);
-  const [selected, setSelected] = useState<Cell | null>(null);
   const thread = selected
     ? colors[pixelIndices[selected.y * width + selected.x]].dmc
     : null;
-  const fit = getFitScale(
-    width,
-    height,
-    dimensions.width - 16,
-    dimensions.height - 16
-  );
-  // A resize can make a previous zoom smaller than Fit, or shrink a
-  // fit-to-screen chart until its symbols are unreadable.
-  const zoom = Math.max(fit, manual ?? 0, symbols ? minSymbolScale : 0);
-  const center = useRef({ x: width / 2, y: height / 2 });
-
-  useLayoutEffect(() => {
-    const el = viewport.current!;
-    const observer = new ResizeObserver(() =>
-      setDimensions({ width: el.clientWidth, height: el.clientHeight })
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  const setScale = useCallback(
-    (scale: number | null) => {
-      const el = viewport.current!;
-      center.current =
-        scale === null
-          ? { x: width / 2, y: height / 2 }
-          : selected
-            ? { x: selected.x + 0.5, y: selected.y + 0.5 }
-            : {
-                x:
-                  Math.min(width / 2, el.clientWidth / (2 * zoom)) +
-                  el.scrollLeft / zoom,
-                y:
-                  Math.min(height / 2, el.clientHeight / (2 * zoom)) +
-                  el.scrollTop / zoom,
-              };
-      setManual(scale);
-      if (scale === null || scale < minSymbolScale) setSymbols(false);
-    },
-    [width, height, zoom, selected]
-  );
-
-  const changeZoom = useCallback(
-    (direction: number) => {
-      const next =
-        direction > 0
-          ? scales.find((s) => s > zoom)
-          : scales.findLast((s) => s < zoom && s > fit);
-      setScale(next ?? null);
-    },
-    [zoom, fit, setScale]
-  );
-
-  useEffect(() => {
-    const el = viewport.current!;
-    const wheel = (event: WheelEvent) => {
-      if (!event.ctrlKey && !event.metaKey) return;
-      event.preventDefault();
-      if (event.deltaY > 0 || zoom < 40) changeZoom(event.deltaY > 0 ? -1 : 1);
-    };
-    el.addEventListener("wheel", wheel, { passive: false });
-    return () => el.removeEventListener("wheel", wheel);
-  }, [changeZoom, zoom]);
-
-  useLayoutEffect(() => {
-    const el = viewport.current!;
-    el.scrollTo(
-      center.current.x * zoom - el.clientWidth / 2,
-      center.current.y * zoom - el.clientHeight / 2
-    );
-  }, [zoom]);
-
-  // Keep the selected cell in view after geometry changes without panning
-  // on a pointer selection or disturbing ordinary scrolling.
-  const revealSelection = useEffectEvent(() => {
-    const el = viewport.current!;
-    if (selected) el.scrollTo(revealStitch(el, selected, zoom));
-  });
-  useLayoutEffect(() => {
-    revealSelection();
-  }, [dimensions, zoom]);
 
   useLayoutEffect(() => {
     const el = viewport.current!;
@@ -194,6 +103,7 @@ function Chart({
       el.removeEventListener("scroll", draw);
     };
   }, [
+    viewport,
     dimensions,
     zoom,
     symbols,
@@ -233,7 +143,7 @@ function Chart({
           size="icon-sm"
           aria-label="По размеру экрана"
           title="По размеру экрана"
-          onClick={() => setScale(null)}
+          onClick={resetZoom}
         >
           <Maximize2 />
         </Button>
@@ -245,10 +155,7 @@ function Chart({
           size="sm"
           variant={symbols ? "default" : "outline"}
           aria-pressed={symbols}
-          onClick={() => {
-            if (!symbols && zoom < minSymbolScale) setScale(16);
-            setSymbols(!symbols);
-          }}
+          onClick={toggleSymbols}
         >
           <Eye className="max-[380px]:hidden" data-icon="inline-start" />
           Символы
@@ -260,53 +167,8 @@ function Chart({
         role="region"
         aria-label="Прокрутка схемы"
         aria-describedby="stitch-help"
-        onClick={(event) => {
-          const el = event.currentTarget;
-          if (event.target !== canvas.current) return;
-          const rect = el.getBoundingClientRect();
-          el.focus({ preventScroll: true });
-          setSelected(
-            pickStitch(
-              el,
-              pattern,
-              zoom,
-              event.clientX - rect.left,
-              event.clientY - rect.top
-            )
-          );
-        }}
-        onKeyDown={(event) => {
-          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
-            return;
-          if (event.key === "Escape") {
-            setSelected(null);
-            return;
-          }
-          const dx =
-            Number(event.key === "ArrowRight") -
-            Number(event.key === "ArrowLeft");
-          const dy =
-            Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp");
-          if (!dx && !dy && event.key !== "Enter") return;
-          event.preventDefault();
-          const el = event.currentTarget;
-          const cell =
-            selected ??
-            pickStitch(
-              el,
-              pattern,
-              zoom,
-              el.clientWidth / 2,
-              el.clientHeight / 2
-            );
-          if (!cell) return;
-          const next = {
-            x: Math.max(0, Math.min(width - 1, cell.x + dx)),
-            y: Math.max(0, Math.min(height - 1, cell.y + dy)),
-          };
-          setSelected(next);
-          el.scrollTo(revealStitch(el, next, zoom));
-        }}
+        aria-keyshortcuts="Plus - 0 Enter Escape ArrowUp ArrowDown ArrowLeft ArrowRight"
+        {...interactions}
         className="pattern-linen h-[clamp(240px,48dvh,520px)] overflow-auto bg-muted focus-visible:-outline-offset-2 lg:h-[clamp(380px,60dvh,650px)]"
       >
         <div
@@ -319,7 +181,11 @@ function Chart({
           <canvas
             ref={canvas}
             aria-label={`Схема ${width} × ${height}`}
-            className="sticky top-0 left-0 block max-w-none cursor-crosshair"
+            className={
+              zoom > fit
+                ? "sticky top-0 left-0 block max-w-none cursor-grab active:cursor-grabbing"
+                : "sticky top-0 left-0 block max-w-none cursor-crosshair"
+            }
             style={{ width: dimensions.width, height: dimensions.height }}
           />
           {selected && (
@@ -381,10 +247,7 @@ function Chart({
             aria-label="Снять выделение"
             variant="ghost"
             size="icon-sm"
-            onClick={() => {
-              setSelected(null);
-              viewport.current?.focus({ preventScroll: true });
-            }}
+            onClick={clearSelection}
           >
             <X />
           </Button>

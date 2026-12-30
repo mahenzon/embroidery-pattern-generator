@@ -46,3 +46,26 @@ export function revealStitch(view: Viewport, cell: Cell, zoom: number) {
     top: scroll(view.scrollTop, view.clientHeight, cell.y),
   };
 }
+
+// Hold the point under a wheel gesture steady while changing scale. A
+// centered, non-scrolling axis can acquire a scrollbar on the next frame.
+export function zoomTarget(
+  view: Viewport,
+  grid: Grid,
+  from: number,
+  to: number,
+  pointer?: { x: number; y: number },
+  selected?: Cell | null
+) {
+  const { left, top } = chartOffset(view, grid, from);
+  function offset(start: number, size: number, point?: number, cell?: number) {
+    if (cell !== undefined) return (cell + 0.5) * to - size / 2;
+    const anchor = point ?? size / 2;
+    return ((start + anchor) / from) * to - anchor;
+  }
+  // The scroll container clamps the target to its new bounds.
+  return {
+    left: offset(left, view.clientWidth, pointer?.x, selected?.x),
+    top: offset(top, view.clientHeight, pointer?.y, selected?.y),
+  };
+}
