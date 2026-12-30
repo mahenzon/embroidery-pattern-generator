@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
@@ -120,6 +121,7 @@ for (const route of ["index.html", "upload/index.html", "404.html"]) {
 // Verify the published worker, independently of the generator's file list.
 const script = await readFile(path.join(output, "sw.js"), "utf8");
 const precache = new Set(JSON.parse(script.match(/^const files = (.+);$/m)[1]));
+const integrity = JSON.parse(script.match(/^const integrity = (.+);$/m)[1]);
 assert(script.includes("const preview = false;"));
 const manifest = JSON.parse(
   await readFile(path.join(output, "manifest.webmanifest"), "utf8")
@@ -167,8 +169,15 @@ for (const name of precache) {
       name
     )
   );
-  await assertFile(
-    path.join(output, name, name.endsWith("/") ? "index.html" : "")
+  const file = path.join(output, name, name.endsWith("/") ? "index.html" : "");
+  await assertFile(file);
+  assert.equal(
+    integrity[name],
+    "sha256-" +
+      createHash("sha256")
+        .update(await readFile(file))
+        .digest("base64"),
+    `Stale offline resource: ${name}`
   );
 }
 for (const size of [192, 512]) {

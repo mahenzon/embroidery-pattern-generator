@@ -66,16 +66,23 @@ export async function writeWorker(
     .update(source)
     .update(JSON.stringify({ preview, names }));
   let bytes = 0;
-  for (const [, file] of entries) {
+  const integrity = {};
+  for (const [name, file] of entries) {
     const data = await readFile(file);
     hash.update(data);
     bytes += data.length;
+    // next start may transform its HTML at request time. Every other
+    // resource, including the static export's documents, is byte-stable.
+    if (!server || !file.endsWith(".html"))
+      integrity[name] =
+        "sha256-" + createHash("sha256").update(data).digest("base64");
   }
+  hash.update(JSON.stringify(integrity));
   const release = hash.digest("hex").slice(0, 20);
   const target = preview ? "public/dev-sw.js" : path.join(publicDir, "sw.js");
   await writeFile(
     target,
-    `const release = "${release}";\nconst preview = ${preview};\nconst files = ${JSON.stringify(names)};\n${source}`
+    `const release = "${release}";\nconst preview = ${preview};\nconst files = ${JSON.stringify(names)};\nconst integrity = ${JSON.stringify(integrity)};\n${source}`
   );
   console.log(
     `Offline release ${release}: ${names.length} files, ${(bytes / 1048576).toFixed(2)} MiB`

@@ -1,4 +1,4 @@
-/* global release, files, preview */
+/* global release, files, integrity, preview */
 // The build prefixes this script with the release hash and a list of public
 // files. Relative URLs keep separate installs on a shared Pages host isolated.
 const scope = self.registration.scope;
@@ -9,23 +9,57 @@ const resources = new Map(
     const source = preview
       ? "offline-preview/" + (name.endsWith("/") ? name + "index.html" : name)
       : name;
-    return [new URL(name, scope).pathname, new URL(source, scope).href];
+    return [
+      new URL(name, scope).pathname,
+      { url: new URL(source, scope).href, integrity: integrity[name] },
+    ];
   })
 );
 
+// A browser can evict cached entries without unregistering the worker.
+// Verify the active release's own file list, never a waiting update's.
+async function saveFiles(repair) {
+  const cache = await caches.open(cacheName);
+  const present = repair
+    ? new Set((await cache.keys()).map((request) => request.url))
+    : null;
+  const requests = [];
+  for (const { url, integrity } of resources.values()) {
+    if (present?.has(url)) continue;
+    requests.push(
+      new Request(url, {
+        cache: "reload",
+        credentials: "same-origin",
+        integrity,
+      })
+    );
+  }
+  // addAll commits atomically. Integrity prevents a 200 error page or a
+  // file from another deployment from silently replacing a missing asset.
+  if (requests.length) await cache.addAll(requests);
+}
+
 self.addEventListener("install", (event) => {
-  // addAll is atomic. A broken or interrupted update must never replace a
-  // working copy, especially on a device with unreliable connectivity.
+  event.waitUntil(saveFiles(false));
+});
+
+let repair;
+self.addEventListener("message", (event) => {
+  const [reply] = event.ports;
+  if (
+    event.data !== "verify-offline" ||
+    !reply ||
+    !event.source?.url?.startsWith(scope)
+  )
+    return;
+  repair ??= saveFiles(true).finally(() => {
+    repair = undefined;
+  });
   event.waitUntil(
-    (async () => {
-      const cache = await caches.open(cacheName);
-      const requests = Array.from(
-        resources.values(),
-        (url) =>
-          new Request(url, { cache: "reload", credentials: "same-origin" })
-      );
-      await cache.addAll(requests);
-    })()
+    repair.then(
+      () => reply.postMessage(true),
+      () => reply.postMessage(false)
+    )
   );
 });
 
@@ -109,6 +143,6 @@ self.addEventListener("fetch", (event) => {
     if (request.mode !== "navigate") return;
     path = resources.has(root + "upload/") ? root + "upload/" : root + "upload";
   }
-  const key = resources.get(path);
-  if (key) event.respondWith(respond(request, key, url));
+  const resource = resources.get(path);
+  if (resource) event.respondWith(respond(request, resource.url, url));
 });

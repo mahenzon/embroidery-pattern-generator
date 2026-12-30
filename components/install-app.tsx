@@ -6,84 +6,10 @@ import { Dialog } from "@base-ui/react/dialog";
 import { CloudCheck, CloudOff, Download, Loader2, X } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
-import { homePath } from "@/lib/app-path";
+import { useOfflineStatus } from "./use-offline-status";
 
 interface InstallPrompt extends Event {
   prompt(): Promise<{ outcome: "accepted" | "dismissed" }>;
-}
-
-const workerName =
-  process.env.NODE_ENV === "development" ? "dev-sw.js" : "sw.js";
-
-type Status = "preparing" | "ready" | "failed" | "unsupported";
-
-function useOfflineStatus() {
-  const [status, setStatus] = useState<Status>("preparing");
-  const [attempt, setAttempt] = useState(0);
-  const [update, setUpdate] = useState(false);
-
-  useEffect(() => {
-    const lifetime = new AbortController();
-    const { signal } = lifetime;
-    const scope = new URL(homePath, location.origin).href;
-
-    async function prepare() {
-      if (!window.isSecureContext || !("serviceWorker" in navigator)) {
-        setStatus("unsupported");
-        return;
-      }
-      setStatus("preparing");
-      const workers = navigator.serviceWorker;
-      const current = await workers.getRegistration(scope);
-      // A development fallback page is production HTML served by dev-sw.js.
-      const script =
-        workers.controller?.scriptURL === scope + "dev-sw.js"
-          ? workers.controller.scriptURL
-          : scope + workerName;
-      if (signal.aborted) return;
-      // Registration can fail offline even though the installed copy is fine.
-      const installed =
-        current?.scope === scope && current.active?.scriptURL === script;
-      if (installed) {
-        setStatus("ready");
-        if (!navigator.onLine) return;
-      }
-      const registration = await workers
-        .register(script, { scope, updateViaCache: "none" })
-        .catch((error) => {
-          if (installed) return current;
-          throw error;
-        });
-      if (signal.aborted) return;
-      function watch() {
-        const candidate = registration.installing;
-        function sync() {
-          if (signal.aborted) return;
-          if (registration.active?.scriptURL === script) {
-            setStatus("ready");
-            setUpdate(!!registration.waiting);
-          } else if (candidate?.state === "redundant") {
-            setStatus("failed");
-          }
-        }
-        candidate?.addEventListener("statechange", sync, { signal });
-        sync();
-      }
-      registration.addEventListener("updatefound", watch, { signal });
-      watch();
-      void workers.ready.then((ready) => {
-        if (!signal.aborted && ready.active?.scriptURL === script)
-          setStatus("ready");
-      });
-    }
-
-    void prepare().catch(() => {
-      if (!signal.aborted) setStatus("failed");
-    });
-    return () => lifetime.abort();
-  }, [attempt]);
-
-  return { status, update, retry: () => setAttempt((n) => n + 1) };
 }
 
 function subscribeToBrowser(update: () => void) {
