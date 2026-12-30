@@ -1,5 +1,7 @@
 "use client";
 
+import { useLanguage } from "./language";
+
 import Image from "next/image";
 import { ChevronsLeftRight } from "lucide-react";
 import { useRef, useState } from "react";
@@ -80,6 +82,7 @@ async function stitchSample(
 }
 
 export function PatternComparison() {
+  const { t, locale } = useLanguage();
   const target = useRef<HTMLCanvasElement>(null);
   const [split, setSplit] = useState(42);
   const [threads, setThreads] = useState<DmcColor[]>();
@@ -88,7 +91,7 @@ export function PatternComparison() {
       <div className="pattern-linen relative aspect-[4/3] overflow-hidden rounded-xl bg-muted focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">
         <Image
           src={demo.url}
-          alt={demo.title}
+          alt={demo.title[locale]}
           fill
           unoptimized
           priority
@@ -104,7 +107,7 @@ export function PatternComparison() {
           ref={target}
           role="img"
           aria-hidden={!threads}
-          aria-label="Образец вышивки крестиком"
+          aria-label={t.home.sample}
           className="absolute inset-0 size-full"
           style={{
             clipPath: `inset(0 0 0 ${split}%)`,
@@ -130,8 +133,8 @@ export function PatternComparison() {
               min={0}
               max={100}
               value={split}
-              aria-label="Сравнить оригинал и вышивку"
-              aria-valuetext={`Оригинал ${split}%, вышивка ${100 - split}%`}
+              aria-label={t.home.compare}
+              aria-valuetext={`${t.home.original} ${split}%, ${t.home.stitched} ${100 - split}%`}
               onChange={(event) => setSplit(Number(event.target.value))}
               className="absolute inset-0 size-full cursor-ew-resize touch-pan-y opacity-0"
             />
@@ -141,7 +144,7 @@ export function PatternComparison() {
       <figcaption className="flex min-h-10 flex-wrap items-center justify-between gap-2 px-1 pt-2 pb-1 text-xs font-medium text-muted-foreground tabular-nums max-[400px]:min-h-14 sm:px-2 sm:pt-3 sm:text-sm">
         {threads ? (
           <>
-            <span>Оригинал</span>
+            <span>{t.home.original}</span>
             <span className="flex -space-x-1 max-[400px]:order-last max-[400px]:basis-full max-[400px]:justify-center">
               {threads.map((thread) => (
                 <span
@@ -155,11 +158,11 @@ export function PatternComparison() {
               ))}
             </span>
             <span>
-              Вышивка · {width} × {height}
+              {t.home.stitched} · {width} × {height}
             </span>
           </>
         ) : (
-          demo.title
+          demo.title[locale]
         )}
       </figcaption>
     </figure>

@@ -1,5 +1,7 @@
 "use client";
 
+import { useLanguage } from "./language";
+
 import { memo, useEffect } from "react";
 import { usePaletteHistory } from "./use-palette-history";
 import dynamic from "next/dynamic";
@@ -42,6 +44,7 @@ const defaults = {
 };
 
 function ColorProgress({ percent }: { percent: number | null }) {
+  const { t, locale } = useLanguage();
   return (
     <div className="pointer-events-none absolute max-w-[90%] rounded-2xl border bg-card px-4 py-2.5 text-sm shadow-sm">
       <div className="flex items-center gap-2">
@@ -49,7 +52,7 @@ function ColorProgress({ percent }: { percent: number | null }) {
           aria-hidden
           className="size-4 shrink-0 text-primary motion-safe:animate-spin"
         />
-        <span role="status">Подбираем цвета…</span>
+        <span role="status">{t.palette.progress}</span>
         {percent !== null && (
           <span
             aria-hidden
@@ -62,8 +65,8 @@ function ColorProgress({ percent }: { percent: number | null }) {
       {percent !== null && (
         <Progress.Root
           value={percent}
-          aria-label="Подбор цветов DMC"
-          locale="ru"
+          aria-label={t.palette.matching}
+          locale={locale}
         >
           <Progress.Track className="mt-2 h-1 overflow-hidden rounded-full bg-secondary">
             <Progress.Indicator className="rounded-full bg-primary motion-safe:transition-[width] motion-safe:duration-100" />
@@ -81,6 +84,7 @@ export function PaletteConfig({
   source: CropSource;
   preview: boolean;
 }) {
+  const { t } = useLanguage();
   const detailDefault = source?.demo
     ? DEMO_MIN_STITCHES
     : defaults.detailThreshold;
@@ -119,7 +123,7 @@ export function PaletteConfig({
   const saveSettings = useStepSettings(
     "patterncraft-palette-settings",
     size && paletteSettingsSchema.safeParse(settings).data,
-    "Не удалось сохранить настройки палитры."
+    t.palette.saveError
   );
 
   function navigate(step: "size" | "preview") {
@@ -128,7 +132,7 @@ export function PaletteConfig({
   if (!size || (preview && busy))
     return (
       <div className="relative grid place-items-center">
-        <Skeleton className="h-96 w-full" aria-label="Строим схему" />
+        <Skeleton className="h-96 w-full" aria-label={t.palette.loading} />
         {size && <ColorProgress percent={progress} />}
       </div>
     );
@@ -144,14 +148,14 @@ export function PaletteConfig({
     <div className="flex flex-col gap-5" {...interactions}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-          Палитра цветов
+          {t.palette.title}
         </h1>
         <div className="flex flex-wrap items-center gap-1">
           <Button
             size="icon-sm"
             variant="outline"
-            aria-label="Отменить изменение"
-            title="Отменить изменение"
+            aria-label={t.palette.undo}
+            title={t.palette.undo}
             aria-keyshortcuts="Control+z Meta+z"
             disabled={!canUndo}
             onClick={() => move("undo")}
@@ -161,8 +165,8 @@ export function PaletteConfig({
           <Button
             size="icon-sm"
             variant="outline"
-            aria-label="Повторить изменение"
-            title="Повторить изменение"
+            aria-label={t.palette.redo}
+            title={t.palette.redo}
             aria-keyshortcuts="Control+y Control+Shift+z Meta+Shift+z"
             disabled={!canRedo}
             onClick={() => move("redo")}
@@ -177,7 +181,7 @@ export function PaletteConfig({
             onClick={() => setComparing(!comparing)}
           >
             <ImageIcon data-icon="inline-start" />
-            До подбора ниток
+            {t.palette.compare}
           </Button>
         </div>
       </div>
@@ -204,10 +208,9 @@ export function PaletteConfig({
                 role="alert"
                 className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-card p-5 text-center text-sm"
               >
-                Не удалось построить схему. Повторите попытку или уменьшите
-                размер.
+                {t.palette.failed}
                 <Button variant="outline" onClick={() => move("retry")}>
-                  <RotateCcw data-icon="inline-start" /> Повторить
+                  <RotateCcw data-icon="inline-start" /> {t.retry}
                 </Button>
               </div>
             )}
@@ -216,12 +219,8 @@ export function PaletteConfig({
             className="flex flex-wrap justify-between gap-2 text-sm tabular-nums"
             aria-live="polite"
           >
-            <span>
-              {size.width} × {size.height} клеток
-            </span>
-            {canPreview && (
-              <strong>{stitches.toLocaleString("ru-RU")} крестиков</strong>
-            )}
+            <span>{t.cells(size.width, size.height)}</span>
+            {canPreview && <strong>{t.stitches(stitches)}</strong>}
           </div>
           {!failed && !busy && !stitches && (
             <div
@@ -231,7 +230,7 @@ export function PaletteConfig({
               <div className="grid size-10 place-items-center rounded-full bg-muted">
                 <Palette className="size-5" />
               </div>
-              Схема пуста. В ней нет ни одного крестика.
+              {t.palette.empty}
               {pattern?.availableThreads.length ? (
                 <Button
                   variant="outline"
@@ -240,7 +239,7 @@ export function PaletteConfig({
                     setSettings({ ...settings, colorFrequencies: {} })
                   }
                 >
-                  Вернуть все нити
+                  {t.palette.restore}
                 </Button>
               ) : settings.detailThreshold > 1 ? (
                 <Button
@@ -250,7 +249,7 @@ export function PaletteConfig({
                     setSettings({ ...settings, detailThreshold: 1 })
                   }
                 >
-                  Сохранить мелкие детали
+                  {t.palette.details}
                 </Button>
               ) : (
                 <Button
@@ -258,7 +257,7 @@ export function PaletteConfig({
                   size="sm"
                   onClick={() => navigate("size")}
                 >
-                  Настроить канву
+                  {t.palette.fabric}
                 </Button>
               )}
             </div>
@@ -276,10 +275,10 @@ export function PaletteConfig({
           <div className="flex justify-between gap-2">
             <Button variant="outline" onClick={() => navigate("size")}>
               <ArrowLeft data-icon="inline-start" />
-              Назад
+              {t.back}
             </Button>
             <Button disabled={!canPreview} onClick={() => navigate("preview")}>
-              Далее
+              {t.next}
               <ArrowRight data-icon="inline-end" />
             </Button>
           </div>
@@ -299,11 +298,12 @@ const PaletteThreads = memo(function PaletteThreads({
   colors: PaletteColor[];
   busy: boolean;
 }) {
+  const { t } = useLanguage();
   const threads = colors.filter(({ dmc }) => dmc.number !== "canvas");
   return (
     <section className="min-w-0 border-t pt-4" aria-busy={busy}>
       <h2 id="palette-threads" className="mb-3 text-sm font-semibold">
-        Цвета DMC ({threads.length})
+        {t.palette.colors} ({threads.length})
       </h2>
       <ul
         aria-labelledby="palette-threads"
@@ -318,7 +318,7 @@ const PaletteThreads = memo(function PaletteThreads({
             <div className="min-w-0 flex-1 text-xs">
               <div className="flex flex-wrap items-baseline justify-between gap-x-1 pr-1 tabular-nums">
                 <strong className="text-sm">{dmc.number}</strong>
-                <span>{count.toLocaleString("ru-RU")} кр.</span>
+                <span>{t.shortCount(count)}</span>
               </div>
               <div
                 className="truncate text-muted-foreground"

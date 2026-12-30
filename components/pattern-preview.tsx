@@ -1,5 +1,7 @@
 "use client";
 
+import { useLanguage } from "./language";
+
 import { useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
@@ -10,6 +12,7 @@ import { PatternDownloads } from "./pattern-downloads";
 import type { ProcessResult } from "@/lib/color-processor";
 import type { RGB } from "@/lib/native/chart";
 import { goToStep, readSession, writeSession } from "@/lib/pattern-state";
+import { formatSize } from "@/lib/i18n/locale";
 import { formatTime, symbolInk } from "@/lib/pattern-rendering";
 import { getPatternSymbols, SYMBOL_SIZE } from "@/lib/stitch-symbols";
 
@@ -24,6 +27,7 @@ export function PatternPreview({
   canvasCount: number;
   canvasColor: RGB;
 }) {
+  const { t, locale } = useLanguage();
   const speedInput = useRef<HTMLInputElement>(null);
   const [speedText, setSpeed] = useState(() => {
     const saved = Number(readSession("patterncraft-preview-speed"));
@@ -42,11 +46,11 @@ export function PatternPreview({
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold tracking-tight min-[360px]:text-2xl sm:text-3xl">
-          Готовая схема
+          {t.preview.title}
         </h1>
         <Button variant="outline" size="sm" onClick={() => goToStep("colors")}>
           <ArrowLeft data-icon="inline-start" />
-          Назад
+          {t.back}
         </Button>
       </div>
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
@@ -71,17 +75,14 @@ export function PatternPreview({
               <strong>
                 {width} × {height}
               </strong>
-              <span>
-                {((width * 2.54) / canvasCount).toFixed(1)} ×{" "}
-                {((height * 2.54) / canvasCount).toFixed(1)} см
-              </span>
+              <span>{formatSize(width, height, canvasCount, locale)}</span>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-x-2 tabular-nums">
-              <span>Канва {canvasCount} ct</span>
-              <strong>{stitches.toLocaleString("ru-RU")} кр.</strong>
+              <span>{t.preview.fabric(canvasCount)}</span>
+              <strong>{t.shortCount(stitches)}</strong>
             </div>
             <label className="flex items-center justify-between gap-2 border-t pt-3">
-              Скорость, кр./час
+              {t.preview.speed}
               <Input
                 ref={speedInput}
                 type="number"
@@ -127,7 +128,7 @@ export function PatternPreview({
                         "patterncraft-preview-speed": e.target.value,
                       });
                     } catch {
-                      toast.error("Не удалось запомнить скорость.");
+                      toast.error(t.preview.speedError);
                     }
                   }
                 }}
@@ -139,21 +140,21 @@ export function PatternPreview({
                 role="alert"
                 className="text-xs text-destructive"
               >
-                Введите целое число от 1 до 500 для расчёта времени и экспорта
-                PDF.
+                {t.preview.invalid}
               </p>
             ) : (
               <div
                 className="flex flex-wrap justify-between gap-x-2 rounded-lg bg-secondary px-3 py-2 text-secondary-foreground tabular-nums"
                 aria-live="polite"
               >
-                Время вышивки<strong>{formatTime(stitches, speed)}</strong>
+                {t.preview.time}
+                <strong>{formatTime(stitches, speed, locale)}</strong>
               </div>
             )}
           </section>
           <section className="rounded-xl border bg-card p-4">
             <h2 id="preview-threads" className="mb-3 text-sm font-semibold">
-              Нитки DMC ({threads.length})
+              {t.preview.threads} ({threads.length})
             </h2>
             <ul
               aria-labelledby="preview-threads"
@@ -172,7 +173,7 @@ export function PatternPreview({
                       <svg
                         viewBox={`0 0 ${SYMBOL_SIZE} ${SYMBOL_SIZE}`}
                         role="img"
-                        aria-label={`Символ ${symbols[i].label}`}
+                        aria-label={`${t.preview.symbol} ${symbols[i].label}`}
                         fill="currentColor"
                         fillRule="evenodd"
                       >
@@ -190,7 +191,7 @@ export function PatternPreview({
                       </p>
                     </div>
                     <span className="ml-auto shrink-0 pr-1 text-xs tabular-nums">
-                      {count.toLocaleString("ru-RU")} кр.
+                      {t.shortCount(count)}
                     </span>
                   </li>
                 )
@@ -204,7 +205,7 @@ export function PatternPreview({
         variant="link"
         onClick={() => goToStep("upload")}
       >
-        Создать ещё одну схему
+        {t.preview.again}
       </Button>
     </div>
   );

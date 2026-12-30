@@ -1,5 +1,7 @@
 "use client";
 
+import { useLanguage } from "./language";
+
 import { memo } from "react";
 import { RotateCcw, Settings2, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -31,6 +33,7 @@ export const PaletteControls = memo(function PaletteControls({
   rematching,
   setSettings,
 }: Props) {
+  const { t } = useLanguage();
   const {
     numColors,
     detailThreshold,
@@ -48,7 +51,7 @@ export const PaletteControls = memo(function PaletteControls({
     <>
       <label className="flex flex-col gap-2">
         <span className="flex items-center justify-between text-sm font-semibold">
-          Максимум цветов DMC
+          {t.palette.maximum}
           <strong className="text-lg tabular-nums text-primary">
             {numColors}
           </strong>
@@ -57,7 +60,7 @@ export const PaletteControls = memo(function PaletteControls({
           type="range"
           min={1}
           max={50}
-          aria-label="Количество цветов DMC"
+          aria-label={t.palette.number}
           value={numColors}
           onChange={(e) =>
             setSettings({ ...settings, numColors: Number(e.target.value) })
@@ -65,15 +68,15 @@ export const PaletteControls = memo(function PaletteControls({
           className="h-6 w-full accent-primary"
         />
         <span className="flex justify-between text-xs text-muted-foreground">
-          <span>1 · Проще вышивать</span>
-          <span>50 · Больше оттенков</span>
+          <span>1 · {t.palette.simple}</span>
+          <span>50 · {t.palette.shades}</span>
         </span>
       </label>
       <Accordion defaultValue={[]}>
         <AccordionItem value="advanced">
           <AccordionTrigger className="items-center gap-2">
             <Settings2 className="size-4" />
-            Расширенные настройки
+            {t.palette.advanced}
           </AccordionTrigger>
           <AccordionContent>
             <div className="flex flex-col gap-3 px-1 pt-2">
@@ -90,17 +93,17 @@ export const PaletteControls = memo(function PaletteControls({
                   }
                 />
                 <span className="text-sm font-medium">
-                  Только основные оттенки DMC
+                  {t.palette.standard}
                   <span className="mt-1 block text-xs font-normal text-muted-foreground">
                     {standardOnly
-                      ? `Подбираем из ${STANDARD_DMC_COLORS.length} цветов без редких номеров.`
-                      : `Подбираем из ${DMC_COLORS.length} цветов. Семь номеров могут быть недоступны в вашем регионе.`}
+                      ? t.palette.standardHint(STANDARD_DMC_COLORS.length)
+                      : t.palette.fullHint(DMC_COLORS.length)}
                   </span>
                 </span>
               </label>
               <label className="flex flex-col gap-1">
                 <span className="flex justify-between text-sm font-medium">
-                  Порог детализации
+                  {t.palette.threshold}
                   <strong className="tabular-nums text-primary">
                     {detailThreshold}
                   </strong>
@@ -109,7 +112,7 @@ export const PaletteControls = memo(function PaletteControls({
                   type="range"
                   min={1}
                   max={20}
-                  aria-label="Порог детализации"
+                  aria-label={t.palette.threshold}
                   value={detailThreshold}
                   onChange={(e) =>
                     setSettings({
@@ -121,17 +124,18 @@ export const PaletteControls = memo(function PaletteControls({
                 />
                 <span className="text-xs text-muted-foreground">
                   {detailThreshold === 1
-                    ? "Все детали сохраняются."
-                    : `Группы меньше ${detailThreshold} клеток объединяются с соседними участками.`}
+                    ? t.palette.allDetails
+                    : t.palette.merge(detailThreshold)}
                 </span>
               </label>
               {!!threads.length && (
                 <>
                   <div className="border-t pt-3">
-                    <h3 className="text-sm font-semibold">Частота цветов</h3>
+                    <h3 className="text-sm font-semibold">
+                      {t.palette.frequency}
+                    </h3>
                     <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                      Уменьшите долю цвета или исключите нить кнопкой «−». Её
-                      крестики перейдут к ближайшему оттенку.
+                      {t.palette.help}
                     </p>
                   </div>
                   <div className="max-h-[13.75rem] overflow-y-auto overscroll-contain px-1 [scrollbar-width:thin] [scrollbar-color:var(--input)_transparent]">
@@ -164,10 +168,10 @@ export const PaletteControls = memo(function PaletteControls({
                             type="range"
                             min={0}
                             max={100}
-                            aria-label={`Частота цвета DMC ${dmc.number}`}
+                            aria-label={t.palette.frequencyLabel(dmc.number)}
                             value={freq}
                             aria-valuetext={
-                              freq ? freq + "%" : "Нить исключена"
+                              freq ? freq + "%" : t.palette.excluded
                             }
                             onChange={(e) =>
                               setFrequency(dmc.number, Number(e.target.value))
@@ -180,8 +184,12 @@ export const PaletteControls = memo(function PaletteControls({
                           <Button
                             variant="ghost"
                             size="icon-sm"
-                            aria-label={`${freq ? "Исключить" : "Вернуть"} DMC ${dmc.number}`}
-                            title={freq ? "Исключить нить" : "Вернуть нить"}
+                            aria-label={`${freq ? t.palette.remove : t.palette.add} DMC ${dmc.number}`}
+                            title={
+                              freq
+                                ? t.palette.removeThread
+                                : t.palette.addThread
+                            }
                             onClick={() =>
                               setFrequency(dmc.number, freq ? 0 : 100)
                             }
@@ -207,7 +215,7 @@ export const PaletteControls = memo(function PaletteControls({
                 }
               >
                 <RotateCcw data-icon="inline-start" />
-                Сбросить настройки
+                {t.palette.reset}
               </Button>
             </div>
           </AccordionContent>
@@ -219,7 +227,7 @@ export const PaletteControls = memo(function PaletteControls({
           variant="outline"
           onClick={() => setSettings({ ...settings, colorFrequencies: {} })}
         >
-          <RotateCcw data-icon="inline-start" /> Вернуть все нити
+          <RotateCcw data-icon="inline-start" /> {t.palette.restore}
         </Button>
       )}
     </>

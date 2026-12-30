@@ -199,10 +199,13 @@ test("PNG paints the same paths, leaving canvas and subpixel cells blank", async
 });
 
 test("time rounds once, carrying 60 minutes and preserving very short jobs", () => {
-  assert.equal(formatTime(399, 200), "2 ч");
-  assert.equal(formatTime(1, 500), "< 1 мин");
+  assert.equal(formatTime(399, 200, "ru"), "2 ч");
+  assert.equal(formatTime(1, 500, "ru"), "< 1 мин");
   assert.equal(formatTime(200, 0), "—");
-  assert.equal(formatTime(125, 100), "1 ч 15 мин");
+  assert.equal(formatTime(125, 100, "ru"), "1 ч 15 мин");
+  assert.equal(formatTime(125, 100), "1 h 15 min");
+  assert.equal(formatTime(1, 500), "< 1 min");
+  assert.equal(formatTime(399, 200), "2 h");
 });
 
 test("visible ranges include partial edge cells and clip at chart boundaries", () => {

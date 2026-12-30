@@ -124,6 +124,17 @@ assert(script.includes("const preview = false;"));
 const manifest = JSON.parse(
   await readFile(path.join(output, "manifest.webmanifest"), "utf8")
 );
+assert.equal(manifest.lang, "en");
+const russian = JSON.parse(
+  await readFile(path.join(output, "manifest.ru.webmanifest"), "utf8")
+);
+assert.equal(russian.lang, "ru");
+for (const key of ["scope", "start_url", "id", "icons", "display"])
+  assert.deepEqual(russian[key], manifest[key]);
+assert.deepEqual(
+  russian.shortcuts.map((item) => item.url),
+  manifest.shortcuts.map((item) => item.url)
+);
 assert.equal(manifest.display, "standalone");
 for (const key of ["scope", "start_url", "id"])
   assert.equal(manifest[key], "./");
@@ -136,6 +147,7 @@ for (const key of [
   "./",
   "upload/",
   "manifest.webmanifest",
+  "manifest.ru.webmanifest",
   "icon.svg",
   "icons/stitch-180.png",
 ])
@@ -151,7 +163,7 @@ for (const filename of files) {
 }
 for (const name of precache) {
   assert(
-    /^(\.\/|upload\/|icons\/|assets\/demo\/|_next\/static\/|manifest\.webmanifest$|icon\.svg$|favicon\.ico$)/.test(
+    /^(\.\/|upload\/|icons\/|assets\/demo\/|_next\/static\/|manifest(\.ru)?\.webmanifest$|icon\.svg$|favicon\.ico$)/.test(
       name
     )
   );

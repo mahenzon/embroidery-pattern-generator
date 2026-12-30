@@ -13,7 +13,7 @@ async (page) => {
   try {
     await page.setViewportSize({ width: 320, height: 720 });
     const snapshot = new URL(page.url()).searchParams.get("snapshot") === "1";
-    await page.goto("http://localhost:8080/upload?tab=demo" + (snapshot ? "&snapshot=1" : ""));
+    await page.goto("http://localhost:8080/upload?tab=demo&lang=ru" + (snapshot ? "&snapshot=1" : ""));
     await button("Выбрать: Робот").click();
     await page.getByText(/800 × 600 пикс/).waitFor();
     await button("Применить").click();

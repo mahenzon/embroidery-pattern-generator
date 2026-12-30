@@ -11,6 +11,7 @@ async (page) => {
     await page.goto(origin);
   }
   const snapshot = new URL(page.url()).searchParams.get("snapshot") === "1";
+  await button("Русский").click();
   await button("Установить").click();
   await page.getByText("Готово к работе без сети", { exact: true }).waitFor({ timeout: 90000 });
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
@@ -46,6 +47,7 @@ async (page) => {
   await context.setOffline(true);
   try {
     await page.goto(manifest.start);
+    await button("Русский").click();
     await button("Без сети").waitFor();
     expect(await page.evaluate(() => !navigator.onLine), "Browser is still online");
     await page.getByLabel("Сравнить оригинал и вышивку").waitFor();
@@ -84,7 +86,7 @@ async (page) => {
     await context.setOffline(false);
   }
   if (snapshot) {
-    await page.goto(origin + "/?snapshot=1");
+    await page.goto(origin + "/?snapshot=1&lang=ru");
     await page.getByRole("link", { name: "Попробовать пример" }).click();
     await button("Выбрать: Робот").waitFor();
     const url = new URL(page.url());

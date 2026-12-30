@@ -1,8 +1,10 @@
+import type { Locale } from "./i18n/locale";
 import type { PatternGrid } from "./color-processor";
 import type { ExportRequest } from "./native/export";
 
 export interface PdfRequest {
   format: "PDF";
+  locale?: Locale;
   source: PatternGrid & { canvasCount: number };
   speed: number;
   totalStitches: number;

@@ -6,14 +6,25 @@ Images are processed in your browser.
 
 [Open PatternCraft](https://mahenzon.github.io/embroidery-pattern-generator/)
 
+## Language
+
+PatternCraft opens in English unless your browser lists Russian as a preferred
+language. Choose **EN** or **RU** in the header to switch
+languages without losing your edits. The choice stays in the URL as
+`?lang=en` or `?lang=ru` across navigation and reloads. Open the plain site
+address to use browser detection again.
+
+The editor and PDF use the selected language. DMC thread names keep the
+English catalog spelling so you can look up the same shades in either language.
+
 ## Install and use offline
 
 Open the published HTTPS site in a regular browser window on **each device**.
-Choose **Установить** and wait for **Готово к работе без сети**. The first
+Choose **Install** and wait for **Ready to use offline**. The first
 download is about 3.6 MiB including the gallery, DMC swatches, workers and
 export fonts. No account or running computer is needed after that.
 
-- **Android, Chrome and Edge** — choose **Установить приложение** in the
+- **Android, Chrome and Edge** — choose **Install app** in the
   app or use the browser's install menu.
 - **iPhone and iPad** — in Safari, use **Share → Add to Home Screen**.
   Open the new icon once while online and check the offline status there.
@@ -72,10 +83,10 @@ unstitched. The size slider uses larger steps at high widths. Type an exact
 width from 10 to 1500 stitches if needed. Tall crops can have a smaller
 maximum. Select any completed step to revisit it.
 
-On the palette step, use **До подбора ниток** to compare the sampled crop
-with the DMC chart. Under **Расширенные настройки**, adjust the share of a
+On the palette step, use **Before thread matching** to compare the sampled crop
+with the DMC chart. Under **Advanced settings**, adjust the share of a
 thread or use **−** to exclude it and **+** to restore it. If the last
-thread disappears, **Вернуть все нити** restores the palette without
+thread disappears, **Restore all threads** restores the palette without
 changing the crop, size, or color limit.
 
 Click or tap a cell in the preview to see its row, column and DMC code.
@@ -92,8 +103,8 @@ The preview, PNG and PDF use the same set of 50 stitch symbols. PDF detail
 pages and the legend share vector shapes that stay sharp at any zoom.
 Black symbols on light backgrounds also work in grayscale. Use the overview
 and legend swatches to check the full thread colors.
-Select a region on the PDF overview to jump to its detail page. **Нитки и
-символы** opens the legend and **К обзору** returns to the full design.
+Select a region on the PDF overview to jump to its detail page. **Threads and
+symbols** opens the legend and **Back to overview** returns to the full design.
 
 Charts with more than 50 detail sections can be downloaded in numbered parts,
 each with its own overview and full legend. Adjacent sections overlap by
@@ -182,6 +193,7 @@ large PDF while the preview is unavailable and checks the links in that file.
 
 ```sh
 npx --yes @playwright/cli -s=pattern-smoke open http://localhost:8080
+npx --yes @playwright/cli -s=pattern-smoke run-code --filename=scripts/smoke-language.js
 npx --yes @playwright/cli -s=pattern-smoke run-code --filename=scripts/smoke-pattern.js
 npx --yes @playwright/cli -s=pattern-smoke run-code --filename=scripts/smoke-demos.js
 npx --yes @playwright/cli -s=pattern-smoke run-code --filename=scripts/smoke-dmc.js
@@ -243,7 +255,7 @@ listing does not guarantee local availability. Metallic, satin and other
 specialty thread lines are outside this cotton chart.
 
 Only the 489 solid shades participate in automatic matching. Turn on
-**Только основные оттенки DMC** in advanced settings to restrict matching to
+**Standard DMC colors only** in advanced settings to restrict matching to
 482 solids, excluding 504, 731, 776, 781, 806, 971 and 3773. These seven have
 documented replacements and are still listed by DMC. Published replacements
 may differ from the closest match by screen color.

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -22,14 +22,24 @@
   </head>
   <body>
     <h1>PatternCraft</h1>
-    <p role="status">Загружаем редактор и примеры для работы без сети…</p>
-    <a href="/">Открыть редактор</a>
+    <p role="status">Loading the editor and examples for offline use…</p>
+    <a href="/">Open editor</a>
     <script>
       const statusText = document.querySelector("p");
+      const russian = [navigator.language, ...(navigator.languages ?? [])].some(
+        (lang) => /^ru(?:-|$)/i.test(lang)
+      );
+      if (russian) {
+        document.documentElement.lang = "ru";
+        statusText.textContent =
+          "Загружаем редактор и примеры для работы без сети…";
+        document.querySelector("a").textContent = "Открыть редактор";
+      }
       async function openEditor() {
         if (!navigator.serviceWorker) {
-          statusText.textContent =
-            "Для установки откройте сайт через HTTPS или localhost.";
+          statusText.textContent = russian
+            ? "Для установки откройте сайт через HTTPS или localhost."
+            : "Use HTTPS or localhost to install the app.";
           return;
         }
         const registration = await navigator.serviceWorker.register(
@@ -50,8 +60,9 @@
         location.replace(snapshot === "1" ? "/?snapshot=1" : "/");
       }
       function failed() {
-        statusText.textContent =
-          "Не удалось загрузить приложение. Проверьте соединение и обновите страницу.";
+        statusText.textContent = russian
+          ? "Не удалось загрузить приложение. Проверьте соединение и обновите страницу."
+          : "Couldn’t load the app. Check your connection and refresh the page.";
       }
       openEditor().catch(failed);
     </script>

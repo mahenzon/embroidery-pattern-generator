@@ -32,6 +32,10 @@ export async function writeWorker(
       path.join(pages, server ? "upload.html" : "upload/index.html"),
     ],
     ["manifest.webmanifest", path.join(publicDir, "manifest.webmanifest")],
+    [
+      "manifest.ru.webmanifest",
+      path.join(publicDir, "manifest.ru.webmanifest"),
+    ],
     ...["icon.svg", "favicon.ico"].map((name) => [
       name,
       path.join(pages, name + (server ? ".body" : "")),

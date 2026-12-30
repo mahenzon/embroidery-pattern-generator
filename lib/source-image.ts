@@ -41,6 +41,14 @@ async function decodeImage(src: string) {
   return image;
 }
 
+export class ImageSourceError extends Error {
+  constructor(
+    readonly code: "large" | "format" | "heic" | "decode" | "demo" | "storage"
+  ) {
+    super(code);
+  }
+}
+
 function readDataUrl(blob: Blob) {
   return new Promise<string | null>((resolve) => {
     const reader = new FileReader();
@@ -52,26 +60,18 @@ function readDataUrl(blob: Blob) {
 }
 
 export async function prepareSource(blob: Blob, demo = false) {
-  if (blob.size > 20 * 1024 * 1024)
-    throw new Error("Максимальный размер файла — 20 МБ.");
+  if (blob.size > 20 * 1024 * 1024) throw new ImageSourceError("large");
   const type = demo
     ? blob.type
     : detectImageType(new Uint8Array(await blob.slice(0, 12).arrayBuffer()));
-  if (!type)
-    throw new Error(
-      "Не удалось распознать изображение. Выберите JPEG, PNG или WebP."
-    );
+  if (!type) throw new ImageSourceError("format");
   const imageBlob = blob.slice(0, blob.size, type);
   const url = URL.createObjectURL(imageBlob);
   try {
     await decodeImage(url);
   } catch {
     URL.revokeObjectURL(url);
-    throw new Error(
-      type === "image/heic"
-        ? "Этот браузер не открывает HEIC. Сохраните фото в JPEG или PNG."
-        : "Не удалось открыть изображение. Проверьте файл или выберите другой."
-    );
+    throw new ImageSourceError(type === "image/heic" ? "heic" : "decode");
   }
   // Keep the decoded URL for large originals or when the browser can't
   // make a second, base64-encoded copy for the tab session.

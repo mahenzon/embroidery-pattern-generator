@@ -1,0 +1,34 @@
+{
+  "name": "PatternCraft — схемы для вышивки",
+  "short_name": "PatternCraft",
+  "description": "Схемы для вышивки крестиком из фото с палитрой DMC. Работает без сети.",
+  "lang": "ru",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#fcf9f4",
+  "background_color": "#fcf9f4",
+  "icons": [
+    {
+      "src": "./icons/stitch-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/stitch-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/stitch-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    { "name": "Загрузить изображение", "url": "./upload/" },
+    { "name": "Демо-картинки", "url": "./upload/?tab=demo" }
+  ]
+}

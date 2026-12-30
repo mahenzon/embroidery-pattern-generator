@@ -1,5 +1,7 @@
 "use client";
 
+import { useLanguage } from "./language";
+
 import { useLayoutEffect, useRef } from "react";
 import { useChartNavigation } from "./use-chart-navigation";
 import { Eye, Maximize2, X, ZoomIn, ZoomOut } from "lucide-react";
@@ -24,6 +26,7 @@ function Chart({
   pattern: ProcessResult;
   unavailable: () => void;
 }) {
+  const { t } = useLanguage();
   const { width, height, colors, imageData, pixelIndices } = pattern;
   const {
     viewport,
@@ -121,8 +124,8 @@ function Chart({
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Отдалить"
-          title="Отдалить"
+          aria-label={t.preview.zoomOut}
+          title={t.preview.zoomOut}
           disabled={zoom <= fit}
           onClick={() => changeZoom(-1)}
         >
@@ -131,8 +134,8 @@ function Chart({
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Приблизить"
-          title="Приблизить"
+          aria-label={t.preview.zoomIn}
+          title={t.preview.zoomIn}
           disabled={zoom >= 40}
           onClick={() => changeZoom(1)}
         >
@@ -141,8 +144,8 @@ function Chart({
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="По размеру экрана"
-          title="По размеру экрана"
+          aria-label={t.preview.fit}
+          title={t.preview.fit}
           onClick={resetZoom}
         >
           <Maximize2 />
@@ -158,14 +161,14 @@ function Chart({
           onClick={toggleSymbols}
         >
           <Eye className="max-[380px]:hidden" data-icon="inline-start" />
-          Символы
+          {t.preview.symbols}
         </Button>
       </div>
       <div
         ref={viewport}
         tabIndex={0}
         role="region"
-        aria-label="Прокрутка схемы"
+        aria-label={t.preview.scroll}
         aria-describedby="stitch-help"
         aria-keyshortcuts="Plus - 0 Enter Escape ArrowUp ArrowDown ArrowLeft ArrowRight"
         {...interactions}
@@ -180,7 +183,7 @@ function Chart({
         >
           <canvas
             ref={canvas}
-            aria-label={`Схема ${width} × ${height}`}
+            aria-label={`${t.preview.chart} ${width} × ${height}`}
             className={
               zoom > fit
                 ? "sticky top-0 left-0 block max-w-none cursor-grab active:cursor-grabbing"
@@ -215,7 +218,7 @@ function Chart({
           id="stitch-help"
           className={selected ? "sr-only" : "text-muted-foreground"}
         >
-          Нажмите на клетку или выберите её стрелками, чтобы узнать цвет нити.
+          {t.preview.help}
         </p>
         <p
           role="status"
@@ -224,9 +227,7 @@ function Chart({
         >
           {selected && thread && (
             <>
-              <span>
-                Ряд {selected.y + 1} · Столбец {selected.x + 1}
-              </span>
+              <span>{t.preview.position(selected.y + 1, selected.x + 1)}</span>
               <strong className="inline-flex items-center gap-1.5">
                 <span
                   aria-hidden
@@ -236,7 +237,7 @@ function Chart({
                   }}
                 />
                 {thread.number === "canvas"
-                  ? "Канва без крестика"
+                  ? t.preview.bare
                   : `DMC ${thread.number}`}
               </strong>
             </>
@@ -244,7 +245,7 @@ function Chart({
         </p>
         {selected && (
           <Button
-            aria-label="Снять выделение"
+            aria-label={t.preview.clear}
             variant="ghost"
             size="icon-sm"
             onClick={clearSelection}

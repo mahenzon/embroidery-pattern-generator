@@ -1,5 +1,7 @@
 "use client";
 
+import { useLanguage } from "./language";
+
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Check } from "lucide-react";
@@ -11,24 +13,19 @@ import { readCrop } from "@/lib/source-image";
 import { cn } from "@/lib/utils";
 import { ImageUpload } from "@/components/image-upload";
 
-const stages = [
-  ["upload", "Фото"],
-  ["crop", "Кадр"],
-  ["size", "Размер"],
-  ["colors", "Цвета"],
-  ["preview", "Схема"],
-] as const;
+const stages = ["upload", "crop", "size", "colors", "preview"] as const;
 
 const stageLayout =
   "flex min-h-12 w-full min-w-0 flex-col items-center justify-start gap-1.5 px-0 py-1 text-center text-xs whitespace-normal [overflow-wrap:anywhere] sm:text-sm";
 
 function EditorSteps({ current }: { current: number }) {
+  const { t } = useLanguage();
   return (
     <ol
-      aria-label="Этапы работы"
+      aria-label={t.editor.stages}
       className="editor-steps mx-auto mb-5 grid max-w-xl grid-cols-5 sm:mb-7"
     >
-      {stages.map(([id, label], index) => (
+      {stages.map((id, index) => (
         <li key={id} aria-current={index === current ? "step" : undefined}>
           {index < current ? (
             <Button
@@ -37,7 +34,7 @@ function EditorSteps({ current }: { current: number }) {
                 stageLayout,
                 "text-primary hover:bg-transparent hover:text-primary hover:underline underline-offset-4"
               )}
-              aria-label={`Вернуться к этапу «${label}»`}
+              aria-label={t.editor.goBack(t.editor.steps[id])}
               onClick={() =>
                 goToStep(
                   id === "upload" && readSession("patterncraft-demo-id")
@@ -49,7 +46,7 @@ function EditorSteps({ current }: { current: number }) {
               <span className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary">
                 <Check aria-hidden className="size-4" />
               </span>
-              {label}
+              {t.editor.steps[id]}
             </Button>
           ) : (
             <span
@@ -72,7 +69,7 @@ function EditorSteps({ current }: { current: number }) {
               >
                 {index + 1}
               </span>
-              {label}
+              {t.editor.steps[id]}
             </span>
           )}
         </li>
@@ -82,9 +79,10 @@ function EditorSteps({ current }: { current: number }) {
 }
 
 function StepSkeleton() {
+  const { t } = useLanguage();
   return (
     <Skeleton className="h-96 motion-reduce:animate-none" role="status">
-      <span className="sr-only">Загружаем этап редактора…</span>
+      <span className="sr-only">{t.editor.loading}</span>
     </Skeleton>
   );
 }
@@ -114,13 +112,14 @@ function CropWorkspace({ step }: { step: "size" | "colors" | "preview" }) {
 }
 
 function UploadFlowInner() {
+  const { t } = useLanguage();
   const searchParams = useSearchParams();
   const step = searchParams.get("step");
   const demo = searchParams.get("tab") === "demo";
 
   const current = Math.max(
     0,
-    stages.findIndex(([id]) => step === id)
+    stages.findIndex((id) => step === id)
   );
   const container = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -131,7 +130,11 @@ function UploadFlowInner() {
     <div
       ref={container}
       role="group"
-      aria-label={`Шаг ${current + 1} из ${stages.length}. ${stages[current][1]}`}
+      aria-label={t.editor.current(
+        current + 1,
+        stages.length,
+        t.editor.steps[stages[current]]
+      )}
       tabIndex={-1}
       className="container mx-auto px-4 py-4 outline-none sm:py-6"
     >
@@ -145,12 +148,10 @@ function UploadFlowInner() {
           <>
             <div className="mx-auto mb-5 max-w-xl text-center sm:mb-6">
               <h1 className="font-serif text-[1.75rem] leading-tight font-bold tracking-tight text-balance sm:text-4xl">
-                {demo ? "Выберите пример" : "Загрузите изображение"}
+                {demo ? t.editor.demo : t.editor.upload}
               </h1>
               <p className="mt-2 text-sm leading-relaxed text-balance text-muted-foreground sm:text-base">
-                {demo
-                  ? "Под рисунком указаны размер в крестиках и число цветов DMC."
-                  : "Выберите фото с устройства или попробуйте готовый пример."}
+                {demo ? t.editor.demoHint : t.editor.uploadHint}
               </p>
             </div>
             <ImageUpload showDemos={demo} />

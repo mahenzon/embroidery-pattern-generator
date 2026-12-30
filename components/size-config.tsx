@@ -1,5 +1,7 @@
 "use client";
 
+import { useLanguage } from "./language";
+
 import { useState, useRef, useEffect } from "react";
 import { ArrowRight, ArrowLeft, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -7,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStepSettings } from "./use-step-settings";
 import type { CropSource } from "@/lib/source-image";
+import { formatSize } from "@/lib/i18n/locale";
 import { demoSize } from "@/lib/demo-images";
 import {
   goToStep,
@@ -24,20 +27,21 @@ import {
 } from "@/lib/stitch-width";
 
 interface CanvasColorOption {
-  label: string;
+  label: "white" | "cream" | "gray" | "natural";
   r: number;
   g: number;
   b: number;
 }
 
 const CANVAS_COLORS: CanvasColorOption[] = [
-  { label: "Белый", r: 252, g: 251, b: 248 },
-  { label: "Кремовый", r: 248, g: 243, b: 227 },
-  { label: "Светло-серый", r: 225, g: 225, b: 225 },
-  { label: "Натуральный", r: 240, g: 234, b: 218 },
+  { label: "white", r: 252, g: 251, b: 248 },
+  { label: "cream", r: 248, g: 243, b: 227 },
+  { label: "gray", r: 225, g: 225, b: 225 },
+  { label: "natural", r: 240, g: 234, b: 218 },
 ];
 
 export function SizeConfig({ source }: { source: CropSource }) {
+  const { t, locale } = useLanguage();
   const [saved] = useState(() =>
     readSettings("patterncraft-size-settings", sizeSettingsSchema)
   );
@@ -124,7 +128,7 @@ export function SizeConfig({ source }: { source: CropSource }) {
       canvasColor,
       embroiderCanvas,
     }).data,
-    "Не удалось сохранить размер схемы."
+    t.size.saveError
   );
 
   function navigate(step: "crop" | "colors") {
@@ -134,14 +138,14 @@ export function SizeConfig({ source }: { source: CropSource }) {
   return (
     <div className="flex flex-col gap-5">
       <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-        Размер схемы
+        {t.size.title}
       </h1>
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-20">
           <div className="pattern-linen relative grid h-[clamp(170px,30dvh,300px)] place-items-center overflow-hidden rounded-xl border bg-muted p-3 lg:h-[420px]">
             <canvas
               ref={preview}
-              aria-label="Предварительный размер схемы без подбора ниток"
+              aria-label={t.size.preview}
               aria-busy={valid && previewStatus === "pending"}
               className="size-full min-h-0 min-w-0 object-contain"
               style={{
@@ -152,16 +156,14 @@ export function SizeConfig({ source }: { source: CropSource }) {
             />
             {!valid ? (
               <p className="absolute px-5 text-center text-sm text-muted-foreground">
-                {limit < minWidth
-                  ? "Нужен более широкий кадр"
-                  : "Укажите ширину для предпросмотра"}
+                {limit < minWidth ? t.size.wider : t.size.enterWidth}
               </p>
             ) : previewStatus === "pending" ? (
               <Skeleton
                 role="status"
                 className="absolute inset-3 bg-card/80 motion-reduce:animate-none"
               >
-                <span className="sr-only">Обновляем предпросмотр…</span>
+                <span className="sr-only">{t.size.updating}</span>
               </Skeleton>
             ) : (
               previewStatus === "failed" && (
@@ -169,14 +171,13 @@ export function SizeConfig({ source }: { source: CropSource }) {
                   role="alert"
                   className="absolute flex flex-col items-center gap-2 px-4 text-center text-sm"
                 >
-                  Не удалось открыть кадр. Повторите попытку или выберите другое
-                  фото.
+                  {t.size.failed}
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => setPreviewStatus("pending")}
                   >
-                    <RotateCcw data-icon="inline-start" /> Повторить
+                    <RotateCcw data-icon="inline-start" /> {t.retry}
                   </Button>
                 </div>
               )
@@ -187,19 +188,19 @@ export function SizeConfig({ source }: { source: CropSource }) {
             aria-live="polite"
           >
             <div>
-              <p className="text-xs text-muted-foreground">Клеток в схеме</p>
+              <p className="text-xs text-muted-foreground">
+                {t.size.dimensions}
+              </p>
               <p className="font-semibold">
                 {valid ? `${width} × ${height}` : "—"}
               </p>
             </div>
             <div className="text-right">
               <p className="text-xs text-muted-foreground">
-                На канве {canvasCount} ct
+                {t.size.finished(canvasCount)}
               </p>
               <p className="font-semibold">
-                {valid
-                  ? `${((width * 2.54) / canvasCount).toFixed(1)} × ${((height * 2.54) / canvasCount).toFixed(1)} см`
-                  : "—"}
+                {valid ? formatSize(width, height, canvasCount, locale) : "—"}
               </p>
             </div>
           </div>
@@ -208,7 +209,7 @@ export function SizeConfig({ source }: { source: CropSource }) {
           <div>
             <div className="flex items-center justify-between gap-3">
               <label htmlFor="stitch-width" className="text-sm font-semibold">
-                Ширина схемы, крестиков
+                {t.size.width}
               </label>
               <Input
                 id="stitch-width"
@@ -256,7 +257,7 @@ export function SizeConfig({ source }: { source: CropSource }) {
                   min={0}
                   max={stops.length - 1}
                   value={sliderIndex}
-                  aria-label="Ширина схемы, крестиков"
+                  aria-label={t.size.width}
                   aria-valuetext={String(stops[sliderIndex])}
                   aria-describedby={enlarged ? "width-note" : undefined}
                   className="mt-1 h-10 w-full accent-primary"
@@ -294,12 +295,12 @@ export function SizeConfig({ source }: { source: CropSource }) {
                   className="text-sm text-destructive"
                 >
                   {limit < minWidth
-                    ? "Кадр слишком узкий. Вернитесь к кадрированию и выберите более широкий фрагмент."
+                    ? t.size.narrow
                     : limit === minWidth
-                      ? `Для этого кадра подходит только ширина ${minWidth}.`
+                      ? t.size.only(minWidth)
                       : width > limit && limit < maxWidth
-                        ? `Высота превышает ${maxHeight} крестиков. Уменьшите ширину до ${limit} или измените кадр.`
-                        : `Введите целое число от ${minWidth} до ${limit}.`}
+                        ? t.size.tooTall(maxHeight, limit)
+                        : t.size.range(minWidth, limit)}
                 </p>
                 {limit < minWidth ? (
                   <Button
@@ -307,7 +308,7 @@ export function SizeConfig({ source }: { source: CropSource }) {
                     size="sm"
                     onClick={() => navigate("crop")}
                   >
-                    Изменить кадр
+                    {t.size.recrop}
                   </Button>
                 ) : (
                   <Button
@@ -315,20 +316,21 @@ export function SizeConfig({ source }: { source: CropSource }) {
                     size="sm"
                     onClick={() => changeWidth(String(suggestedWidth))}
                   >
-                    Задать ширину {suggestedWidth}
+                    {t.size.setWidth(suggestedWidth)}
                   </Button>
                 )}
               </div>
             )}
             {enlarged && (
               <p id="width-note" className="mt-2 text-sm text-muted-foreground">
-                В кадре всего {area.width} пикс. по ширине. Увеличение схемы не
-                добавит деталей.
+                {t.size.enlarged(area.width)}
               </p>
             )}
           </div>
           <fieldset>
-            <legend className="mb-2 text-sm font-semibold">Каунт канвы</legend>
+            <legend className="mb-2 text-sm font-semibold">
+              {t.size.count}
+            </legend>
             <div className="grid grid-cols-4 gap-1.5 min-[420px]:grid-cols-7">
               {CANVAS_COUNTS.map((count) => (
                 <Button
@@ -344,11 +346,13 @@ export function SizeConfig({ source }: { source: CropSource }) {
               ))}
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              Число клеток в дюйме (2,54 см). Чем оно выше, тем меньше вышивка.
+              {t.size.countHelp}
             </p>
           </fieldset>
           <fieldset>
-            <legend className="mb-2 text-sm font-semibold">Цвет канвы</legend>
+            <legend className="mb-2 text-sm font-semibold">
+              {t.size.color}
+            </legend>
             <div className="grid grid-cols-2 gap-2">
               {CANVAS_COLORS.map((c) => (
                 <Button
@@ -363,7 +367,7 @@ export function SizeConfig({ source }: { source: CropSource }) {
                     className="size-4 shrink-0 rounded-full border border-black/15"
                     style={{ backgroundColor: `rgb(${c.r},${c.g},${c.b})` }}
                   />
-                  {c.label}
+                  {t.size.fabric[c.label]}
                 </Button>
               ))}
             </div>
@@ -372,27 +376,25 @@ export function SizeConfig({ source }: { source: CropSource }) {
             <input
               type="checkbox"
               role="switch"
-              aria-label="Вышивать канву"
+              aria-label={t.size.stitchBackground}
               checked={embroiderCanvas}
               onChange={(e) => setEmbroiderCanvas(e.target.checked)}
               className="mt-1 size-4 shrink-0 accent-primary"
             />
             <span className="text-sm font-semibold">
-              Вышивать канву
+              {t.size.stitchBackground}
               <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                {embroiderCanvas
-                  ? "Светлый фон будет вышит. Прозрачные клетки останутся пустыми."
-                  : "Светлый фон у краёв останется пустым. Белые детали внутри рисунка сохранятся."}
+                {embroiderCanvas ? t.size.include : t.size.exclude}
               </span>
             </span>
           </label>
           <div className="flex justify-between gap-3">
             <Button variant="outline" onClick={() => navigate("crop")}>
               <ArrowLeft data-icon="inline-start" />
-              Назад
+              {t.back}
             </Button>
             <Button disabled={!ready} onClick={() => navigate("colors")}>
-              Далее
+              {t.next}
               <ArrowRight data-icon="inline-end" />
             </Button>
           </div>

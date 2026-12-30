@@ -1,5 +1,7 @@
 "use client";
 
+import { useLanguage } from "./language";
+
 import { useCallback, useState, type ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +14,7 @@ export function CanvasPreview({
 }: {
   children: (unavailable: () => void) => ReactNode;
 }) {
+  const { t } = useLanguage();
   const [failed, setFailed] = useState(false);
   const unavailable = useCallback(() => setFailed(true), []);
   if (!failed) return children(unavailable);
@@ -20,9 +23,9 @@ export function CanvasPreview({
       role="alert"
       className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-xl border bg-card p-4 text-center text-sm"
     >
-      Не удалось отобразить схему. Попробуйте ещё раз или уменьшите размер.
+      {t.palette.unavailable}
       <Button variant="outline" onClick={() => setFailed(false)}>
-        <RotateCcw data-icon="inline-start" /> Повторить просмотр
+        <RotateCcw data-icon="inline-start" /> {t.palette.retry}
       </Button>
     </div>
   );
@@ -39,6 +42,7 @@ export function PaletteBitmap({
   busy: boolean;
   fabric?: RGB;
 }) {
+  const { t } = useLanguage();
   const paint = useCallback(
     (canvas: HTMLCanvasElement | null) => {
       if (!canvas) return;
@@ -54,7 +58,7 @@ export function PaletteBitmap({
   return (
     <canvas
       ref={paint}
-      aria-label={fabric ? "Кадр до подбора ниток" : "Схема в цветах DMC"}
+      aria-label={fabric ? t.palette.before : t.palette.after}
       aria-busy={busy}
       className="size-full min-h-0 min-w-0 object-contain"
       style={{

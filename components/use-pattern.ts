@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useLanguage } from "./language";
+import { useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
 import type { ProcessResult } from "@/lib/color-processor";
 import { createPatternJob, type PaletteSettings } from "@/lib/pattern-job";
@@ -32,6 +33,8 @@ interface Update {
 }
 
 export function usePattern(settings: PaletteSettings, source: CropSource) {
+  const { t } = useLanguage();
+  const reportFailure = useEffectEvent(() => toast.error(t.palette.failed));
   const [editor] = useState(() => restoreEditor(source));
   const [update, setUpdate] = useState<Update>();
 
@@ -64,9 +67,7 @@ export function usePattern(settings: PaletteSettings, source: CropSource) {
           }),
         fail: () => {
           setUpdate({ settings, status: "failed" });
-          toast.error(
-            "Не удалось построить схему. Уменьшите размер или откройте фото заново."
-          );
+          reportFailure();
         },
       }),
     [editor, settings]

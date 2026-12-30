@@ -1,3 +1,4 @@
+import type { Locale } from "./i18n/locale";
 import { getPatternSymbols, SYMBOL_SIZE } from "./stitch-symbols";
 import type { PaletteColor } from "./color-processor";
 
@@ -51,13 +52,21 @@ export function getFitScale(
   );
 }
 
-export function formatTime(stitches: number, speed: number): string {
+export function formatTime(
+  stitches: number,
+  speed: number,
+  locale: Locale = "en"
+): string {
   if (!Number.isFinite(speed) || speed <= 0) return "—";
   const minutes = Math.round((60 * stitches) / speed);
-  if (stitches > 0 && minutes === 0) return "< 1 мин";
-  if (minutes < 60) return `${minutes} мин`;
+  const hour = locale === "ru" ? "ч" : "h";
+  const minute = locale === "ru" ? "мин" : "min";
+  if (stitches > 0 && minutes === 0) return `< 1 ${minute}`;
+  if (minutes < 60) return `${minutes} ${minute}`;
   const hours = Math.floor(minutes / 60);
-  return minutes % 60 ? `${hours} ч ${minutes % 60} мин` : `${hours} ч`;
+  return minutes % 60
+    ? `${hours} ${hour} ${minutes % 60} ${minute}`
+    : `${hours} ${hour}`;
 }
 
 // Contrast against black and white using linear sRGB relative luminance.

@@ -1,11 +1,14 @@
 "use client";
 
+import { useLanguage } from "./language";
+
 import { useState, type Ref } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { PatternGrid } from "@/lib/color-processor";
 import type { RGB } from "@/lib/native/chart";
+import { getDemoImageById } from "@/lib/demo-images";
 import { readSession } from "@/lib/pattern-state";
 import { chartTiles, getRenderScale, PDF_TILE } from "@/lib/pattern-rendering";
 
@@ -31,6 +34,7 @@ export function PatternDownloads({
   pdfButton,
   onEditSpeed,
 }: DownloadProps) {
+  const { t, locale } = useLanguage();
   const [exporting, setExporting] = useState<Format | null>(null);
   const [part, setPart] = useState(0);
   const { width, height, colors } = pattern;
@@ -40,23 +44,30 @@ export function PatternDownloads({
   const first = part * batchSize;
   const end = Math.min(total, first + batchSize);
   const captions = {
-    PDF: parts > 1 ? `Часть ${part + 1} из ${parts}` : "Для печати",
-    PNG: getRenderScale(width, height, 20) < 8 ? "Общий вид" : "С символами",
-    SAGA: "Файл .saga",
-    Paradise: "Файл .dize",
+    PDF: parts > 1 ? t.download.part(part + 1, parts) : t.download.print,
+    PNG:
+      getRenderScale(width, height, 20) < 8
+        ? t.download.overview
+        : t.download.symbols,
+    SAGA: t.download.file(".saga"),
+    Paradise: t.download.file(".dize"),
   };
 
   async function download(format: Format) {
     if (exporting) return;
     if (format === "SAGA" && !globalThis.crypto?.subtle) {
-      toast.error("Для экспорта SAGA откройте сайт по HTTPS или на localhost.");
+      toast.error(t.download.https);
       return;
     }
     const title =
       format === "SAGA" || format === "Paradise"
-        ? (readSession("patterncraft-image-name") ?? "")
+        ? (getDemoImageById(readSession("patterncraft-demo-id"))?.title[
+            locale
+          ] ??
+          readSession("patterncraft-image-name") ??
+          "")
         : "";
-    const id = toast.loading(`Подготовка ${format}…`);
+    const id = toast.loading(t.download.preparing(format));
     setExporting(format);
     try {
       const data = {
@@ -72,6 +83,7 @@ export function PatternDownloads({
         if (speed === null) throw new Error("Missing stitching speed");
         await downloadChart({
           format,
+          locale,
           source: data,
           speed,
           totalStitches: stitches,
@@ -89,15 +101,12 @@ export function PatternDownloads({
         });
       toast.success(
         format === "PDF" && parts > 1
-          ? `PDF готов. Фрагменты ${first + 1}–${end} из ${total}`
-          : `Файл ${format} готов`,
+          ? `${t.download.pdfReady} ${t.download.sections(first + 1, end, total)}`
+          : t.download.ready(format),
         { id }
       );
     } catch {
-      toast.error(
-        `Ошибка при создании ${format}. Попробуйте уменьшить размер схемы.`,
-        { id }
-      );
+      toast.error(t.download.error(format), { id });
     } finally {
       setExporting(null);
     }
@@ -105,10 +114,10 @@ export function PatternDownloads({
 
   return (
     <section className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
-      <h2 className="text-sm font-semibold">Скачать схему</h2>
+      <h2 className="text-sm font-semibold">{t.download.title}</h2>
       {parts > 1 && (
         <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium sm:flex-row sm:items-center sm:justify-between">
-          Часть PDF
+          {t.download.pdfPart}
           <select
             className="min-h-11 w-full min-w-0 rounded-lg border border-input bg-card px-2 tabular-nums sm:w-auto"
             disabled={!!exporting}
@@ -117,8 +126,11 @@ export function PatternDownloads({
           >
             {Array.from({ length: parts }, (_, i) => (
               <option key={i} value={i}>
-                Фрагменты {i * batchSize + 1}–
-                {Math.min(total, (i + 1) * batchSize)} из {total}
+                {t.download.sections(
+                  i * batchSize + 1,
+                  Math.min(total, (i + 1) * batchSize),
+                  total
+                )}
               </option>
             ))}
           </select>
@@ -126,9 +138,9 @@ export function PatternDownloads({
       )}
       {speed === null && (
         <div className="flex flex-wrap items-center justify-between gap-x-2 rounded-lg bg-secondary px-3 text-sm text-secondary-foreground">
-          Для PDF нужна скорость вышивки.
+          {t.download.needSpeed}
           <Button variant="link" className="px-0" onClick={onEditSpeed}>
-            Указать скорость
+            {t.download.setSpeed}
           </Button>
         </div>
       )}
@@ -140,7 +152,7 @@ export function PatternDownloads({
             variant={format === "PDF" ? "default" : "outline"}
             disabled={!!exporting || (format === "PDF" && speed === null)}
             aria-busy={exporting === format}
-            aria-label={`Скачать ${format}`}
+            aria-label={`${t.download.download} ${format}`}
             aria-describedby={`download-${format}`}
             className="min-w-0 flex-col gap-0.5 px-1 py-2 whitespace-normal [overflow-wrap:anywhere]"
             onClick={() => download(format)}
@@ -151,7 +163,7 @@ export function PatternDownloads({
               ) : (
                 <Download />
               )}
-              {exporting === format ? "Готовим…" : format}
+              {exporting === format ? t.download.busy : format}
             </span>
             <span
               id={`download-${format}`}
@@ -168,14 +180,9 @@ export function PatternDownloads({
       </div>
       <div className="space-y-1.5 text-xs leading-relaxed text-muted-foreground">
         <p>
-          В PDF есть обзор со ссылками на фрагменты и список ниток DMC.{" "}
-          {total > 1 &&
-            `Соседние фрагменты перекрываются на ${PDF_TILE.overlap} клеток. Не вышивайте их дважды.`}
+          {t.download.pdf} {total > 1 && t.download.overlap(PDF_TILE.overlap)}
         </p>
-        <p>
-          PNG, SAGA и Paradise содержат всю схему. Для открытия .dize может
-          понадобиться Paradise PRO.
-        </p>
+        <p>{t.download.other}</p>
       </div>
     </section>
   );

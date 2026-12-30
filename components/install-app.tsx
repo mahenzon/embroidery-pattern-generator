@@ -1,5 +1,7 @@
 "use client";
 
+import { useLanguage } from "./language";
+
 import { Dialog } from "@base-ui/react/dialog";
 import { CloudCheck, CloudOff, Download, Loader2, X } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -13,16 +15,7 @@ interface InstallPrompt extends Event {
 const workerName =
   process.env.NODE_ENV === "development" ? "dev-sw.js" : "sw.js";
 
-const messages = {
-  preparing: "Сохраняем приложение для работы без сети…",
-  ready: "Готово к работе без сети",
-  failed:
-    "Не удалось сохранить приложение. Проверьте соединение и свободное место.",
-  unsupported:
-    "Для работы без сети откройте сайт по HTTPS в обычном окне браузера.",
-};
-
-type Status = keyof typeof messages;
+type Status = "preparing" | "ready" | "failed" | "unsupported";
 
 function useOfflineStatus() {
   const [status, setStatus] = useState<Status>("preparing");
@@ -119,6 +112,7 @@ function device() {
 }
 
 export function InstallApp() {
+  const { t } = useLanguage();
   const { status, update, retry } = useOfflineStatus();
   const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
   const [justInstalled, setJustInstalled] = useState(false);
@@ -162,51 +156,61 @@ export function InstallApp() {
   return (
     <Dialog.Root>
       <Dialog.Trigger
-        render={<Button className="ml-auto" variant="ghost" size="sm" />}
+        render={
+          <Button
+            className="max-[439px]:size-10 max-[439px]:px-0"
+            variant="ghost"
+            size="sm"
+          />
+        }
       >
         <StatusIcon
           aria-hidden
           className={status === "preparing" ? "animate-spin" : undefined}
         />
-        {offline ? "Без сети" : installed ? "Приложение" : "Установить"}
+        <span className="max-[439px]:sr-only">
+          {offline
+            ? t.install.offline
+            : installed
+              ? t.install.app
+              : t.install.install}
+        </span>
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/40" />
         <Dialog.Popup className="fixed top-1/2 left-1/2 z-50 flex max-h-[85dvh] w-[min(26rem,92vw)] -translate-1/2 flex-col gap-4 overflow-auto rounded-2xl bg-card p-5 text-sm shadow-lg">
           <div className="flex items-center justify-between gap-2">
             <Dialog.Title className="text-lg font-semibold">
-              {installed ? "Работа без сети" : "Установить PatternCraft"}
+              {installed ? t.install.offlineTitle : t.install.title}
             </Dialog.Title>
             <Dialog.Close
               render={
-                <Button variant="ghost" size="icon-sm" aria-label="Закрыть" />
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t.install.close}
+                />
               }
             >
               <X />
             </Dialog.Close>
           </div>
           <Dialog.Description className="text-muted-foreground">
-            Редактор, все примеры, палитра DMC и четыре формата скачивания
-            доступны без интернета после первой загрузки.
+            {t.install.description}
           </Dialog.Description>
           <div
             className="flex items-center gap-2 rounded-xl bg-muted p-3"
             role="status"
           >
             <StatusIcon aria-hidden className="size-5 shrink-0" />
-            {messages[status]}
+            {t.install.status[status]}
           </div>
           {status === "failed" && (
             <Button variant="outline" onClick={retry}>
-              Повторить загрузку
+              {t.install.retry}
             </Button>
           )}
-          {update && (
-            <p>
-              Доступно обновление. Скачайте схему и закройте все окна
-              PatternCraft. Новая версия откроется при следующем запуске.
-            </p>
-          )}
+          {update && <p>{t.install.update}</p>}
           {!installed &&
             available &&
             (prompt ? (
@@ -221,25 +225,14 @@ export function InstallApp() {
                   }
                 }}
               >
-                <Download /> Установить приложение
+                <Download /> {t.install.action}
               </Button>
             ) : platform === "apple" ? (
-              <p>
-                Откройте сайт в Safari. Нажмите «Поделиться» → «На экран
-                „Домой“» → «Добавить». Первый раз откройте приложение с экрана
-                «Домой» при подключении к сети.
-              </p>
+              <p>{t.install.apple}</p>
             ) : (
-              <p>
-                В меню браузера выберите «Установить приложение» или «Добавить
-                на главный экран». Если такого пункта нет, используйте сайт в
-                этом браузере.
-              </p>
+              <p>{t.install.browser}</p>
             ))}
-          <p className="text-xs text-muted-foreground">
-            Фотографии остаются на устройстве. Скачайте готовую схему перед
-            закрытием приложения.
-          </p>
+          <p className="text-xs text-muted-foreground">{t.install.privacy}</p>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

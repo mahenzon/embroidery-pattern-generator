@@ -1,5 +1,7 @@
 "use client";
 
+import { useLanguage } from "./language";
+
 import { useEffect, useRef, useState } from "react";
 import { goToStep } from "@/lib/pattern-state";
 import Image from "next/image";
@@ -15,22 +17,21 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { demoImages, demoSize, type DemoImage } from "@/lib/demo-images";
-import { prepareSource, releaseSource, selectSource } from "@/lib/source-image";
+import {
+  ImageSourceError,
+  prepareSource,
+  releaseSource,
+  selectSource,
+} from "@/lib/source-image";
 import { cn } from "@/lib/utils";
 
 const modeClasses =
   "min-w-0 gap-1.5 px-1 py-2 text-muted-foreground whitespace-normal hover:bg-card/60 aria-pressed:border-input aria-pressed:bg-card aria-pressed:font-semibold aria-pressed:text-primary aria-pressed:shadow-xs sm:gap-2";
 
-const categoryLabels: Record<DemoImage["category"], string> = {
-  mini: "Мини-схемы",
-  landscape: "Природа",
-  insect: "Насекомые",
-  tech: "Город и техника",
-};
-
 const categories = [null, ...new Set(demoImages.map((img) => img.category))];
 
 function DemoDetails({ demo }: { demo: DemoImage }) {
+  const { t } = useLanguage();
   const { width, height } = demoSize(demo);
   const count = demo.threads.length;
   return (
@@ -40,10 +41,10 @@ function DemoDetails({ demo }: { demo: DemoImage }) {
     >
       <span className="text-muted-foreground">
         {width} × {height}
-        <span className="sr-only"> крестиков</span>
+        <span className="sr-only"> {t.upload.stitches}</span>
       </span>
       <span className="font-semibold text-primary">
-        {count} {count < 5 ? "цвета" : "цветов"}
+        {t.upload.colors(count)}
         <span className="sr-only"> DMC</span>
       </span>
     </span>
@@ -55,12 +56,13 @@ export function ImageUpload({
 }: {
   showDemos?: boolean;
 }) {
+  const { t, locale } = useLanguage();
   const fileInput = useRef<HTMLInputElement>(null);
   const selection = useRef(0);
   const [category, setCategory] = useState<DemoImage["category"] | null>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<keyof typeof t.upload.errors | null>(null);
 
   useEffect(() => {
     const generation = selection;
@@ -91,8 +93,7 @@ export function ImageUpload({
       let blob: Blob;
       if (isDemo) {
         const response = await fetch(item.url);
-        if (!response.ok)
-          throw new Error("Не удалось загрузить пример. Повторите попытку.");
+        if (!response.ok) throw new ImageSourceError("demo");
         blob = await response.blob();
       } else blob = item;
       if (selection.current !== id) return;
@@ -101,25 +102,20 @@ export function ImageUpload({
       try {
         selectSource(
           src,
-          isDemo ? item.title : item.name,
+          isDemo ? item.title[locale] : item.name,
           isDemo ? item.id : null,
           blob
         );
       } catch {
-        throw new Error(
-          "Не удалось сохранить данные вкладки. Разрешите браузеру использовать хранилище сайта."
-        );
+        throw new ImageSourceError("storage");
       }
       src = undefined;
       goToStep("crop");
     } catch (cause) {
       if (selection.current !== id) return;
-      const message =
-        cause instanceof Error && !(cause instanceof TypeError)
-          ? cause.message
-          : "Не удалось открыть изображение. Попробуйте ещё раз.";
-      setError(message);
-      toast.error(message);
+      const code = cause instanceof ImageSourceError ? cause.code : "failed";
+      setError(code);
+      toast.error(t.upload.errors[code]);
       setBusy(null);
     } finally {
       if (src) releaseSource(src);
@@ -130,7 +126,7 @@ export function ImageUpload({
     <div className="flex flex-col gap-5" aria-busy={demo && !!busy}>
       <div
         role="group"
-        aria-label="Источник изображения"
+        aria-label={t.upload.source}
         className="mx-auto grid w-full max-w-md grid-cols-2 gap-1 rounded-xl border bg-muted p-1"
       >
         <Button
@@ -140,7 +136,7 @@ export function ImageUpload({
           onClick={() => switchTab(false)}
         >
           <Upload className="max-[360px]:hidden" data-icon="inline-start" />
-          Загрузить
+          {t.upload.upload}
         </Button>
         <Button
           className={modeClasses}
@@ -149,7 +145,7 @@ export function ImageUpload({
           onClick={() => switchTab(true)}
         >
           <Images className="max-[360px]:hidden" data-icon="inline-start" />
-          Демо-картинки
+          {t.upload.examples}
         </Button>
       </div>
       {error && (
@@ -159,7 +155,7 @@ export function ImageUpload({
           className="mx-auto flex w-full max-w-2xl items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-3 text-sm text-destructive"
         >
           <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-          {error}
+          {t.upload.errors[error]}
         </p>
       )}
       {!demo ? (
@@ -167,7 +163,7 @@ export function ImageUpload({
           <input
             ref={fileInput}
             type="file"
-            aria-label="Файл изображения"
+            aria-label={t.upload.file}
             className="hidden"
             accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/jpeg,image/png,image/webp,image/heic,image/heif"
             onChange={(event) => {
@@ -178,7 +174,7 @@ export function ImageUpload({
           />
           <button
             type="button"
-            aria-label="Выбрать изображение"
+            aria-label={t.upload.choose}
             aria-busy={!!busy}
             aria-describedby={
               error ? "image-formats image-error" : "image-formats"
@@ -213,34 +209,32 @@ export function ImageUpload({
               ) : (
                 <Upload aria-hidden />
               )}
-              {busy ? "Открываем изображение…" : "Выбрать изображение"}
+              {busy ? t.upload.opening : t.upload.choose}
             </span>
             <span className="mt-3 text-sm font-medium">
-              {dragging ? "Отпустите файл здесь" : "или перетащите его сюда"}
+              {dragging ? t.upload.drop : t.upload.drag}
             </span>
             <span
               id="image-formats"
               className="mt-5 flex flex-col gap-1 text-sm text-balance text-muted-foreground"
             >
-              JPEG, PNG, WebP до 20 МБ
-              <span className="text-xs text-balance">
-                HEIC, если формат поддерживает браузер
-              </span>
+              {t.upload.formats}
+              <span className="text-xs text-balance">{t.upload.heic}</span>
             </span>
           </button>
           <span role="status" className="sr-only">
-            {busy && "Открываем изображение…"}
+            {busy && t.upload.opening}
           </span>
           <p className="mt-4 flex items-center justify-center gap-2 text-center text-sm text-balance text-muted-foreground">
             <LockKeyhole aria-hidden className="size-4 shrink-0" />
-            Фото обрабатывается только в этой вкладке.
+            {t.upload.privacy}
           </p>
         </div>
       ) : (
         <>
           <div
             role="group"
-            aria-label="Категории примеров"
+            aria-label={t.upload.filters}
             className="flex flex-wrap justify-center gap-1.5 sm:gap-2"
           >
             {categories.map((cat) => (
@@ -256,7 +250,7 @@ export function ImageUpload({
                   setCategory(cat);
                 }}
               >
-                {cat ? categoryLabels[cat] : "Все"}
+                {cat ? t.upload.categories[cat] : t.upload.all}
               </Button>
             ))}
           </div>
@@ -267,7 +261,7 @@ export function ImageUpload({
                 <button
                   key={img.id}
                   type="button"
-                  aria-label={`Выбрать: ${img.title}`}
+                  aria-label={t.upload.select(img.title[locale])}
                   aria-describedby={`details-${img.id}`}
                   aria-busy={busy === img.id}
                   aria-disabled={busy === img.id}
@@ -295,7 +289,7 @@ export function ImageUpload({
                     )}
                   </span>
                   <span className="flex items-start justify-between gap-1 px-2.5 pt-2.5 text-sm font-semibold [overflow-wrap:anywhere] group-hover:text-primary group-focus-visible:text-primary sm:px-3.5 sm:pt-3 sm:text-base">
-                    {img.title}
+                    {img.title[locale]}
                     <ArrowRight
                       aria-hidden
                       className="mt-0.5 hidden size-4 shrink-0 text-primary sm:block"

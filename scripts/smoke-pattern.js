@@ -20,7 +20,7 @@ async (page) => {
   try {
     await page.setViewportSize({ width: 375, height: 812 });
     const snapshot = new URL(page.url()).searchParams.get("snapshot") === "1";
-    await page.goto(snapshot ? "http://localhost:8080/?snapshot=1" : "http://localhost:8080");
+    await page.goto("http://localhost:8080/?lang=ru" + (snapshot ? "&snapshot=1" : ""));
     const comparison = page.getByLabel("Сравнить оригинал и вышивку");
     await comparison.press("End");
     assert(

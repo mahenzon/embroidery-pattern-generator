@@ -6,8 +6,8 @@ async (page) => {
   const standard = page.getByRole("checkbox", { name: /Только основные оттенки/ });
   await page.setViewportSize({ width: 375, height: 812 });
   const snapshot = new URL(page.url()).searchParams.get("snapshot") === "1";
-  const editor = "http://localhost:8080/upload" + (snapshot ? "?snapshot=1" : "");
-  await page.goto(editor + (snapshot ? "&" : "?") + "tab=demo");
+  const editor = "http://localhost:8080/upload?lang=ru" + (snapshot ? "&snapshot=1" : "");
+  await page.goto(editor + "&tab=demo");
   await button("Выбрать: Робот").click();
   await page.getByText(/800 × 600 пикс/).waitFor();
   await button("Применить").click();

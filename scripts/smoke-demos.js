@@ -3,7 +3,7 @@
 async (page) => {
   const button = (name) => page.getByRole("button", { name, exact: true });
   const snapshot = new URL(page.url()).searchParams.get("snapshot") === "1";
-  const gallery = "http://localhost:8080/upload?tab=demo" + (snapshot ? "&snapshot=1" : "");
+  const gallery = "http://localhost:8080/upload?tab=demo&lang=ru" + (snapshot ? "&snapshot=1" : "");
   const field = page.getByRole("textbox", { name: "Ширина схемы, крестиков" });
   const preview = page.getByLabel("Предварительный размер схемы без подбора ниток");
   const chart = page.getByLabel("Схема в цветах DMC");

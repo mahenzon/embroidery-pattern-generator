@@ -3,6 +3,8 @@ import { encode } from "fast-png";
 import { NOTO_SANS_REGULAR_BASE64, NOTO_SANS_BOLD_BASE64 } from "./fonts";
 import { chartSections, formatTime, PDF_TILE } from "./pattern-rendering";
 import { createPdfSymbols } from "./pdf-symbols";
+import { formatSize, type Locale } from "./i18n/locale";
+import { pdfMessages } from "./i18n/pdf";
 import type { PdfRequest } from "./export-file";
 
 function loadCyrillicFont(doc: jsPDF) {
@@ -71,11 +73,13 @@ function drawVectorGrid(
 
 export async function renderPdf({
   source: previewData,
+  locale = "en",
   speed,
   totalStitches,
   firstTile,
   endTile,
 }: PdfRequest): Promise<Blob> {
+  const t = pdfMessages[locale];
   const { width, height } = previewData;
   const { sections, total: totalTiles } = chartSections(
     width,
@@ -92,6 +96,7 @@ export async function renderPdf({
     floatPrecision: 5,
   });
 
+  doc.setLanguage(locale);
   loadCyrillicFont(doc);
   doc.setFont("NotoSans", "normal");
 
@@ -117,21 +122,15 @@ export async function renderPdf({
   doc.setFont("NotoSans", "bold");
   doc.setFontSize(15);
   doc.setTextColor(60, 40, 30);
-  doc.text("Обзор схемы", margin, margin + 4);
+  doc.text(t.overview, margin, margin + 4);
   doc.setFont("NotoSans", "normal");
   doc.setFontSize(8);
   doc.setTextColor(100, 80, 60);
   const caption = partial
-    ? `В этом файле фрагменты ${firstTile + 1}–${endTile} из ${totalTiles}`
-    : "Нажмите на участок схемы, чтобы открыть его крупно";
-  doc.text(`${width} × ${height} клеток · ${caption}`, margin, margin + 10);
-  pageLink(
-    doc,
-    "Нитки и символы",
-    pageW - margin,
-    margin + 4,
-    sections.length + 2
-  );
+    ? t.partial(firstTile + 1, endTile, totalTiles)
+    : t.open;
+  doc.text(`${width} × ${height} ${t.cells} · ${caption}`, margin, margin + 10);
+  pageLink(doc, t.threads, pageW - margin, margin + 4, sections.length + 2);
 
   // The pattern already is an indexed image. Preserve one sample per cell,
   // even on tall charts, and let the PDF reader scale it on the page.
@@ -203,12 +202,12 @@ export async function renderPdf({
     doc.setFont("NotoSans", "bold");
     doc.setFontSize(11);
     doc.setTextColor(60, 40, 30);
-    doc.text(`Фрагмент ${tileNumber} из ${totalTiles}`, margin, margin + 3);
+    doc.text(t.section(tileNumber, totalTiles), margin, margin + 3);
     doc.setFont("NotoSans", "normal");
     doc.setFontSize(7);
     doc.setTextColor(110, 90, 75);
     doc.text(
-      `Строки ${startY + 1}-${endY} \u00B7 столбцы ${startX + 1}-${endX}`,
+      `${t.rows} ${startY + 1}-${endY} · ${t.columns} ${startX + 1}-${endX}`,
       pageW - margin,
       margin + 3,
       { align: "right" }
@@ -250,18 +249,15 @@ export async function renderPdf({
 
     doc.setFontSize(7);
     doc.setTextColor(100, 80, 60);
-    const footer =
-      row > 0 || col > 0
-        ? `Серая зона - нахлёст ${overlap} клеток, не вышивайте её повторно`
-        : "Жирные линии и координаты отмечают каждый 10-й крестик";
+    const footer = row > 0 || col > 0 ? t.overlap(overlap) : t.grid;
     doc.text(footer, margin, pageH - 8);
-    doc.text(`Лист ${row + 1}.${col + 1}`, pageW - margin, pageH - 8, {
+    doc.text(`${t.sheet} ${row + 1}.${col + 1}`, pageW - margin, pageH - 8, {
       align: "right",
     });
-    pageLink(doc, "К обзору", pageW / 2 + 19, margin + 3, 1);
+    pageLink(doc, t.back, pageW / 2 + 19, margin + 3, 1);
   }
 
-  drawLegend(doc, previewData, marks, speed, totalStitches);
+  drawLegend(doc, previewData, marks, speed, totalStitches, locale);
   return doc.output("blob");
 }
 
@@ -288,54 +284,48 @@ function drawLegend(
   previewData: PdfRequest["source"],
   { symbols, drawLegendSymbol }: ReturnType<typeof createPdfSymbols>,
   speed: number,
-  totalStitches: number
+  totalStitches: number,
+  locale: Locale
 ) {
+  const t = pdfMessages[locale];
   const { width, height, colors } = previewData;
   const totalColors = symbols.filter(Boolean).length;
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
   const margin = 10;
   doc.addPage();
-  pageLink(doc, "К обзору", pageW - margin, margin + 5, 1);
+  pageLink(doc, t.back, pageW - margin, margin + 5, 1);
   doc.setTextColor(60, 40, 30);
   let yPos = margin + 5;
 
   doc.setFontSize(16);
   doc.setFont("NotoSans", "bold");
-  doc.text("Символы и цвета DMC", margin, yPos);
+  doc.text(t.legend, margin, yPos);
   yPos += 10;
 
   const cc = previewData.canvasCount;
-  const widthCm = (width / cc) * 2.54;
-  const heightCm = (height / cc) * 2.54;
 
   doc.setFontSize(10);
   doc.setFont("NotoSans", "normal");
   doc.setTextColor(80, 60, 40);
-  doc.text(`Схема: ${width}\u00D7${height} крестиков`, margin, yPos);
+  doc.text(`${t.pattern}: ${width} × ${height} ${t.stitches}`, margin, yPos);
   yPos += 5;
   doc.text(
-    `Размер на канве ${cc} ct: ${widthCm.toFixed(1)}\u00D7${heightCm.toFixed(
-      1
-    )} см`,
+    `${t.size(cc)}: ${formatSize(width, height, cc, locale)}`,
     margin,
     yPos
   );
   yPos += 5;
-  doc.text(`Количество цветов DMC: ${totalColors}`, margin, yPos);
+  doc.text(`${t.colors}: ${totalColors}`, margin, yPos);
   yPos += 5;
-  doc.text(
-    `Всего крестиков: ${totalStitches.toLocaleString("ru-RU")}`,
-    margin,
-    yPos
-  );
+  doc.text(`${t.total}: ${totalStitches.toLocaleString(locale)}`, margin, yPos);
   yPos += 5;
 
-  const timeStr = formatTime(totalStitches, speed);
-  doc.text(`Скорость вышивки: ${speed} кр./час`, margin, yPos);
+  const timeStr = formatTime(totalStitches, speed, locale);
+  doc.text(t.speed(speed), margin, yPos);
   yPos += 5;
   doc.setFont("NotoSans", "bold");
-  doc.text(`Оценка времени: ${timeStr}`, margin, yPos);
+  doc.text(`${t.time}: ${timeStr}`, margin, yPos);
   yPos += 10;
   doc.setFont("NotoSans", "normal");
   doc.setTextColor(0, 0, 0);
@@ -369,13 +359,13 @@ function drawLegend(
     doc.setFontSize(6);
     doc.setFont("NotoSans", "bold");
     doc.setTextColor(120, 100, 80);
-    doc.text("Символ", symbolCenterX, yPos + 2, { align: "center" });
-    doc.text("Цвет", (symbolRight + swatchRight) / 2, yPos + 2, {
+    doc.text(t.symbol, symbolCenterX, yPos + 2, { align: "center" });
+    doc.text(t.color, (symbolRight + swatchRight) / 2, yPos + 2, {
       align: "center",
     });
     doc.text("DMC", numberX, yPos + 2);
-    doc.text("Кол-во", countX, yPos + 2);
-    doc.text("Название", nameX, yPos + 2);
+    doc.text(t.count, countX, yPos + 2);
+    doc.text(t.name, nameX, yPos + 2);
     yPos += 6;
     doc.setTextColor(0, 0, 0);
 
@@ -398,7 +388,7 @@ function drawLegend(
     if (yPos + rowH > pageH - margin) {
       drawLegendBorders();
       doc.addPage();
-      pageLink(doc, "К обзору", pageW - margin, margin, 1);
+      pageLink(doc, t.back, pageW - margin, margin, 1);
       yPos = margin + 5;
       drawLegendHeader();
     }
@@ -429,7 +419,7 @@ function drawLegend(
 
     doc.setFontSize(8);
     doc.setFont("NotoSans", "normal");
-    doc.text(`${c.count.toLocaleString("ru-RU")} кр.`, countX, yPos + 6.5);
+    doc.text(c.count.toLocaleString(locale), countX, yPos + 6.5);
 
     doc.setFontSize(7);
     doc.setTextColor(100, 80, 60);

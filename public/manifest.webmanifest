@@ -1,8 +1,8 @@
 {
-  "name": "PatternCraft — схемы для вышивки",
+  "name": "PatternCraft — Cross-stitch patterns",
   "short_name": "PatternCraft",
-  "description": "Схемы для вышивки крестиком из фото с палитрой DMC. Работает без сети.",
-  "lang": "ru",
+  "description": "Create cross-stitch patterns from your photos with DMC thread colors. Works offline.",
+  "lang": "en",
   "id": "./",
   "start_url": "./",
   "scope": "./",
@@ -28,7 +28,7 @@
     }
   ],
   "shortcuts": [
-    { "name": "Загрузить изображение", "url": "./upload/" },
-    { "name": "Демо-картинки", "url": "./upload/?tab=demo" }
+    { "name": "Upload an image", "url": "./upload/" },
+    { "name": "Examples", "url": "./upload/?tab=demo" }
   ]
 }
