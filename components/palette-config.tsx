@@ -353,7 +353,7 @@ const PaletteThreads = memo(function PaletteThreads({
                   </span>
                 </span>
                 <span
-                  className="block truncate text-muted-foreground"
+                  className="block text-muted-foreground whitespace-normal [overflow-wrap:anywhere]"
                   title={threadTitle(dmc.name, locale)}
                   lang={locale}
                 >

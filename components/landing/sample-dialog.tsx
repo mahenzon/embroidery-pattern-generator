@@ -9,7 +9,7 @@ import { ImageSourceError } from "@/lib/source-image";
 import { useLanguage } from "../language";
 import { Button } from "../ui/button";
 import { ChartViewport } from "../chart-viewport";
-import { ThreadLegend } from "../thread-legend";
+import { ThreadLegend, useThreadHighlight } from "../thread-legend";
 
 interface Props {
   sample: Sample;
@@ -20,7 +20,8 @@ interface Props {
 export function SampleDialog({ sample, onClose, onAdjust }: Props) {
   const { t, locale } = useLanguage();
   const { pattern, design } = sample;
-  const [highlight, setHighlight] = useState<number | null>(null);
+  const { chart, highlight, highlightThread, clearHighlight } =
+    useThreadHighlight();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<keyof typeof t.upload.errors>();
   const request = useRef<AbortController | null>(null);
@@ -76,17 +77,19 @@ export function SampleDialog({ sample, onClose, onAdjust }: Props) {
             · {t.stitches(stitches)}
           </Dialog.Description>
           <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1.6fr)_minmax(16rem,1fr)]">
-            <ChartViewport
-              pattern={pattern}
-              highlight={highlight}
-              clearHighlight={() => setHighlight(null)}
-              fitSymbols
-            />
+            <div className="min-w-0" ref={chart}>
+              <ChartViewport
+                pattern={pattern}
+                highlight={highlight}
+                clearHighlight={clearHighlight}
+                fitSymbols
+              />
+            </div>
             <div className="flex min-w-0 flex-col gap-3">
               <ThreadLegend
                 colors={pattern.colors}
                 highlight={highlight}
-                onChange={(i) => setHighlight(highlight === i ? null : i)}
+                onChange={highlightThread}
               />
               {error && (
                 <p role="alert" className="text-sm text-destructive">

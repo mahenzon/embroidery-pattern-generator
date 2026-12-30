@@ -60,6 +60,7 @@ export function DesignPicker({ design, photo, onChoose }: Props) {
       <Select.Portal>
         <Select.Positioner
           alignItemWithTrigger={false}
+          positionMethod="fixed"
           sideOffset={6}
           className="z-50"
         >

@@ -15,7 +15,7 @@ import type { RGB } from "@/lib/fabric";
 import { goToStep, readSession, writeSession } from "@/lib/pattern-state";
 import { formatSize } from "@/lib/i18n/locale";
 import { formatTime } from "@/lib/pattern-rendering";
-import { ThreadLegend } from "./thread-legend";
+import { ThreadLegend, useThreadHighlight } from "./thread-legend";
 
 const validSpeed = (n: number) => Number.isInteger(n) && n >= 1 && n <= 500;
 
@@ -39,28 +39,10 @@ export function PatternPreview({
   const speed = Number(speedText);
   const speedValid = validSpeed(speed);
   const { width, height, colors } = pattern;
-  const [highlight, setHighlight] = useState<number | null>(null);
-  const chart = useRef<HTMLDivElement>(null);
+  const { chart, highlight, highlightThread, clearHighlight } =
+    useThreadHighlight();
   const threads = colors.filter((c) => c.dmc.number !== "canvas");
   const stitches = threads.reduce((sum, c) => sum + c.count, 0);
-
-  function highlightThread(index: number) {
-    setHighlight(index === highlight ? null : index);
-    const panel = chart.current;
-    if (!panel) return;
-    const target = panel.querySelector<HTMLElement>(
-      '[role="region"], [role="alert"] button'
-    );
-    if (!target) return;
-    const { top, bottom } = target.getBoundingClientRect();
-    const root = panel.ownerDocument.documentElement;
-    const inset = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
-    // Keep keyboard navigation in a visible legend. When a stacked chart
-    // needs revealing, take focus along with it, including on preview failure.
-    if (top >= inset && bottom <= root.clientHeight) return;
-    panel.scrollIntoView({ block: "nearest" });
-    target.focus({ preventScroll: true });
-  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -78,7 +60,7 @@ export function PatternPreview({
           <ChartViewport
             pattern={pattern}
             highlight={highlight}
-            clearHighlight={() => setHighlight(null)}
+            clearHighlight={clearHighlight}
           />
         </div>
         <div className="flex min-w-0 flex-col gap-4">

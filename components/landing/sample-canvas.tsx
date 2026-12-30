@@ -88,7 +88,7 @@ export function Swatches({
     <span
       className={cn(
         "flex flex-wrap gap-y-1",
-        compact ? "-space-x-1.5" : "-space-x-1"
+        compact ? "-space-x-1.5" : "flex-nowrap items-center -space-x-1"
       )}
     >
       {colors.map(({ dmc }) => (
@@ -98,7 +98,7 @@ export function Swatches({
             "rounded-full border border-black/10 ring-2 ring-background",
             compact
               ? "size-[clamp(0.875rem,2.1vw,1.5rem)] max-[359px]:nth-[n+5]:hidden"
-              : "size-5 sm:size-6"
+              : "aspect-square w-5 sm:w-6"
           )}
           style={{ backgroundColor: threadColor(dmc) }}
           title={`DMC ${dmc.number} · ${threadTitle(dmc.name, locale)}`}

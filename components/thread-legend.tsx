@@ -1,5 +1,6 @@
 "use client";
 
+import { useLayoutEffect, useRef, useState } from "react";
 import { threadName, threadTitle } from "@/lib/i18n/thread-names";
 
 import { Button } from "./ui/button";
@@ -7,6 +8,38 @@ import { useLanguage } from "./language";
 import { getPatternSymbols, SYMBOL_SIZE } from "@/lib/stitch-symbols";
 import { symbolInk } from "@/lib/pattern-rendering";
 import type { PaletteColor } from "@/lib/color-processor";
+
+export function useThreadHighlight() {
+  const [highlight, setHighlight] = useState<number | null>(null);
+  const chart = useRef<HTMLDivElement>(null);
+
+  // Measure after the highlight controls have appeared. Leave focus in the
+  // legend when both panes fit, and reveal the chart when they are stacked.
+  useLayoutEffect(() => {
+    const panel = chart.current;
+    if (!panel || highlight === null) return;
+    const target = panel.querySelector<HTMLElement>(
+      '[role="region"], [role="alert"] button'
+    );
+    if (!target) return;
+    const dialog = panel.closest('[role="dialog"]')?.getBoundingClientRect();
+    const root = panel.ownerDocument.documentElement;
+    const inset =
+      dialog?.top ?? (parseFloat(getComputedStyle(root).scrollPaddingTop) || 0);
+    const { top, bottom } = target.getBoundingClientRect();
+    if (top >= inset && bottom <= (dialog?.bottom ?? root.clientHeight)) return;
+    panel.scrollIntoView({ block: "nearest" });
+    target.focus({ preventScroll: true });
+  }, [highlight]);
+
+  return {
+    chart,
+    highlight,
+    highlightThread: (index: number) =>
+      setHighlight(highlight === index ? null : index),
+    clearHighlight: () => setHighlight(null),
+  };
+}
 
 export function ThreadLegend({
   colors,
@@ -70,7 +103,7 @@ export function ThreadLegend({
                   </span>
                   <span
                     lang={locale}
-                    className="block truncate text-muted-foreground"
+                    className="block text-muted-foreground whitespace-normal [overflow-wrap:anywhere]"
                     title={threadTitle(dmc.name, locale)}
                   >
                     {threadName(dmc.name, locale)}
