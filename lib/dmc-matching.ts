@@ -54,8 +54,11 @@ function buildColorSamples(
   // Keep individual shades for artwork. Bound the selection matrix for
   // photographs to 4096 rows, averaging actual pixels in each occupied bin.
   const exact = new Set<number>();
+  // With one thread, only histogram precision affects the result. Stop
+  // counting once we know the palette selection needs the photo histogram.
+  const distinctLimit = limit === 1 ? 512 : 65536;
   let last = -1;
-  for (let i = 0; i < cells.length && exact.size <= 65536; i++) {
+  for (let i = 0; i < cells.length && exact.size <= distinctLimit; i++) {
     if (!cells[i]) continue;
     const rgb = rgbAt(data, i);
     if (last !== rgb) {
@@ -196,9 +199,21 @@ export function matchThreads(
     limit,
     onProgress && ((fraction) => onProgress(0.75 * fraction))
   );
-  const cache = new Map(selected.map(({ rgb }, i) => [rgb, i + 1]));
+  if (selected.length === 1) {
+    // Both ordinary foreground and enclosed fabric-colored regions use the
+    // same stitch. Keep the usual progress checkpoints and leave holes bare.
+    for (let start = 0; start < cells.length; start += 16384) {
+      onProgress?.(0.75 + 0.25 * (start / cells.length));
+      const end = Math.min(start + 16384, cells.length);
+      for (let i = start; i < end; i++) if (cells[i]) cells[i] = 1;
+    }
+    return [selected[0].dmc];
+  }
+  const exact = new Map(selected.map(({ rgb }, i) => [rgb, i + 1]));
   // Determine precision once for the whole grid so scan order never changes
-  // a match. Only high-entropy photos need the bounded 6-bit/channel cache.
+  // a match. Six bits per channel give 256 KiB for even the largest photo.
+  // Exact DMC colors always take precedence over their bin's representative.
+  const bins = dense ? new Uint8Array(1 << 18) : null;
   let lastRgb = -1,
     lastIndex = 0;
   for (let i = 0; i < cells.length; i++) {
@@ -207,13 +222,21 @@ export function matchThreads(
     if (!cells[i]) continue;
     const rgb = rgbAt(data, i);
     if (rgb !== lastRgb) {
-      const key = dense && !cache.has(rgb) ? (rgb & 0xfcfcfc) | 0x020202 : rgb;
-      let index = cache.get(key);
+      let index = exact.get(rgb);
       if (index === undefined) {
-        index =
-          nearest(rgbToLab(key >> 16, (key >> 8) & 255, key & 255), selected) +
-          1;
-        cache.set(key, index);
+        const key = bins ? (rgb & 0xfcfcfc) | 0x020202 : rgb;
+        const slot =
+          ((rgb >> 18) << 12) | (((rgb >> 10) & 63) << 6) | ((rgb >> 2) & 63);
+        index = bins?.[slot];
+        if (!index) {
+          index =
+            nearest(
+              rgbToLab(key >> 16, (key >> 8) & 255, key & 255),
+              selected
+            ) + 1;
+          if (bins) bins[slot] = index;
+          else exact.set(key, index);
+        }
       }
       lastRgb = rgb;
       lastIndex = index;

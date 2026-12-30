@@ -58,6 +58,10 @@ function markForeground(
 ) {
   const cells = new Uint8Array(data.length / 4);
   const lab = rgbToLab(fabric.r, fabric.g, fabric.b);
+  // Repeated colors in dithered artwork are rarely adjacent. Keep a 4 KiB
+  // per-image cache keyed by the composited RGB. The low two bits encode
+  // a nonzero mask, so an empty slot cannot match black.
+  const masks = ignore ? new Uint32Array(1024) : null;
   let hasTransparency = false;
   let lastRgb = -1;
   let lastMask = 1;
@@ -74,7 +78,7 @@ function markForeground(
       data[p + 1] = data[p + 1] * alpha + fabric.g * (1 - alpha);
       data[p + 2] = data[p + 2] * alpha + fabric.b * (1 - alpha);
     }
-    if (!ignore) {
+    if (!masks) {
       cells[i] = 1;
       continue;
     }
@@ -85,6 +89,13 @@ function markForeground(
       continue;
     }
     lastRgb = rgb;
+    const slot = Math.imul(rgb, 0x9e3779b1) >>> 22;
+    const cached = masks[slot];
+    if (cached && cached >>> 2 === rgb) {
+      lastMask = cached & 3;
+      cells[i] = lastMask;
+      continue;
+    }
     const color = rgbToLab(data[p], data[p + 1], data[p + 2]);
     // This is the background mask, independent of thread matching. Keep
     // the existing Lab radius calibrated for near-fabric edge pixels.
@@ -93,6 +104,7 @@ function markForeground(
         225 ||
       (color.l > 90 && color.a ** 2 + color.b ** 2 < 400);
     lastMask = nearFabric ? 2 : 1;
+    masks[slot] = (rgb << 2) | lastMask;
     cells[i] = lastMask;
   }
   if (!ignore) return cells;
@@ -139,6 +151,46 @@ function removeIslands(
   let most = 0;
   let stable = false;
 
+  // Once a component is large enough its boundary votes cannot change the
+  // outcome. Walk horizontal runs and enqueue just one seed per adjacent run.
+  // A run can meet several rows, so distinguish queued (2) from filled (1).
+  function fill(start: number, end: number) {
+    let inRun = false;
+    for (let n = start; n < end; n++) {
+      if (cells[n] !== color || visited[n] === 1) {
+        inRun = false;
+      } else {
+        if (!inRun && !visited[n]) {
+          visited[n] = 2;
+          queue[tail++] = n;
+        }
+        inRun = true;
+      }
+    }
+  }
+  function finishLargeIsland(head: number) {
+    for (let j = head; j < tail; j++) visited[queue[j]] = 2;
+    for (; head < tail; head++) {
+      const seed = queue[head];
+      if (visited[seed] === 1) continue;
+      const row = seed - (seed % width);
+      let left = seed,
+        right = seed + 1;
+      while (left > row && cells[left - 1] === color && visited[left - 1] !== 1)
+        left--;
+      while (
+        right < row + width &&
+        cells[right] === color &&
+        visited[right] !== 1
+      )
+        right++;
+      if (right === left + 1) visited[left] = 1;
+      else visited.fill(1, left, right);
+      if (row > 0) fill(left - width, right - width);
+      if (row + width < cells.length) fill(left + width, right + width);
+    }
+  }
+
   const visit = (n: number) => {
     const other = cells[n];
     if (other === color) {
@@ -172,8 +224,13 @@ function removeIslands(
     replacement = color;
     most = 0;
     stable = false;
-    for (let head = 0; head < tail; head++)
+    for (let head = 0; head < tail; head++) {
+      if (tail >= minSize && tail >= 16) {
+        finishLargeIsland(head);
+        break;
+      }
       neighbors(queue[head], width, cells.length, visit);
+    }
     if (tail >= minSize || replacement === color) continue;
     // Merge in place so two small neighboring regions cannot swap colors.
     for (let j = 0; j < tail; j++) {

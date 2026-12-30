@@ -182,6 +182,7 @@ export function prepareArtwork(source: Raster, palette?: readonly Ink[]) {
           }
         : undefined;
     const votes = new Float64Array(inks.length + 1);
+    const words = new Uint32Array(out.buffer);
     const area = 255 * sw * sh;
     // Use integer coordinates in units of 1/width and 1/height source pixels.
     // Fractional edge pixels vote only for the area inside the stitch.
@@ -199,6 +200,16 @@ export function prepareArtwork(source: Raster, palette?: readonly Ink[]) {
       for (let x = 0; x < width; x++) {
         const left = x * sw,
           right = left + sw;
+        const firstX = Math.floor(left / width);
+        const index = y * width + x;
+        // Two adjacent stitches wholly inside one source column also see
+        // identical coverage, including when several rows vote vertically.
+        // They cannot fit during horizontal reduction, so the deferred
+        // reduction buffers are never active when we copy a finished pixel.
+        if (left - sw >= firstX * width && right <= (firstX + 1) * width) {
+          words[index] = words[index - 1];
+          continue;
+        }
         let coverage = 0,
           best = 0,
           edge = -1,
@@ -207,7 +218,7 @@ export function prepareArtwork(source: Raster, palette?: readonly Ink[]) {
         for (let sy = firstY; sy * height < bottom; sy++) {
           const dy =
             Math.min(bottom, (sy + 1) * height) - Math.max(top, sy * height);
-          for (let sx = Math.floor(left / width); sx * width < right; sx++) {
+          for (let sx = firstX; sx * width < right; sx++) {
             const i = sy * sw + sx;
             const id = labels[i];
             if (!id) continue;
@@ -233,7 +244,6 @@ export function prepareArtwork(source: Raster, palette?: readonly Ink[]) {
         // Less than half covered means bare fabric, even on a tinted canvas.
         if (coverage * 2 < area) continue;
         if (!best) best = edges[edge];
-        const index = y * width + x;
         if (reduction) reduction.cells[index] = best;
         if (best === EDGE) {
           out.set(data.subarray(edge * 4, edge * 4 + 4), index * 4);

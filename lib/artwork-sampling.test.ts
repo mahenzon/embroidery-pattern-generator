@@ -111,6 +111,20 @@ test("fractional scaling repeats whole rows but samples a split row separately",
   assert.deepEqual(sample?.(8, 7), expected.data);
 });
 
+test("repeated columns preserve alpha, split votes and edges under vertical reduction", () => {
+  const source = raster(2, 4, (x, y) =>
+    y < 2 ? (x ? yellow : red) : x ? 0x10385d : navy
+  );
+  for (let i = 0; i < 4; i++) source.data[4 * i + 3] = i % 2 ? 128 : 127;
+  const expected = raster(7, 2, (_, y) => (y ? navy : yellow));
+  // The crossing column has exactly half coverage. Yellow wins by one alpha level.
+  expected.data.fill(0, 0, 3 * 4);
+  assert.deepEqual(
+    prepareArtwork(source, [navy, yellow, red].map(ink))?.(7, 2),
+    expected.data
+  );
+});
+
 test("horizontal reduction keeps area votes when repeating rows vertically", () => {
   const source = raster(6, 2, (x, y) =>
     y

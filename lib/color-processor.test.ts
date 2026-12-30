@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { preparePattern, processImage } from "./color-processor";
+import { matchThreads } from "./dmc-matching";
 import { DMC_COLORS, DMC_REPLACEMENTS } from "./dmc-colors";
 
 // Node has no canvas. The processor only needs RGBA bytes and dimensions.
@@ -86,6 +87,35 @@ test("keeps distinct hue families in flat artwork", () => {
     `yellow=${yellow}`
   );
   assert.ok(Math.max(...dark) < 100, `dark=${dark}`);
+});
+
+test("fabric mask collisions preserve black, transparency and composited edges", () => {
+  // Black and #f00054 hash to the same slot. A partially transparent black
+  // pixel on that fabric is near the fabric after compositing.
+  const canvasColor = { number: "canvas", name: "Red", r: 240, g: 0, b: 84 };
+  const black = [0, 0, 0, 255];
+  const red = [240, 0, 84, 255];
+  const edge = [0, 0, 0, 10];
+  // The first black after edge hits the cache, the second uses the last mask.
+  const data = new Uint8ClampedArray([
+    ...black,
+    ...red,
+    ...black,
+    0,
+    0,
+    0,
+    0,
+    ...edge,
+    ...black,
+    ...black,
+    ...red,
+    ...edge,
+  ]);
+  const result = processImage(new ImageData(data, 9, 1), 2, {
+    canvasColor,
+    minIslandSize: 1,
+  });
+  assert.deepEqual([...result.pixelIndices], [1, 0, 1, 0, 0, 1, 1, 0, 0]);
 });
 
 test("background removal preserves enclosed white and pale cream details", () => {
@@ -178,6 +208,26 @@ test("transparent cells and white floss stay distinct even on matching fabric", 
     result.colors.map((c) => [c.dmc.number, c.count]),
     [["canvas", 10000]]
   );
+});
+
+test("large split runs stay connected around holes without wrapping across rows", () => {
+  const source = stripedImage([{ rows: 100, color: CANVAS }]);
+  // One connected comb, including single-stitch teeth meeting both edges.
+  const black: Rgb = [0, 0, 0];
+  fillRect(source, 0, 0, 1, 100, black);
+  for (let y = 0; y < 100; y += 4) fillRect(source, 0, y, 100, 1, black);
+  for (let x = 5; x < 90; x += 5) fillRect(source, x, 0, 1, 100, black);
+  // At the end of row 2 the pixel is isolated between row 0
+  // and row 4, yet its linear successor belongs to the comb.
+  fillRect(source, 99, 2, 1, 1, black);
+  const { imageData } = processImage(source, 2, {
+    ignoreCanvas: false,
+    minIslandSize: 10,
+  });
+  assert.deepEqual(colorAt(imageData, 99, 2), colorAt(imageData, 98, 2));
+  assert.notDeepEqual(colorAt(imageData, 99, 2), colorAt(imageData, 0, 3));
+  assert.deepEqual(colorAt(imageData, 99, 96), colorAt(imageData, 0, 3));
+  assert.deepEqual(colorAt(imageData, 85, 99), colorAt(imageData, 0, 3));
 });
 
 test("two adjacent specks merge into their surroundings instead of swapping colors", () => {
@@ -440,6 +490,38 @@ test("a limited palette preserves a small red accent alongside a blue field", ()
   assert.equal(result.colors.find((c) => c.dmc.number === "666")?.count, 200);
 });
 
+test("one-thread histograms switch to photo bins only after 512 shades", () => {
+  for (const [count, number] of [
+    [512, "154"],
+    [513, "150"],
+  ] as const) {
+    const data = new Uint8ClampedArray(4 * count);
+    for (let i = 0; i < count; i++)
+      data.set([i & 255, i >>> 8, i < 256 ? 96 : 0, 255], i * 4);
+    const [thread] = matchThreads(data, new Uint8Array(count).fill(1), 1);
+    assert.equal(thread.number, number);
+  }
+});
+
+test("one thread fills both foreground masks and preserves holes and progress", () => {
+  const cells = new Uint8Array(32768).fill(2);
+  cells[0] = 1;
+  cells[16384] = 0;
+  const events: number[] = [];
+  const selected = matchThreads(
+    new Uint8ClampedArray(cells.length * 4),
+    cells,
+    1,
+    false,
+    (value) => events.push(value)
+  );
+  assert.equal(selected.length, 1);
+  assert.deepEqual(events, [0.75, 0.875]);
+  assert.equal(cells[16384], 0);
+  cells[16384] = 1;
+  assert.ok(cells.every((index) => index === 1));
+});
+
 test("a dense photo reports progress and keeps exact stitches across the grid", () => {
   const width = 257,
     height = 256;
@@ -476,6 +558,44 @@ test("a dense photo reports progress and keeps exact stitches across the grid", 
     result.colors.reduce((sum, c) => sum + c.count, 0),
     width * height
   );
+});
+
+test("dense photo bins keep exact swatches even when the bin favors another shade", () => {
+  const width = 264;
+  const height = 256;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < 256; x++) data.set([x, y, 0, 255], (y * width + x) * 4);
+    // DMC 962 and 798 are bin centers. Alternate the first lookup.
+    for (let x = 256; x < 260; x++) {
+      const red = x < 258 ? 230 : 70;
+      const blue = x < 258 ? 138 : 142;
+      data.set(
+        [red + ((x + y) % 2), x < 258 ? 138 : 106, blue, 255],
+        (y * width + x) * 4
+      );
+    }
+    // 776 and 894 share a six-bit bin, whose center favors 894. An adjacent
+    // histogram bucket keeps 776 selectable even after photo quantization.
+    data.set(
+      [
+        254, 178, 186, 255, 252, 176, 185, 255, 255, 178, 187, 255, 239, 176,
+        185, 255,
+      ],
+      (y * width + 260) * 4
+    );
+  }
+  const result = processImage(new ImageData(data, width, height), 255, {
+    ignoreCanvas: false,
+    minIslandSize: 1,
+  });
+  for (let y = 0; y < height; y++) {
+    const row = result.pixelIndices.subarray(y * width + 256, (y + 1) * width);
+    assert.deepEqual(
+      Array.from(row, (index) => result.colors[index].dmc.number),
+      ["962", "962", "798", "798", "894", "776", "894", "776"]
+    );
+  }
 });
 
 test("reusing DMC assignments survives transfers, undo and changing cleanup", () => {

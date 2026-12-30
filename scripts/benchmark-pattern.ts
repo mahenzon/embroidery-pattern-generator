@@ -92,6 +92,10 @@ const small = image(72, 54, (x) => ((x >> 2) * 0x13579b) & 0xffffff);
 benchmark("Reduce 18 shades to 6 at 72×54", () =>
   processImage(small, 6, {}, report)
 );
+const gradient = image(256, 256, (x, y) => (x << 8) | y);
+benchmark("Reduce 65536 shades to one thread", () =>
+  processImage(gradient, 1, {}, report)
+);
 const matchedFlat = preparePattern(flat, 12);
 const hideRed = { colorFrequencies: { "666": 0 } };
 const excluded = benchmark(
@@ -125,3 +129,20 @@ const warm = benchmark(
   () => matched.finish()
 );
 if (cold !== warm) throw new Error("Cached edit changed the generated pattern");
+
+// Broad fills and one-stitch-wide vertical stripes exercise opposite cases
+// for a scanline flood fill. Measure just the cleanup and rendering step.
+for (const [name, period] of [
+  ["Solid", 1],
+  ["Vertical stripes", 2],
+] as const) {
+  const design = image(1200, 900, (x) => colors[x % period]);
+  const prepared = preparePattern(design, period);
+  const digest = benchmark(
+    name + " detail edit 1200×900",
+    () => prepared.finish(cleanup),
+    () => prepared.finish({ minIslandSize: 1 })
+  );
+  if (digest !== outputDigest(processImage(design, period, cleanup)))
+    throw new Error(name + " cleanup changed the generated pattern");
+}
