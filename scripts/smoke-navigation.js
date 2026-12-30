@@ -37,8 +37,15 @@ async (page) => {
   await page.waitForFunction(w => document.querySelector("[aria-describedby=stitch-help]").scrollWidth > w, width);
   await page.mouse.click(x - 48, y - 32);
   if ((await selection.innerText()) !== original) throw new Error("Wheel zoom moved the stitch under the pointer");
+  await view.press("Escape");
+  const center = () => view.evaluate(el => [el.scrollLeft + el.clientWidth / 2, el.scrollTop + el.clientHeight / 2]);
+  const before = await center();
+  await page.setViewportSize({ width: 375, height: 768 });
+  await page.waitForFunction(() => document.querySelector("main canvas")?.clientWidth < 375);
+  if ((await center()).some((v, i) => Math.abs(v - before[i]) > 1))
+    throw new Error("Resizing moved the center of the zoomed chart");
   await view.press("0");
   const fitted = await position();
   if (fitted[0] || fitted[1] || fitted[2] !== fitted[3]) throw new Error("Keyboard fit left scrollbars");
-  return "Mouse panning, click selection, wheel anchoring and keyboard zoom passed";
+  return "Mouse panning, click selection, wheel anchoring, resize and keyboard zoom passed";
 }

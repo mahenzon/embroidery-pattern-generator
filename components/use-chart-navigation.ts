@@ -41,6 +41,7 @@ export function useChartNavigation(grid: { width: number; height: number }) {
     dimensions.height - 16
   );
   const zoom = Math.max(fit, manual ?? 0, symbols ? minSymbolScale : 0);
+  const previous = useRef({ dimensions, zoom });
 
   useLayoutEffect(() => {
     const el = viewport.current!;
@@ -56,7 +57,7 @@ export function useChartNavigation(grid: { width: number; height: number }) {
     target.current =
       scale === null
         ? null
-        : zoomTarget(el, grid, zoom, scale, pointer, selected);
+        : zoomTarget(el, grid, zoom, scale, { pointer, selected });
     setManual(scale);
     if (scale === null || scale < minSymbolScale) setSymbols(false);
   }
@@ -90,6 +91,24 @@ export function useChartNavigation(grid: { width: number; height: number }) {
   // Never recenter ordinary scrolling or pointer selection.
   const reposition = useEffectEvent(() => {
     const el = viewport.current!;
+    const before = previous.current;
+    previous.current = { dimensions, zoom };
+    if (before.dimensions !== dimensions && !target.current && zoom > fit) {
+      // Changing orientation can shrink a centered chart into a scrollable
+      // one. Keep the same center cell, not the old top-left corner.
+      target.current = zoomTarget(
+        {
+          clientWidth: before.dimensions.width,
+          clientHeight: before.dimensions.height,
+          scrollLeft: el.scrollLeft,
+          scrollTop: el.scrollTop,
+        },
+        grid,
+        before.zoom,
+        zoom,
+        { nextSize: dimensions }
+      );
+    }
     if (target.current) el.scrollTo(target.current);
     target.current = null;
     if (selected) el.scrollTo(revealStitch(el, selected, zoom));
