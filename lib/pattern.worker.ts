@@ -1,14 +1,5 @@
-import {
-  preparePattern,
-  type ProcessOptions,
-  type ProcessResult,
-} from "./color-processor";
-
-export type PatternRequest =
-  | { image: ImageData; numColors: number; options: ProcessOptions }
-  | { options: Pick<ProcessOptions, "minIslandSize" | "colorFrequencies"> };
-
-export type PatternResponse = { progress: number } | ProcessResult | "retry";
+import { preparePattern } from "./color-processor";
+import type { PatternRequest, PatternResponse } from "./pattern-protocol";
 
 // One worker belongs to one source, size, fabric and DMC selection.
 // Small follow-up messages only change how those matches are cleaned up.

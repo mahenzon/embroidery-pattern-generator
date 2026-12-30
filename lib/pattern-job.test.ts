@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { createPatternJob } from "./pattern-job";
-import type { PatternRequest } from "./pattern.worker";
+import { readPatternResponse, type PatternRequest } from "./pattern-protocol";
+import { processImage } from "./color-processor";
 
 const size = {
   width: 10,
@@ -23,6 +24,24 @@ Object.defineProperty(globalThis, "ImageData", {
   },
 });
 const image = new ImageData(new Uint8ClampedArray(400), 10, 10);
+
+test("the worker protocol accepts real matches before and after all threads are excluded", () => {
+  const sample = new ImageData(new Uint8ClampedArray(400), 10, 10);
+  for (let i = 0; i < 100; i++)
+    sample.data.set(i < 50 ? [227, 29, 66, 255] : [0, 0, 0, 255], i * 4);
+  const match = processImage(sample, 2);
+  assert.equal(match.colors.length, 2);
+  assert.equal(readPatternResponse(match, size, 2), match);
+  const excluded = processImage(sample, 2, {
+    colorFrequencies: Object.fromEntries(
+      match.colors.map(({ dmc }) => [dmc.number, 0])
+    ),
+  });
+  assert.equal(excluded.availableThreads.length, 2);
+  assert.equal(excluded.colors[0].dmc.number, "canvas");
+  assert.equal(readPatternResponse(excluded, size, 2), excluded);
+});
+
 const result = {
   width: 10,
   height: 10,
@@ -154,10 +173,13 @@ test("malformed worker replies retry once with the original sample", async (t) =
     "retry",
     { progress: NaN },
     { progress: 101 },
+    { progress: 1.25 },
     {},
     { ...result, height: 1 },
     { ...result, imageData: new ImageData(new Uint8ClampedArray(400), 20, 5) },
     { ...result, pixelIndices: new Uint8Array(99) },
+    { ...result, pixelIndices: new Uint8Array(100).fill(1, 99) },
+    { ...result, colors: [{ ...thread, count: 100 }] },
     { ...result, availableThreads: [null] },
     { ...result, availableThreads: result.colors },
     { ...result, availableThreads: [thread, thread] },

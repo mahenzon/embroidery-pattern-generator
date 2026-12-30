@@ -1,66 +1,16 @@
-import { z } from "zod";
+import type { z } from "zod";
 import type { ProcessResult } from "./color-processor";
 import type {
   paletteSettingsSchema,
   sizeSettingsSchema,
 } from "./pattern-state";
-import type { PatternRequest, PatternResponse } from "./pattern.worker";
+import { readPatternResponse, type PatternRequest } from "./pattern-protocol";
 
 export type PaletteSettings = z.infer<typeof paletteSettingsSchema>;
 type Size = z.infer<typeof sizeSettingsSchema>;
 
 const WORKER_IDLE_MS = 120_000;
 const HISTORY_BYTES = 12 * 1024 * 1024;
-const channel = z.int().min(0).max(255);
-const paletteEntry = z.object({
-  count: z.int().positive(),
-  dmc: z.object({
-    number: z.string().min(1),
-    name: z.string().min(1),
-    r: channel,
-    g: channel,
-    b: channel,
-  }),
-});
-
-// Validate the transferred buffers and small palettes without a second scan
-// of the full stitch grid on the UI thread.
-function validResult(result: ProcessResult, size: Size, numColors: number) {
-  const { width, height } = size;
-  const cells = width * height;
-  const { imageData, pixelIndices, colors, availableThreads } = result;
-  if (
-    result.width !== width ||
-    result.height !== height ||
-    !(imageData instanceof ImageData) ||
-    imageData.width !== width ||
-    imageData.height !== height ||
-    !(imageData.data instanceof Uint8ClampedArray) ||
-    imageData.data.length !== cells * 4 ||
-    !(pixelIndices instanceof Uint8Array) ||
-    pixelIndices.length !== cells ||
-    !Array.isArray(colors) ||
-    colors.length > numColors + 1 ||
-    !Array.isArray(availableThreads) ||
-    availableThreads.length > numColors
-  )
-    return false;
-  function total(entries: ProcessResult["colors"], includeCanvas: boolean) {
-    const seen = new Set<string>();
-    if (!includeCanvas) seen.add("canvas");
-    let count = 0;
-    for (const entry of entries) {
-      if (!paletteEntry.safeParse(entry).success) return NaN;
-      if (seen.has(entry.dmc.number)) return NaN;
-      seen.add(entry.dmc.number);
-      count += entry.count;
-    }
-    return count;
-  }
-  return (
-    total(colors, true) === cells && total(availableThreads, false) <= cells
-  );
-}
 
 interface Observer {
   progress: (percent: number) => void;
@@ -175,24 +125,22 @@ export function createPatternJob(
           type: "module",
         });
         let lastProgress = -1;
-        worker.onmessage = ({ data }: MessageEvent<PatternResponse>) => {
+        worker.onmessage = (event: MessageEvent<unknown>) => {
           if (idleTimer === undefined) return;
-          if (data === null || typeof data !== "object") {
+          const data = readPatternResponse(
+            event.data,
+            size,
+            settings.numColors
+          );
+          if (data === "retry") {
             void fallback();
             return;
           }
           if ("progress" in data) {
-            const { progress } = data;
-            if (Number.isFinite(progress) && progress >= 0 && progress <= 100) {
-              if (progress <= lastProgress) return;
-              lastProgress = progress;
-              waitForWorker();
-              observer.progress(progress);
-            } else void fallback();
-            return;
-          }
-          if (!validResult(data, size, settings.numColors)) {
-            void fallback();
+            if (data.progress <= lastProgress) return;
+            lastProgress = data.progress;
+            waitForWorker();
+            observer.progress(data.progress);
             return;
           }
           stopWaiting();
