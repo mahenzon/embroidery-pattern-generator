@@ -14,11 +14,12 @@ const settings = { numColors: 12, detailThreshold: 4, colorFrequencies: {} };
 
 function setup(t: TestContext, sample = async () => ({}) as ImageData) {
   const workers: TestWorker[] = [];
-  class TestWorker {
+  class TestWorker extends EventTarget {
     messages: PatternRequest[] = [];
     stopped = false;
     onmessage?: (event: MessageEvent<Partial<PatternResponse>>) => void;
     constructor() {
+      super();
       workers.push(this);
     }
     terminate() {

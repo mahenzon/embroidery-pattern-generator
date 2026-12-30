@@ -201,7 +201,7 @@ export async function buildChartFile(request: ExportRequest) {
         if (data === "retry") reject(new Error("Worker transfer failed"));
         else resolve(data);
       };
-      worker.onmessageerror = reject;
+      worker.addEventListener("messageerror", reject, { once: true });
       worker.onerror = (event) => {
         event.preventDefault();
         reject(event.error);

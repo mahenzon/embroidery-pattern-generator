@@ -1,6 +1,6 @@
 import { exportChart, type ExportRequest } from "./export";
 
-self.onmessageerror = () => self.postMessage("retry");
+self.addEventListener("messageerror", () => self.postMessage("retry"));
 self.onmessage = async ({ data }: MessageEvent<ExportRequest>) => {
   const blob = await exportChart(data).catch(() => null);
   try {

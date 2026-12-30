@@ -9,6 +9,9 @@ async (page) => {
   await button("Выбрать: Робот").click();
   await page.getByText(/800 × 600 пикс/).waitFor();
   await button("Применить").click();
+  const workers = [];
+  const recordWorker = (worker) => workers.push(worker.url());
+  page.on("worker", recordWorker);
   await button("Далее").click();
   const palette = page.getByRole("list", { name: "Цвета DMC (5)" });
   await palette.getByText("806", { exact: true }).waitFor();
@@ -18,10 +21,28 @@ async (page) => {
     throw new Error("The palette should not include a catalog or search");
   if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth))
     throw new Error("The palette overflows at mobile width");
+  const chart = page.getByLabel("Схема в цветах DMC");
+  const before = await chart.evaluate((el) => el.toDataURL());
+  await button("До подбора ниток").click();
+  const original = page.getByLabel("Кадр до подбора ниток");
+  await original.waitFor();
+  await page.waitForFunction((previous) => document.querySelector("canvas")?.toDataURL() !== previous, before);
+  await button("До подбора ниток").click();
+  await chart.waitFor();
+  await page.waitForFunction((previous) => document.querySelector("canvas")?.toDataURL() === previous, before);
   await button("Расширенные настройки").click();
   await thread("806").waitFor();
+  await button("Исключить DMC 806").click();
+  await page.getByRole("list", { name: "Цвета DMC (4)" }).waitFor();
+  await button("Вернуть DMC 806").click();
+  await palette.getByText("806", { exact: true }).waitFor();
+  if (workers.length !== 1)
+    throw new Error("Changing thread frequencies should reuse a single DMC worker");
   await standard.check();
   await thread("3810").waitFor();
+  page.off("worker", recordWorker);
+  if (workers.length !== 2)
+    throw new Error("Changing the DMC catalog should invalidate the previous match");
   await palette.getByText("3810", { exact: true }).waitFor();
   if (await thread("806").count()) throw new Error("Regional shade survived filtering");
   await button("Далее").click();
@@ -65,5 +86,20 @@ async (page) => {
     return count;
   });
   if (red !== 256) throw new Error("Lost DMC 666 accent, remaining stitches: " + red);
-  return "Pattern threads, standard-only rematch, reload, reset and 256 accent stitches passed";
+  // A transfer error must fall back locally, using the same decoded source.
+  await page.evaluate(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function () {
+      Worker.prototype.postMessage = send;
+      this.dispatchEvent(new MessageEvent("messageerror"));
+    };
+  });
+  try {
+    await page.getByLabel("Количество цветов DMC").press("Home");
+    await page.getByText("Цвета DMC (1)").waitFor();
+    await page.getByRole("button", { name: "Далее", disabled: false, exact: true }).waitFor();
+  } finally {
+    await page.goto("http://localhost:8080/upload");
+  }
+  return "DMC comparison, worker reuse, rematching, recovery, reload and 256 accent stitches passed";
 }

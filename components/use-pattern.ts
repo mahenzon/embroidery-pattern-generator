@@ -27,6 +27,7 @@ function restoreEditor(source: Source) {
 interface Update {
   settings: PaletteSettings;
   pattern?: ProcessResult;
+  original?: ImageData;
   status: "running" | "ready" | "failed";
   percent?: number;
 }
@@ -53,8 +54,8 @@ export function usePattern(settings: PaletteSettings, source: Source) {
             status: "running",
             pattern: previous?.pattern,
           })),
-        complete: (pattern) =>
-          setUpdate({ settings, pattern, status: "ready" }),
+        complete: (pattern, original) =>
+          setUpdate({ settings, pattern, original, status: "ready" }),
         fail: () => {
           setUpdate({ settings, status: "failed" });
           toast.error(
@@ -69,6 +70,7 @@ export function usePattern(settings: PaletteSettings, source: Source) {
   return {
     size: editor?.size,
     pattern: update?.pattern,
+    original: current?.original,
     progress: current?.percent ?? null,
     busy: !current || current.status === "running",
     failed: current?.status === "failed",

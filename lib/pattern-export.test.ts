@@ -6,13 +6,12 @@ import { buildChartFile, exportPNG } from "./pattern-export";
 test("native exports retry transfer failures but not conversion failures", async (t) => {
   let response: "messageerror" | "retry" | null = "messageerror";
   let terminated = 0;
-  class BrokenTransfer {
-    onmessageerror?: (event: MessageEvent) => void;
+  class BrokenTransfer extends EventTarget {
     onmessage?: (event: MessageEvent) => void;
     postMessage() {
       queueMicrotask(() => {
         if (response === "messageerror")
-          this.onmessageerror?.(new MessageEvent("messageerror"));
+          this.dispatchEvent(new MessageEvent("messageerror"));
         else this.onmessage?.(new MessageEvent("message", { data: response }));
       });
     }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Progress } from "@base-ui/react/progress";
 import {
@@ -9,17 +9,13 @@ import {
   Loader2,
   Palette,
   RotateCcw,
-  Settings2,
+  Image as ImageIcon,
 } from "lucide-react";
 import { usePattern } from "./use-pattern";
+import type { PaletteColor } from "@/lib/color-processor";
 import type { PaletteSettings } from "@/lib/pattern-job";
 import { Button } from "@/components/ui/button";
-import {
-  Accordion,
-  AccordionItem,
-  AccordionTrigger,
-  AccordionContent,
-} from "@/components/ui/accordion";
+import { PaletteControls } from "./palette-controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStepSettings } from "./use-step-settings";
 import { readCrop, DEMO_MIN_STITCHES } from "@/lib/source-image";
@@ -28,7 +24,6 @@ import {
   paletteSettingsSchema,
   readSettings,
 } from "@/lib/pattern-state";
-import { DMC_COLORS, STANDARD_DMC_COLORS } from "@/lib/dmc-colors";
 
 const PatternPreview = dynamic(
   () => import("./pattern-preview").then((m) => m.PatternPreview),
@@ -88,27 +83,26 @@ export function PaletteConfig({ preview }: { preview: boolean }) {
         detailThreshold: detailDefault,
       }
   );
-  const {
-    numColors,
-    detailThreshold,
-    colorFrequencies,
-    standardOnly = false,
-  } = settings;
-  const { size, pattern, busy, failed, progress } = usePattern(
+  const { size, pattern, original, busy, failed, progress } = usePattern(
     settings,
     source
   );
+  const [comparison, setComparison] = useState<PaletteSettings | null>(null);
+  const comparing = comparison === settings && !!original && !preview;
+  const bitmap = comparing ? original : pattern?.imageData;
   const canvas = useRef<HTMLCanvasElement>(null);
-  const threads =
-    pattern?.colors.filter((c) => c.dmc.number !== "canvas") ?? [];
-  const stitches = threads.reduce((sum, c) => sum + c.count, 0);
+  const stitches =
+    pattern?.colors.reduce(
+      (sum, { count, dmc }) => (dmc.number === "canvas" ? sum : sum + count),
+      0
+    ) ?? 0;
   const canPreview = !!pattern && !busy && !failed && stitches > 0;
   const showingPreview = preview && canPreview;
 
   useEffect(() => {
-    if (pattern && !showingPreview)
-      canvas.current?.getContext("2d")?.putImageData(pattern.imageData, 0, 0);
-  }, [pattern, showingPreview]);
+    if (bitmap && !showingPreview)
+      canvas.current?.getContext("2d")?.putImageData(bitmap, 0, 0);
+  }, [bitmap, showingPreview]);
 
   useEffect(() => {
     if (preview && !busy && !canPreview) goToStep("colors", "replace");
@@ -140,34 +134,59 @@ export function PaletteConfig({ preview }: { preview: boolean }) {
     );
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-        Палитра цветов
-      </h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+          Палитра цветов
+        </h1>
+        <Button
+          size="sm"
+          variant={comparing ? "default" : "outline"}
+          aria-pressed={comparing}
+          disabled={!original}
+          onClick={() => setComparison(comparing ? null : settings)}
+        >
+          <ImageIcon data-icon="inline-start" />
+          До подбора ниток
+        </Button>
+      </div>
       <div className="grid items-start gap-5 lg:grid-cols-2">
-        <div className="flex flex-col gap-3 lg:sticky lg:top-20">
-          <div className="relative grid h-[clamp(200px,35dvh,350px)] place-items-center overflow-hidden rounded-xl border bg-muted p-3 lg:h-[460px]">
+        <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-20">
+          <div className="pattern-linen relative grid h-[clamp(200px,35dvh,350px)] place-items-center overflow-hidden rounded-xl border bg-muted p-3 lg:h-[460px]">
             {pattern ? (
               <canvas
                 ref={canvas}
                 width={pattern.width}
                 height={pattern.height}
-                aria-label="Схема в цветах DMC"
+                aria-label={
+                  comparing ? "Кадр до подбора ниток" : "Схема в цветах DMC"
+                }
                 aria-busy={busy}
                 className="size-full min-h-0 min-w-0 object-contain"
-                style={{ imageRendering: "pixelated" }}
+                style={{
+                  imageRendering: "pixelated",
+                  backgroundColor: comparing
+                    ? `rgb(${size.canvasColor.r},${size.canvasColor.g},${size.canvasColor.b})`
+                    : undefined,
+                }}
               />
             ) : (
               <Skeleton className="size-full" />
             )}
             {busy && <ColorProgress percent={progress} />}
             {failed && (
-              <p
+              <div
                 role="alert"
-                className="absolute inset-0 grid place-items-center bg-card p-5 text-center text-sm"
+                className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-card p-5 text-center text-sm"
               >
-                Не удалось построить схему. Вернитесь к размеру или выберите
-                другое фото.
-              </p>
+                Не удалось построить схему. Повторите попытку или уменьшите
+                размер.
+                <Button
+                  variant="outline"
+                  onClick={() => setSettings({ ...settings })}
+                >
+                  <RotateCcw data-icon="inline-start" /> Повторить
+                </Button>
+              </div>
             )}
           </div>
           <div
@@ -189,155 +208,46 @@ export function PaletteConfig({ preview }: { preview: boolean }) {
               <div className="grid size-10 place-items-center rounded-full bg-muted">
                 <Palette className="size-5" />
               </div>
-              Схема пуста. Верните исключённые цвета, уменьшите порог или
-              включите «Вышивать канву».
+              Схема пуста. В ней нет ни одного крестика.
+              {pattern?.availableThreads.length ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    setSettings({ ...settings, colorFrequencies: {} })
+                  }
+                >
+                  Вернуть все нити
+                </Button>
+              ) : settings.detailThreshold > 1 ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    setSettings({ ...settings, detailThreshold: 1 })
+                  }
+                >
+                  Сохранить мелкие детали
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => navigate("size")}
+                >
+                  Настроить канву
+                </Button>
+              )}
             </div>
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-4 sm:p-6">
-          <label className="flex flex-col gap-2">
-            <span className="flex items-center justify-between text-sm font-semibold">
-              Максимум цветов DMC
-              <strong className="text-lg tabular-nums text-primary">
-                {numColors}
-              </strong>
-            </span>
-            <input
-              type="range"
-              min={1}
-              max={50}
-              aria-label="Количество цветов DMC"
-              value={numColors}
-              onChange={(e) =>
-                setSettings({ ...settings, numColors: Number(e.target.value) })
-              }
-              className="h-6 w-full accent-primary"
-            />
-            <span className="flex justify-between text-xs text-muted-foreground">
-              <span>1 · Проще вышивать</span>
-              <span>50 · Больше оттенков</span>
-            </span>
-          </label>
-          <Accordion defaultValue={[]}>
-            <AccordionItem value="advanced">
-              <AccordionTrigger className="gap-2">
-                <Settings2 className="size-4" />
-                Расширенные настройки
-              </AccordionTrigger>
-              <AccordionContent>
-                <div className="flex flex-col gap-3 pt-2">
-                  <label className="flex items-start gap-2">
-                    <input
-                      type="checkbox"
-                      className="mt-1 size-4 shrink-0 accent-primary"
-                      checked={standardOnly}
-                      onChange={(e) =>
-                        setSettings({
-                          ...settings,
-                          standardOnly: e.target.checked,
-                        })
-                      }
-                    />
-                    <span className="text-sm font-medium">
-                      Только основные оттенки DMC
-                      <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                        {standardOnly
-                          ? `Подбираем из ${STANDARD_DMC_COLORS.length} цветов без редких номеров.`
-                          : `Подбираем из ${DMC_COLORS.length} цветов. Семь номеров могут быть недоступны в вашем регионе.`}
-                      </span>
-                    </span>
-                  </label>
-                  <label className="flex flex-col gap-1">
-                    <span className="flex justify-between">
-                      Порог детализации<strong>{detailThreshold}</strong>
-                    </span>
-                    <input
-                      type="range"
-                      min={1}
-                      max={20}
-                      aria-label="Порог детализации"
-                      value={detailThreshold}
-                      onChange={(e) =>
-                        setSettings({
-                          ...settings,
-                          detailThreshold: Number(e.target.value),
-                        })
-                      }
-                      className="h-6 w-full accent-primary"
-                    />
-                    <span className="text-xs text-muted-foreground">
-                      {detailThreshold === 1
-                        ? "Все детали сохраняются."
-                        : `Группы меньше ${detailThreshold} клеток объединяются с соседними участками.`}
-                    </span>
-                  </label>
-                  {!!pattern?.availableThreads.length && (
-                    <>
-                      <p className="text-sm font-semibold">Частота цветов</p>
-                      <p className="text-xs text-muted-foreground">
-                        0% исключает нить. Освободившиеся клетки займёт
-                        ближайший оставшийся цвет.
-                      </p>
-                      <div className="max-h-60 overflow-y-auto pr-2">
-                        {pattern.availableThreads.map(({ dmc }) => {
-                          const freq = colorFrequencies[dmc.number] ?? 100;
-                          return (
-                            <label
-                              key={dmc.number}
-                              className="flex min-h-10 items-center gap-2 text-xs"
-                            >
-                              <span
-                                className="size-5 shrink-0 rounded border"
-                                style={{
-                                  backgroundColor: `rgb(${dmc.r},${dmc.g},${dmc.b})`,
-                                }}
-                              />
-                              <strong className="w-10">{dmc.number}</strong>
-                              <input
-                                type="range"
-                                min={0}
-                                max={100}
-                                aria-label={`Частота цвета DMC ${dmc.number}`}
-                                value={freq}
-                                onChange={(e) =>
-                                  setSettings({
-                                    ...settings,
-                                    colorFrequencies: {
-                                      ...colorFrequencies,
-                                      [dmc.number]: Number(e.target.value),
-                                    },
-                                  })
-                                }
-                                className="h-6 min-w-0 flex-1 accent-primary"
-                              />
-                              <span className="w-10 text-right tabular-nums">
-                                {freq}%
-                              </span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </>
-                  )}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      setSettings({
-                        ...settings,
-                        detailThreshold: detailDefault,
-                        standardOnly: false,
-                        colorFrequencies: {},
-                      })
-                    }
-                  >
-                    <RotateCcw data-icon="inline-start" />
-                    Сбросить настройки
-                  </Button>
-                </div>
-              </AccordionContent>
-            </AccordionItem>
-          </Accordion>
+          <PaletteControls
+            settings={settings}
+            setSettings={setSettings}
+            detailDefault={detailDefault}
+            threads={pattern?.availableThreads ?? []}
+          />
           <div className="flex justify-between gap-2">
             <Button variant="outline" onClick={() => navigate("size")}>
               <ArrowLeft data-icon="inline-start" />
@@ -348,37 +258,54 @@ export function PaletteConfig({ preview }: { preview: boolean }) {
               <ArrowRight data-icon="inline-end" />
             </Button>
           </div>
-          <h2
-            id="palette-threads"
-            className="border-t pt-4 text-sm font-semibold"
-          >
-            Цвета DMC ({threads.length})
-          </h2>
-          <ul
-            aria-labelledby="palette-threads"
-            className="grid max-h-80 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2"
-          >
-            {threads.map(({ dmc, count }) => (
-              <li key={dmc.number} className="flex min-w-0 items-center gap-3">
-                <span
-                  className="size-8 shrink-0 rounded-lg border"
-                  style={{ backgroundColor: `rgb(${dmc.r},${dmc.g},${dmc.b})` }}
-                />
-                <div className="min-w-0 text-xs">
-                  <strong>{dmc.number}</strong> ·{" "}
-                  {count.toLocaleString("ru-RU")} кр.
-                  <div
-                    className="truncate text-muted-foreground"
-                    title={dmc.name}
-                  >
-                    {dmc.name}
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
+          {pattern && stitches > 0 && (
+            <PaletteThreads colors={pattern.colors} busy={busy} />
+          )}
         </div>
       </div>
     </div>
   );
 }
+
+const PaletteThreads = memo(function PaletteThreads({
+  colors,
+  busy,
+}: {
+  colors: PaletteColor[];
+  busy: boolean;
+}) {
+  const threads = colors.filter(({ dmc }) => dmc.number !== "canvas");
+  return (
+    <section className="min-w-0 border-t pt-4" aria-busy={busy}>
+      <h2 id="palette-threads" className="mb-3 text-sm font-semibold">
+        Цвета DMC ({threads.length})
+      </h2>
+      <ul
+        aria-labelledby="palette-threads"
+        className="grid max-h-80 grid-cols-1 gap-x-4 gap-y-3 overflow-y-auto sm:grid-cols-2"
+      >
+        {threads.map(({ dmc, count }) => (
+          <li key={dmc.number} className="flex min-w-0 items-center gap-2.5">
+            <span
+              className="size-9 shrink-0 rounded-lg border border-black/10"
+              style={{ backgroundColor: `rgb(${dmc.r},${dmc.g},${dmc.b})` }}
+            />
+            <div className="min-w-0 flex-1 text-xs">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-1 pr-1 tabular-nums">
+                <strong className="text-sm">{dmc.number}</strong>
+                <span>{count.toLocaleString("ru-RU")} кр.</span>
+              </div>
+              <div
+                className="truncate text-muted-foreground"
+                title={dmc.name}
+                lang="en"
+              >
+                {dmc.name}
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+});

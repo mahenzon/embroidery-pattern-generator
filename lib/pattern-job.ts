@@ -11,7 +11,7 @@ type Size = z.infer<typeof sizeSettingsSchema>;
 
 interface Observer {
   progress: (percent: number) => void;
-  complete: (pattern: ProcessResult) => void;
+  complete: (pattern: ProcessResult, original: ImageData) => void;
   fail: () => void;
 }
 
@@ -73,7 +73,8 @@ export function createPatternJob(
           const { processImage } = await import("./color-processor");
           if (!cancelled)
             observer.complete(
-              processImage(image, request.numColors, request.options)
+              processImage(image, request.numColors, request.options),
+              image
             );
         } catch {
           if (!cancelled) observer.fail();
@@ -86,19 +87,25 @@ export function createPatternJob(
         });
         worker.onmessage = ({ data }: MessageEvent<PatternResponse>) => {
           if (cancelled || !pending) return;
+          if (data === "retry") {
+            void fallback();
+            return;
+          }
           if ("progress" in data) {
             observer.progress(data.progress);
             return;
           }
           pending = false;
+          worker?.removeEventListener("messageerror", fallback);
           matched = settings;
-          observer.complete(data);
+          observer.complete(data, image);
         };
         worker.onerror = (event) => {
           event.preventDefault();
           void fallback();
         };
-        worker.onmessageerror = fallback;
+        // Some browsers expose messageerror only through EventTarget.
+        worker.addEventListener("messageerror", fallback, { once: true });
         worker.postMessage(
           (reuse ? { options } : request) satisfies PatternRequest
         );

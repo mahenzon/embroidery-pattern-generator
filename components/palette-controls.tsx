@@ -1,0 +1,204 @@
+"use client";
+
+import { memo } from "react";
+import { RotateCcw, Settings2, Minus, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import type { PaletteColor } from "@/lib/color-processor";
+import type { PaletteSettings } from "@/lib/pattern-job";
+import {
+  Accordion,
+  AccordionItem,
+  AccordionTrigger,
+  AccordionContent,
+} from "@/components/ui/accordion";
+import { DMC_COLORS, STANDARD_DMC_COLORS } from "@/lib/dmc-colors";
+
+interface Props {
+  settings: PaletteSettings;
+  detailDefault: number;
+  threads: PaletteColor[];
+  setSettings: (next: PaletteSettings) => void;
+}
+
+export const PaletteControls = memo(function PaletteControls({
+  settings,
+  detailDefault,
+  threads,
+  setSettings,
+}: Props) {
+  const {
+    numColors,
+    detailThreshold,
+    colorFrequencies,
+    standardOnly = false,
+  } = settings;
+
+  function setFrequency(number: string, value: number) {
+    const next = { ...colorFrequencies };
+    if (value === 100) delete next[number];
+    else next[number] = value;
+    setSettings({ ...settings, colorFrequencies: next });
+  }
+  return (
+    <>
+      <label className="flex flex-col gap-2">
+        <span className="flex items-center justify-between text-sm font-semibold">
+          Максимум цветов DMC
+          <strong className="text-lg tabular-nums text-primary">
+            {numColors}
+          </strong>
+        </span>
+        <input
+          type="range"
+          min={1}
+          max={50}
+          aria-label="Количество цветов DMC"
+          value={numColors}
+          onChange={(e) =>
+            setSettings({ ...settings, numColors: Number(e.target.value) })
+          }
+          className="h-6 w-full accent-primary"
+        />
+        <span className="flex justify-between text-xs text-muted-foreground">
+          <span>1 · Проще вышивать</span>
+          <span>50 · Больше оттенков</span>
+        </span>
+      </label>
+      <Accordion defaultValue={[]}>
+        <AccordionItem value="advanced">
+          <AccordionTrigger className="items-center gap-2">
+            <Settings2 className="size-4" />
+            Расширенные настройки
+          </AccordionTrigger>
+          <AccordionContent>
+            <div className="flex flex-col gap-3 px-1 pt-2">
+              <label className="flex items-start gap-2">
+                <input
+                  type="checkbox"
+                  className="mt-1 size-4 shrink-0 accent-primary"
+                  checked={standardOnly}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      standardOnly: e.target.checked,
+                    })
+                  }
+                />
+                <span className="text-sm font-medium">
+                  Только основные оттенки DMC
+                  <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                    {standardOnly
+                      ? `Подбираем из ${STANDARD_DMC_COLORS.length} цветов без редких номеров.`
+                      : `Подбираем из ${DMC_COLORS.length} цветов. Семь номеров могут быть недоступны в вашем регионе.`}
+                  </span>
+                </span>
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="flex justify-between text-sm font-medium">
+                  Порог детализации
+                  <strong className="tabular-nums text-primary">
+                    {detailThreshold}
+                  </strong>
+                </span>
+                <input
+                  type="range"
+                  min={1}
+                  max={20}
+                  aria-label="Порог детализации"
+                  value={detailThreshold}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      detailThreshold: Number(e.target.value),
+                    })
+                  }
+                  className="h-6 w-full accent-primary"
+                />
+                <span className="text-xs text-muted-foreground">
+                  {detailThreshold === 1
+                    ? "Все детали сохраняются."
+                    : `Группы меньше ${detailThreshold} клеток объединяются с соседними участками.`}
+                </span>
+              </label>
+              {!!threads.length && (
+                <>
+                  <div className="border-t pt-3">
+                    <h3 className="text-sm font-semibold">Частота цветов</h3>
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                      Уменьшите долю цвета или исключите нить кнопкой «−». Её
+                      крестики перейдут к ближайшему оттенку.
+                    </p>
+                  </div>
+                  <div className="max-h-60 overflow-y-auto px-1">
+                    {threads.map(({ dmc }) => {
+                      const freq = colorFrequencies[dmc.number] ?? 100;
+                      return (
+                        <div
+                          key={dmc.number}
+                          className="flex min-h-11 items-center gap-2 text-xs"
+                        >
+                          <span
+                            className="size-5 shrink-0 rounded border"
+                            style={{
+                              backgroundColor: `rgb(${dmc.r},${dmc.g},${dmc.b})`,
+                            }}
+                          />
+                          <strong className="min-w-9" title={dmc.name}>
+                            {dmc.number}
+                          </strong>
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            aria-label={`Частота цвета DMC ${dmc.number}`}
+                            value={freq}
+                            aria-valuetext={
+                              freq ? freq + "%" : "Нить исключена"
+                            }
+                            onChange={(e) =>
+                              setFrequency(dmc.number, Number(e.target.value))
+                            }
+                            className="h-6 min-w-0 flex-1 accent-primary"
+                          />
+                          <span className="w-10 text-right tabular-nums">
+                            {freq}%
+                          </span>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`${freq ? "Исключить" : "Вернуть"} DMC ${dmc.number}`}
+                            title={freq ? "Исключить нить" : "Вернуть нить"}
+                            onClick={() =>
+                              setFrequency(dmc.number, freq ? 0 : 100)
+                            }
+                          >
+                            {freq ? <Minus /> : <Plus />}
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setSettings({
+                    ...settings,
+                    detailThreshold: detailDefault,
+                    standardOnly: false,
+                    colorFrequencies: {},
+                  })
+                }
+              >
+                <RotateCcw data-icon="inline-start" />
+                Сбросить настройки
+              </Button>
+            </div>
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
+    </>
+  );
+});
