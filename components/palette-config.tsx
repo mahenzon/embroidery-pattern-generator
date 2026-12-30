@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { Progress } from "@base-ui/react/progress";
 import {
@@ -16,6 +16,7 @@ import type { PaletteColor } from "@/lib/color-processor";
 import type { PaletteSettings } from "@/lib/pattern-job";
 import { Button } from "@/components/ui/button";
 import { PaletteControls } from "./palette-controls";
+import { CanvasPreview, PaletteBitmap } from "./canvas-preview";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStepSettings } from "./use-step-settings";
 import { type CropSource, DEMO_MIN_STITCHES } from "@/lib/source-image";
@@ -95,7 +96,6 @@ export function PaletteConfig({
   const [comparison, setComparison] = useState<PaletteSettings | null>(null);
   const comparing = comparison === settings && !!original && !preview;
   const bitmap = comparing ? original : pattern?.imageData;
-  const canvas = useRef<HTMLCanvasElement>(null);
   const stitches =
     pattern?.colors.reduce(
       (sum, { count, dmc }) => (dmc.number === "canvas" ? sum : sum + count),
@@ -103,11 +103,6 @@ export function PaletteConfig({
     ) ?? 0;
   const canPreview = !!pattern && !busy && !failed && stitches > 0;
   const showingPreview = preview && canPreview;
-
-  useEffect(() => {
-    if (bitmap && !showingPreview)
-      canvas.current?.getContext("2d")?.putImageData(bitmap, 0, 0);
-  }, [bitmap, showingPreview]);
 
   useEffect(() => {
     if (preview && !busy && !canPreview) goToStep("colors", "replace");
@@ -157,23 +152,17 @@ export function PaletteConfig({
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-20">
           <div className="pattern-linen relative grid h-[clamp(200px,35dvh,350px)] place-items-center overflow-hidden rounded-xl border bg-muted p-3 lg:h-[460px]">
-            {pattern ? (
-              <canvas
-                ref={canvas}
-                width={pattern.width}
-                height={pattern.height}
-                aria-label={
-                  comparing ? "Кадр до подбора ниток" : "Схема в цветах DMC"
-                }
-                aria-busy={busy}
-                className="size-full min-h-0 min-w-0 object-contain"
-                style={{
-                  imageRendering: "pixelated",
-                  backgroundColor: comparing
-                    ? `rgb(${size.canvasColor.r},${size.canvasColor.g},${size.canvasColor.b})`
-                    : undefined,
-                }}
-              />
+            {bitmap ? (
+              <CanvasPreview>
+                {(unavailable) => (
+                  <PaletteBitmap
+                    image={bitmap}
+                    unavailable={unavailable}
+                    busy={busy}
+                    fabric={comparing ? size.canvasColor : undefined}
+                  />
+                )}
+              </CanvasPreview>
             ) : (
               <Skeleton className="size-full" />
             )}

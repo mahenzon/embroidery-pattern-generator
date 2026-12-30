@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Eye, Maximize2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CanvasPreview, drawBitmap } from "./canvas-preview";
 import {
   chartOffset,
   pickStitch,
@@ -27,17 +28,38 @@ const scales = [0.1, 0.2, 0.5, 1, 2, 3, 4, 6, 8, 10, 12, 16, 20, 24, 32, 40];
 const minSymbolScale = 12;
 
 export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
+  return (
+    <CanvasPreview>
+      {(unavailable) => <Chart pattern={pattern} unavailable={unavailable} />}
+    </CanvasPreview>
+  );
+}
+
+function Chart({
+  pattern,
+  unavailable,
+}: {
+  pattern: ProcessResult;
+  unavailable: () => void;
+}) {
   const { width, height, colors, imageData, pixelIndices } = pattern;
   const viewport = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const source = useRef<HTMLCanvasElement | null>(null);
   useLayoutEffect(() => {
     const bitmap = document.createElement("canvas");
-    bitmap.width = width;
-    bitmap.height = height;
-    bitmap.getContext("2d")!.putImageData(imageData, 0, 0);
+    if (!drawBitmap(bitmap, imageData)) {
+      bitmap.width = 0;
+      return unavailable();
+    }
+    bitmap.addEventListener("contextlost", unavailable);
     source.current = bitmap;
-  }, [width, height, imageData]);
+    return () => {
+      bitmap.removeEventListener("contextlost", unavailable);
+      bitmap.width = 0;
+      source.current = null;
+    };
+  }, [imageData, unavailable]);
   const [dimensions, setDimensions] = useState({ width: 1, height: 1 });
   const [manual, setManual] = useState<number | null>(null);
   const [symbols, setSymbols] = useState(false);
@@ -130,17 +152,19 @@ export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
   useLayoutEffect(() => {
     const el = viewport.current!;
     const output = canvas.current!;
-    const ctx = output.getContext("2d")!;
-    const bitmap = source.current!;
+    const bitmap = source.current;
+    if (!bitmap) return;
     const { width: w, height: h } = dimensions;
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     output.width = Math.ceil(w * ratio);
     output.height = Math.ceil(h * ratio);
+    const ctx = output.getContext("2d");
+    if (!ctx || ctx.isContextLost?.()) return unavailable();
     ctx.scale(ratio, ratio);
     ctx.imageSmoothingEnabled = false;
     const paint = symbols ? canvasSymbolPainter(ctx, colors, zoom) : null;
     // A single viewport-sized raster keeps the symbols sharp at any zoom.
-    function draw() {
+    const draw = () => {
       const { left, top } = chartOffset(el, { width, height }, zoom);
       ctx.clearRect(0, 0, w, h);
       ctx.drawImage(bitmap, -left, -top, width * zoom, height * zoom);
@@ -161,11 +185,25 @@ export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
         ctx.fillStyle = y % 10 ? "#46332c44" : "#46332cbb";
         ctx.fillRect(-left, y * zoom - top, width * zoom, y % 10 ? 0.5 : 1.5);
       }
-    }
+    };
     draw();
+    output.addEventListener("contextlost", unavailable);
     el.addEventListener("scroll", draw, { passive: true });
-    return () => el.removeEventListener("scroll", draw);
-  }, [dimensions, zoom, symbols, colors, pixelIndices, width, height]);
+    return () => {
+      output.removeEventListener("contextlost", unavailable);
+      el.removeEventListener("scroll", draw);
+    };
+  }, [
+    dimensions,
+    zoom,
+    symbols,
+    colors,
+    pixelIndices,
+    imageData,
+    width,
+    height,
+    unavailable,
+  ]);
 
   return (
     <section className="min-w-0 overflow-hidden rounded-2xl border bg-card">
