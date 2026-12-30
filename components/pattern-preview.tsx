@@ -29,6 +29,8 @@ export function PatternPreview({
     const saved = Number(readSession("patterncraft-preview-speed"));
     return validSpeed(saved) ? String(saved) : "100";
   });
+  const lastSpeed = useRef(speedText);
+  const pdfButton = useRef<HTMLButtonElement>(null);
   const speed = Number(speedText);
   const speedValid = validSpeed(speed);
   const { width, height, colors } = pattern;
@@ -56,6 +58,7 @@ export function PatternPreview({
             canvasColor={canvasColor}
             stitches={stitches}
             speed={speedValid ? speed : null}
+            pdfButton={pdfButton}
             onEditSpeed={() => {
               speedInput.current?.focus();
               speedInput.current?.select();
@@ -90,9 +93,35 @@ export function PatternPreview({
                 aria-invalid={!speedValid}
                 aria-describedby={speedValid ? undefined : "speed-error"}
                 value={speedText}
+                aria-keyshortcuts="Escape Enter"
+                onKeyDown={(event) => {
+                  if (
+                    event.key === "Escape" &&
+                    !speedValid &&
+                    !event.nativeEvent.isComposing
+                  ) {
+                    event.preventDefault();
+                    setSpeed(lastSpeed.current);
+                  }
+                }}
+                onKeyUp={(event) => {
+                  // Wait for release so holding Enter cannot start a download.
+                  if (
+                    event.key === "Enter" &&
+                    speedValid &&
+                    !event.nativeEvent.isComposing &&
+                    !event.altKey &&
+                    !event.metaKey &&
+                    !event.ctrlKey &&
+                    !event.shiftKey
+                  ) {
+                    pdfButton.current?.focus();
+                  }
+                }}
                 onChange={(e) => {
                   setSpeed(e.target.value);
                   if (validSpeed(Number(e.target.value))) {
+                    lastSpeed.current = e.target.value;
                     try {
                       writeSession({
                         "patterncraft-preview-speed": e.target.value,

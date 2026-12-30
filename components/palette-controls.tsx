@@ -3,6 +3,7 @@
 import { memo } from "react";
 import { RotateCcw, Settings2, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { PaletteColor } from "@/lib/color-processor";
 import type { PaletteSettings } from "@/lib/pattern-job";
 import {
@@ -17,6 +18,8 @@ interface Props {
   settings: PaletteSettings;
   detailDefault: number;
   threads: PaletteColor[];
+  showRestore: boolean;
+  rematching: boolean;
   setSettings: (next: PaletteSettings) => void;
 }
 
@@ -24,6 +27,8 @@ export const PaletteControls = memo(function PaletteControls({
   settings,
   detailDefault,
   threads,
+  showRestore,
+  rematching,
   setSettings,
 }: Props) {
   const {
@@ -129,13 +134,22 @@ export const PaletteControls = memo(function PaletteControls({
                       крестики перейдут к ближайшему оттенку.
                     </p>
                   </div>
-                  <div className="max-h-60 overflow-y-auto px-1">
+                  <div className="max-h-[13.75rem] overflow-y-auto overscroll-contain px-1 [scrollbar-width:thin] [scrollbar-color:var(--input)_transparent]">
                     {threads.map(({ dmc }) => {
+                      if (rematching)
+                        return (
+                          <div
+                            key={dmc.number}
+                            className="flex h-11 items-center"
+                          >
+                            <Skeleton className="h-7 w-full" />
+                          </div>
+                        );
                       const freq = colorFrequencies[dmc.number] ?? 100;
                       return (
                         <div
                           key={dmc.number}
-                          className="flex min-h-11 items-center gap-2 text-xs"
+                          className="flex min-h-11 items-center gap-1 text-xs min-[380px]:gap-2"
                         >
                           <span
                             className="size-5 shrink-0 rounded border"
@@ -158,7 +172,7 @@ export const PaletteControls = memo(function PaletteControls({
                             onChange={(e) =>
                               setFrequency(dmc.number, Number(e.target.value))
                             }
-                            className="h-6 min-w-0 flex-1 accent-primary"
+                            className="h-8 min-w-0 flex-1 accent-primary"
                           />
                           <span className="w-10 text-right tabular-nums">
                             {freq}%
@@ -199,6 +213,15 @@ export const PaletteControls = memo(function PaletteControls({
           </AccordionContent>
         </AccordionItem>
       </Accordion>
+      {showRestore && Object.keys(colorFrequencies).length > 0 && (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setSettings({ ...settings, colorFrequencies: {} })}
+        >
+          <RotateCcw data-icon="inline-start" /> Вернуть все нити
+        </Button>
+      )}
     </>
   );
 });

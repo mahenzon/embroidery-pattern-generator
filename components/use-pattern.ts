@@ -25,6 +25,7 @@ function restoreEditor(source: CropSource) {
 interface Update {
   settings: PaletteSettings;
   pattern?: ProcessResult;
+  matched?: PaletteSettings;
   original?: ImageData;
   status: "running" | "ready" | "failed";
   percent?: number;
@@ -51,9 +52,16 @@ export function usePattern(settings: PaletteSettings, source: CropSource) {
             percent,
             status: "running",
             pattern: previous?.pattern,
+            matched: previous?.matched,
           })),
         complete: (pattern, original) =>
-          setUpdate({ settings, pattern, original, status: "ready" }),
+          setUpdate({
+            settings,
+            matched: settings,
+            pattern,
+            original,
+            status: "ready",
+          }),
         fail: () => {
           setUpdate({ settings, status: "failed" });
           toast.error(
@@ -65,8 +73,15 @@ export function usePattern(settings: PaletteSettings, source: CropSource) {
   );
 
   const current = update?.settings === settings ? update : undefined;
+  // Only frequency edits leave the set of available threads unchanged.
+  const matched = update?.matched;
+  const sameThreads =
+    matched?.numColors === settings.numColors &&
+    matched.detailThreshold === settings.detailThreshold &&
+    !!matched.standardOnly === !!settings.standardOnly;
   return {
     size: editor?.size,
+    rematching: !sameThreads,
     pattern: update?.pattern,
     original: current?.original,
     progress: current?.percent ?? null,

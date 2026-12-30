@@ -1,6 +1,7 @@
 "use client";
 
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect } from "react";
+import { usePaletteHistory } from "./use-palette-history";
 import dynamic from "next/dynamic";
 import { Progress } from "@base-ui/react/progress";
 import {
@@ -9,11 +10,12 @@ import {
   Loader2,
   Palette,
   RotateCcw,
+  Undo2,
+  Redo2,
   Image as ImageIcon,
 } from "lucide-react";
 import { usePattern } from "./use-pattern";
 import type { PaletteColor } from "@/lib/color-processor";
-import type { PaletteSettings } from "@/lib/pattern-job";
 import { Button } from "@/components/ui/button";
 import { PaletteControls } from "./palette-controls";
 import { CanvasPreview, PaletteBitmap } from "./canvas-preview";
@@ -82,19 +84,25 @@ export function PaletteConfig({
   const detailDefault = source?.demo
     ? DEMO_MIN_STITCHES
     : defaults.detailThreshold;
-  const [settings, setSettings] = useState<PaletteSettings>(
+  const {
+    settings,
+    setSettings,
+    canUndo,
+    canRedo,
+    move,
+    comparing: compareRequested,
+    setComparing,
+    interactions,
+  } = usePaletteHistory(
     () =>
       readSettings("patterncraft-palette-settings", paletteSettingsSchema) ?? {
         ...defaults,
         detailThreshold: detailDefault,
       }
   );
-  const { size, pattern, original, busy, failed, progress } = usePattern(
-    settings,
-    source
-  );
-  const [comparison, setComparison] = useState<PaletteSettings | null>(null);
-  const comparing = comparison === settings && !!original && !preview;
+  const { size, pattern, original, busy, failed, progress, rematching } =
+    usePattern(settings, source);
+  const comparing = compareRequested && !!original && !preview;
   const bitmap = comparing ? original : pattern?.imageData;
   const stitches =
     pattern?.colors.reduce(
@@ -133,21 +141,45 @@ export function PaletteConfig({
       />
     );
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5" {...interactions}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
           Палитра цветов
         </h1>
-        <Button
-          size="sm"
-          variant={comparing ? "default" : "outline"}
-          aria-pressed={comparing}
-          disabled={!original}
-          onClick={() => setComparison(comparing ? null : settings)}
-        >
-          <ImageIcon data-icon="inline-start" />
-          До подбора ниток
-        </Button>
+        <div className="flex flex-wrap items-center gap-1">
+          <Button
+            size="icon-sm"
+            variant="outline"
+            aria-label="Отменить изменение"
+            title="Отменить изменение"
+            aria-keyshortcuts="Control+z Meta+z"
+            disabled={!canUndo}
+            onClick={() => move("undo")}
+          >
+            <Undo2 />
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="outline"
+            aria-label="Повторить изменение"
+            title="Повторить изменение"
+            aria-keyshortcuts="Control+y Control+Shift+z Meta+Shift+z"
+            disabled={!canRedo}
+            onClick={() => move("redo")}
+          >
+            <Redo2 />
+          </Button>
+          <Button
+            size="sm"
+            variant={comparing ? "default" : "outline"}
+            aria-pressed={comparing}
+            disabled={!original}
+            onClick={() => setComparing(!comparing)}
+          >
+            <ImageIcon data-icon="inline-start" />
+            До подбора ниток
+          </Button>
+        </div>
       </div>
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-20">
@@ -174,10 +206,7 @@ export function PaletteConfig({
               >
                 Не удалось построить схему. Повторите попытку или уменьшите
                 размер.
-                <Button
-                  variant="outline"
-                  onClick={() => setSettings({ ...settings })}
-                >
+                <Button variant="outline" onClick={() => move("retry")}>
                   <RotateCcw data-icon="inline-start" /> Повторить
                 </Button>
               </div>
@@ -241,6 +270,8 @@ export function PaletteConfig({
             setSettings={setSettings}
             detailDefault={detailDefault}
             threads={pattern?.availableThreads ?? []}
+            rematching={rematching}
+            showRestore={!!stitches}
           />
           <div className="flex justify-between gap-2">
             <Button variant="outline" onClick={() => navigate("size")}>
@@ -252,7 +283,7 @@ export function PaletteConfig({
               <ArrowRight data-icon="inline-end" />
             </Button>
           </div>
-          {pattern && stitches > 0 && (
+          {pattern && !rematching && stitches > 0 && (
             <PaletteThreads colors={pattern.colors} busy={busy} />
           )}
         </div>

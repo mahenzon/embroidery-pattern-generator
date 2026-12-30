@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ interface DownloadProps {
   canvasColor: RGB;
   stitches: number;
   speed: number | null;
+  pdfButton: Ref<HTMLButtonElement>;
   onEditSpeed: () => void;
 }
 
@@ -27,6 +28,7 @@ export function PatternDownloads({
   canvasColor,
   stitches,
   speed,
+  pdfButton,
   onEditSpeed,
 }: DownloadProps) {
   const [exporting, setExporting] = useState<Format | null>(null);
@@ -134,6 +136,7 @@ export function PatternDownloads({
         {formats.map((format) => (
           <Button
             key={format}
+            ref={format === "PDF" ? pdfButton : undefined}
             variant={format === "PDF" ? "default" : "outline"}
             disabled={!!exporting || (format === "PDF" && speed === null)}
             aria-busy={exporting === format}

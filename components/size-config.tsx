@@ -69,18 +69,20 @@ export function SizeConfig({ source }: { source: CropSource }) {
   const validWidth = sizeSettingsSchema.shape.width.safeParse(width).success;
   const valid = validWidth && height !== undefined;
   const limit = area ? widthLimit(area) : maxWidth;
+  const [lastWidth, setLastWidth] = useState(Math.min(initialWidth, limit));
   const stops = widthStops(limit, width);
   const sliderIndex =
     width > limit ? stops.length - 1 : Math.max(0, stops.indexOf(width));
   const suggestedWidth = Math.min(
     limit,
-    Math.max(minWidth, Number.isNaN(width) ? initialWidth : width)
+    Math.max(minWidth, Number.isNaN(width) ? lastWidth : width)
   );
   const enlarged = valid && area && width > area.width;
   const ready = valid && previewStatus === "ready";
 
   function changeWidth(next: string) {
     if (next === value) return;
+    if (valid) setLastWidth(width);
     setValue(next);
     setPreviewStatus("pending");
   }
@@ -217,6 +219,32 @@ export function SizeConfig({ source }: { source: CropSource }) {
                 aria-describedby={
                   !valid ? "width-error" : enlarged ? "width-note" : undefined
                 }
+                aria-keyshortcuts="ArrowUp ArrowDown Shift+ArrowUp Shift+ArrowDown Escape"
+                onKeyDown={(event) => {
+                  if (
+                    event.ctrlKey ||
+                    event.metaKey ||
+                    event.altKey ||
+                    event.nativeEvent.isComposing ||
+                    limit < minWidth
+                  )
+                    return;
+                  if (event.key === "Escape" && !valid) {
+                    event.preventDefault();
+                    changeWidth(String(lastWidth));
+                    return;
+                  }
+                  if (event.key !== "ArrowUp" && event.key !== "ArrowDown")
+                    return;
+                  event.preventDefault();
+                  const delta =
+                    (event.key === "ArrowUp" ? 1 : -1) *
+                    (event.shiftKey ? 10 : 1);
+                  const next = valid ? width + delta : suggestedWidth;
+                  changeWidth(
+                    String(Math.max(minWidth, Math.min(limit, next)))
+                  );
+                }}
                 onChange={(event) => changeWidth(event.target.value)}
                 className="h-11 w-24 shrink-0 text-center text-lg font-bold tabular-nums"
               />
