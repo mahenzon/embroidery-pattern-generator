@@ -91,6 +91,40 @@ test("integer scaling repeats resolved edges and respects the alpha cutoff", () 
   assert.deepEqual(sample?.(6, 6), expected.data);
 });
 
+test("fractional scaling repeats whole rows but samples a split row separately", () => {
+  const source = raster(4, 2, (x, y) =>
+    y ? [yellow, navy, red, red][x] : [red, yellow, 0x10385d, navy][x]
+  );
+  source.data[3] = 127;
+  source.data[7] = 128;
+  const sample = prepareArtwork(source, [navy, yellow, red].map(ink));
+  // At the halfway row, full opacity outweighs 127 and 128. Solid red
+  // beats the blended edge, but loses to solid navy in the last column.
+  const expected = raster(8, 7, (x, y) => {
+    const row =
+      y < 3
+        ? [red, yellow, navy, navy]
+        : [yellow, navy, red, y === 3 ? navy : red];
+    return row[Math.floor(x / 2)];
+  });
+  for (let y = 0; y < 3; y++) expected.data.fill(0, y * 32, y * 32 + 8);
+  assert.deepEqual(sample?.(8, 7), expected.data);
+});
+
+test("horizontal reduction keeps area votes when repeating rows vertically", () => {
+  const source = raster(6, 2, (x, y) =>
+    y
+      ? [yellow, yellow, red, red, yellow, navy][x]
+      : [red, navy, yellow, yellow, red, red][x]
+  );
+  const expected = raster(3, 7, (x, y) => {
+    if (y < 3) return [navy, yellow, red][x];
+    if (y === 3) return [yellow, red, red][x];
+    return [yellow, red, navy][x];
+  });
+  assert.deepEqual(prepareArtwork(source)?.(3, 7), expected.data);
+});
+
 test("preserves solid accents but removes isolated mixed cells touching the same background", () => {
   const palette = [red, navy].map(ink);
   const mixed = raster(20, 4, (x, y) =>

@@ -32,7 +32,7 @@ function nearest(lab: LabColor, palette: Swatch[]) {
     // t² / sqrt(20 + t²) <= |t|, this upper bound on SL is safe.
     const maxScale = 1 + 0.015 * Math.abs((lab.l + color.l) / 2 - 50);
     if ((lab.l - color.l) ** 2 > best * maxScale ** 2) continue;
-    const d = deltaE2000Sq(lab, color);
+    const d = deltaE2000Sq(lab, color, best);
     if (d < best || (d === best && j < index)) {
       best = d;
       index = j;
@@ -46,12 +46,30 @@ interface ColorSample {
   weight: number;
 }
 
-function buildColorSamples(data: Uint8ClampedArray, cells: Uint8Array) {
+function buildColorSamples(
+  data: Uint8ClampedArray,
+  cells: Uint8Array,
+  limit: number
+) {
   // Keep individual shades for artwork. Bound the selection matrix for
   // photographs to 4096 rows, averaging actual pixels in each occupied bin.
   const exact = new Set<number>();
+  let last = -1;
   for (let i = 0; i < cells.length && exact.size <= 65536; i++) {
-    if (cells[i]) exact.add(rgbAt(data, i));
+    if (!cells[i]) continue;
+    const rgb = rgbAt(data, i);
+    if (last !== rgb) {
+      exact.add(rgb);
+      last = rgb;
+    }
+  }
+  // When every fill fits, the palette needs no weights or second grid scan.
+  if (exact.size <= limit) {
+    const samples = Array.from(exact, (rgb) => ({
+      lab: rgbToLab(rgb >> 16, (rgb >> 8) & 255, rgb & 255),
+      weight: 1,
+    }));
+    return { samples, dense: false };
   }
   const mask = exact.size > 512 ? 0xf0f0f0 : 0xffffff;
   const histogram = new Map<
@@ -94,37 +112,41 @@ function selectPalette(
   onProgress?: (fraction: number) => void
 ) {
   if (!samples.length) return [];
-  // Typical illustrations fit without reduction. Neither the matrix nor
-  // a greedy search is needed when every source color has a palette slot.
-  if (samples.length <= limit) {
-    return Array.from(
-      new Set(samples.map(({ lab }) => choices[nearest(lab, choices)]))
-    );
-  }
-  // Reuse every expensive comparison through all rounds of palette reduction.
-  const best = new Float64Array(samples.length).fill(Infinity);
+  // Only swatches that win a sample can enter the final palette. For
+  // artwork, find them up front so we can skip entire matrix rows. In a
+  // photo most swatches can win, so do both jobs in the same pass.
   const closest = new Uint16Array(samples.length);
-  const distances = choices.map(({ lab }, j) => {
-    const row = new Float64Array(samples.length);
-    for (let i = 0; i < samples.length; i++) {
-      const sample = samples[i];
-      const d = deltaE2000Sq(sample.lab, lab);
-      if (d < best[i]) {
-        best[i] = d;
-        closest[i] = j;
+  const sparse = samples.length <= 512;
+  if (sparse) {
+    for (let i = 0; i < samples.length; i++)
+      closest[i] = nearest(samples[i].lab, choices);
+    if (samples.length <= limit)
+      return Array.from(new Set(closest), (j) => choices[j]);
+  }
+  const eligible = sparse ? new Set(closest) : undefined;
+  const best = new Float64Array(samples.length).fill(Infinity);
+  const distances: Float64Array[] = [];
+  for (let j = 0; j < choices.length; j++) {
+    if (!eligible || (eligible.size > limit && eligible.has(j))) {
+      const row = new Float64Array(samples.length);
+      const { lab } = choices[j];
+      for (let i = 0; i < samples.length; i++) {
+        const sample = samples[i];
+        const d = deltaE2000Sq(sample.lab, lab);
+        if (!sparse && d < best[i]) {
+          best[i] = d;
+          closest[i] = j;
+        }
+        // Score palette choices by cubed ΔE. Losing an entire accent hue
+        // should cost more than small shifts across a smooth gradient.
+        row[i] = d * Math.sqrt(d) * sample.weight;
       }
-      // Score palette choices by cubed ΔE. Losing an entire accent hue
-      // should cost more than small shifts across a smooth gradient.
-      row[i] = d * Math.sqrt(d) * sample.weight;
+      distances[j] = row;
     }
-    // Comparing the samples with each DMC shade is the largest part of
-    // palette selection. The remaining work is choosing the winning shades.
     onProgress?.(0.8 * ((j + 1) / choices.length));
-    return row;
-  });
-  // Limit candidates to shades that actually win a source pixel. Otherwise
-  // a limited palette can introduce an intermediate hue absent in the art.
-  const candidates = new Set(closest);
+  }
+  // First-hit order breaks ties between equally good candidate shades.
+  const candidates = eligible ?? new Set(closest);
   if (candidates.size <= limit)
     return Array.from(candidates, (j) => choices[j]);
 
@@ -167,7 +189,7 @@ export function matchThreads(
       "The stitch palette must fit in a one-based byte index"
     );
   }
-  const { samples, dense } = buildColorSamples(data, cells);
+  const { samples, dense } = buildColorSamples(data, cells, limit);
   const selected = selectPalette(
     samples,
     standardOnly ? standard : all,

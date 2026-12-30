@@ -174,10 +174,12 @@ export function prepareArtwork(source: Raster, palette?: readonly Ink[]) {
       }
       return out;
     }
-    const cells = new Uint8Array(width * height);
-    const alternatives =
+    const reduction =
       sw > width && sh > height
-        ? new Uint8Array(cells.length).fill(EDGE)
+        ? {
+            cells: new Uint8Array(width * height),
+            alternatives: new Uint8Array(width * height).fill(EDGE),
+          }
         : undefined;
     const votes = new Float64Array(inks.length + 1);
     const area = 255 * sw * sh;
@@ -186,6 +188,14 @@ export function prepareArtwork(source: Raster, palette?: readonly Ink[]) {
     for (let y = 0; y < height; y++) {
       const top = y * sh,
         bottom = top + sh;
+      const firstY = Math.floor(top / height);
+      // When both rows fit entirely within one source row their weighted
+      // votes are identical. Any row crossing a boundary needs fresh votes.
+      if (top - sh >= firstY * height && bottom <= (firstY + 1) * height) {
+        const row = y * width * 4;
+        out.copyWithin(row, row - width * 4, row);
+        continue;
+      }
       for (let x = 0; x < width; x++) {
         const left = x * sw,
           right = left + sw;
@@ -194,7 +204,7 @@ export function prepareArtwork(source: Raster, palette?: readonly Ink[]) {
           edge = -1,
           edgeWeight = 0;
         votes.fill(0);
-        for (let sy = Math.floor(top / height); sy * height < bottom; sy++) {
+        for (let sy = firstY; sy * height < bottom; sy++) {
           const dy =
             Math.min(bottom, (sy + 1) * height) - Math.max(top, sy * height);
           for (let sx = Math.floor(left / width); sx * width < right; sx++) {
@@ -224,41 +234,49 @@ export function prepareArtwork(source: Raster, palette?: readonly Ink[]) {
         if (coverage * 2 < area) continue;
         if (!best) best = edges[edge];
         const index = y * width + x;
-        cells[index] = best;
+        if (reduction) reduction.cells[index] = best;
         if (best === EDGE) {
           out.set(data.subarray(edge * 4, edge * 4 + 4), index * 4);
           continue;
         }
-        if (!alternatives || votes[best] === area) continue;
+        if (!reduction) {
+          if (best) writeInk(out, index, inks[best - 1]);
+          continue;
+        }
+        if (votes[best] === area) continue;
         votes[0] = area - coverage;
         let other = 0;
         for (let id = 1; id < votes.length; id++)
           if (id !== best && votes[id] > votes[other]) other = id;
-        if (votes[other] > 0) alternatives[index] = other;
+        if (votes[other] > 0) reduction.alternatives[index] = other;
       }
     }
+    if (!reduction) return out;
+    const { cells, alternatives } = reduction;
     // At a split boundary an isolated winner makes a speck. Only let it
     // join a touching region that actually covers part of this cell. A
     // solid dot has no alternative. Read the unmodified grid throughout.
     for (let i = 0; i < cells.length; i++) {
       let id = cells[i];
       if (!id || id === EDGE) continue;
-      const other = alternatives?.[i] ?? EDGE;
+      const other = alternatives[i];
       if (
         other !== EDGE &&
         !touches(cells, width, i, id) &&
         touches(cells, width, i, other, true)
       )
         id = other;
-      if (!id) continue;
-      const ink = inks[id - 1];
-      out[4 * i] = ink.r;
-      out[4 * i + 1] = ink.g;
-      out[4 * i + 2] = ink.b;
-      out[4 * i + 3] = 255;
+      if (id) writeInk(out, i, inks[id - 1]);
     }
     return out;
   };
+}
+
+function writeInk(out: Uint8ClampedArray, index: number, ink: Ink) {
+  out[4 * index] = ink.r;
+  out[4 * index + 1] = ink.g;
+  out[4 * index + 2] = ink.b;
+  out[4 * index + 3] = 255;
 }
 
 function touches(

@@ -143,6 +143,25 @@ test("excluding the only thread leaves bare fabric across the entire chart", () 
   assert.deepEqual(colorAt(result.imageData, 50, 50), CANVAS);
 });
 
+test("simultaneous exclusions use only surviving threads, keeping rounded reductions", () => {
+  const numbers = ["310", "939", "Blanc", "B5200"];
+  const data = Uint8ClampedArray.from(
+    numbers.flatMap((number) => {
+      const { r, g, b } = DMC_COLORS.find((c) => c.number === number)!;
+      return [r, g, b, 255];
+    })
+  );
+  const { colors, pixelIndices } = processImage(new ImageData(data, 4, 1), 4, {
+    ignoreCanvas: false,
+    minIslandSize: 1,
+    colorFrequencies: { "939": 0, Blanc: 0, "310": 99 },
+  });
+  assert.deepEqual(
+    Array.from(pixelIndices, (i) => colors[i].dmc.number),
+    ["310", "310", "B5200", "B5200"]
+  );
+});
+
 test("transparent cells and white floss stay distinct even on matching fabric", () => {
   const source = stripedImage([{ rows: 100, color: CANVAS }]);
   source.data.fill(0, 0, 400);
@@ -201,6 +220,26 @@ test("reducing the dominant thread replaces its boundary without random specklin
     colorFrequencies: { "310": 50 },
   });
   assert.equal(colors.find((c) => c.dmc.number === "310")?.count, 4000);
+});
+
+test("a partial reduction and a whole exclusion share the boundary pass", () => {
+  const source = stripedImage([
+    { rows: 40, color: [0, 0, 0] },
+    { rows: 30, color: [227, 29, 66] },
+    { rows: 30, color: [255, 255, 255] },
+  ]);
+  const { colors } = processImage(source, 3, {
+    ignoreCanvas: false,
+    minIslandSize: 1,
+    colorFrequencies: { "310": 50, B5200: 0 },
+  });
+  assert.deepEqual(
+    colors.map(({ dmc, count }) => [dmc.number, count]),
+    [
+      ["666", 8000],
+      ["310", 2000],
+    ]
+  );
 });
 
 test("a reduction rounded to zero keeps exact RGBA and independent thread counts", () => {
@@ -367,6 +406,29 @@ test("removing Blanc favors winter white over brighter snow white by CIEDE2000",
   );
 });
 
+test("more source colors than slots can still fit without reduction", () => {
+  const source = stripedImage([
+    { rows: 35, color: [0, 0, 0] },
+    { rows: 35, color: [1, 1, 1] },
+    { rows: 30, color: [227, 29, 66] },
+  ]);
+  const progress: number[] = [];
+  const { colors } = processImage(source, 2, {}, (p) => progress.push(p));
+  assert.deepEqual(
+    colors.map(({ dmc, count }) => [dmc.number, count]),
+    [
+      ["310", 7000],
+      ["666", 3000],
+    ]
+  );
+  assert.ok(colors.every(({ dmc }) => DMC_COLORS.includes(dmc)));
+  assert.ok(progress.includes(58));
+  assert.deepEqual(
+    progress,
+    progress.toSorted((a, b) => a - b)
+  );
+});
+
 test("a limited palette preserves a small red accent alongside a blue field", () => {
   const source = stripedImage([
     { rows: 70, color: [0, 87, 255] },
@@ -433,10 +495,16 @@ test("reusing DMC assignments survives transfers, undo and changing cleanup", ()
     processImage(source, 3, {}, (p) => referenceProgress.push(p))
   );
   assert.deepEqual(progress, referenceProgress);
+  first.colors[0].count = 0;
+  first.availableThreads[0].count = 0;
+  first.pixelIndices.fill(255);
   structuredClone(first, {
     transfer: [first.pixelIndices.buffer, first.imageData.data.buffer],
   });
+  assert.deepEqual(match.finish(), processImage(source, 3));
   const excluded = match.finish({ colorFrequencies: { "310": 0 } });
+  const partial = { colorFrequencies: { "666": 50 } };
+  assert.deepEqual(match.finish(partial), processImage(source, 3, partial));
   const options = { minIslandSize: 1, colorFrequencies: { "666": 50 } };
   assert.deepEqual(match.finish(options), processImage(source, 3, options));
   assert.deepEqual(match.finish(), processImage(source, 3));

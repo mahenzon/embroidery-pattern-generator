@@ -225,6 +225,15 @@ function reduceThreads(
     }
   }
   if (!remaining.some(Boolean)) return false;
+  // Whole exclusions replace every stitch, so their order is irrelevant.
+  // Keep the identity mapping for fabric and reductions rounded to zero.
+  if (!partial) {
+    for (let i = 0; i < substitutes.length; i++) {
+      if (!remaining[i]) substitutes[i] = i;
+    }
+    for (let i = 0; i < cells.length; i++) cells[i] = substitutes[cells[i]];
+    return true;
+  }
   // Erode from existing boundaries instead of sprinkling isolated dots.
   let tail = 0;
   const queued = new Uint8Array(cells.length);
@@ -260,7 +269,7 @@ function reduceThreads(
     cells[i] = substitutes[color];
   }
   // Partial reductions can split a region or leave a few stray stitches.
-  if (partial) removeIslands(cells, width, minSize, queue);
+  removeIslands(cells, width, minSize, queue);
   return true;
 }
 
@@ -296,6 +305,19 @@ function matchPattern(
 
 type FinishOptions = Pick<ProcessOptions, "minIslandSize" | "colorFrequencies">;
 
+function cleanPattern(
+  cells: Uint8Array<ArrayBuffer>,
+  {
+    width,
+    queue,
+    palette,
+  }: Pick<ReturnType<typeof matchPattern>, "width" | "queue" | "palette">,
+  minSize: number
+) {
+  removeIslands(cells, width, minSize, queue);
+  return { minSize, cells, initial: countCells(cells, palette) };
+}
+
 function finishPattern(
   {
     width,
@@ -305,14 +327,13 @@ function finishPattern(
     cells,
     palette,
   }: ReturnType<typeof matchPattern>,
+  initial: PaletteColor[],
   options: FinishOptions,
   onProgress?: (percent: number) => void
 ): ProcessResult {
   const fabric = palette[0];
   const minSize = options.minIslandSize ?? 4;
-  removeIslands(cells, width, minSize, queue);
   onProgress?.(95);
-  const initial = countCells(cells, palette);
   const availableThreads = initial
     .filter((c) => c.dmc !== fabric)
     .map(({ dmc, count }) => ({ dmc, count }))
@@ -363,12 +384,17 @@ export function processImage(
   onProgress?: (percent: number) => void
 ): ProcessResult {
   const matched = matchPattern(imageData, numColors, options, onProgress);
-  return finishPattern(matched, options, onProgress);
+  const { initial } = cleanPattern(
+    matched.cells,
+    matched,
+    options.minIslandSize ?? 4
+  );
+  return finishPattern(matched, initial, options, onProgress);
 }
 
 // The worker can reuse DMC assignments across detail and frequency edits.
-// Copy only the byte indices before cleanup. Neither the mutated indices
-// nor the output bitmap may be retained after transfer to the main thread.
+// Retain just the latest cleaned grid. Frequency edits always start with a
+// private copy, so transfers and in-place substitutions leave both grids intact.
 export function preparePattern(
   imageData: ImageData,
   numColors: number,
@@ -382,12 +408,22 @@ export function preparePattern(
     onProgress
   );
   let bitmap: Uint8ClampedArray<ArrayBuffer> | undefined = data;
+  let cleaned: ReturnType<typeof cleanPattern> | undefined;
   return {
     finish(options: FinishOptions = {}, report?: (percent: number) => void) {
+      const minSize = options.minIslandSize ?? 4;
+      if (cleaned?.minSize !== minSize) {
+        cleaned = cleanPattern(
+          minSize <= 1 ? cells : cells.slice(),
+          grid,
+          minSize
+        );
+      }
       const pixels = bitmap ?? new Uint8ClampedArray(cells.length * 4);
       bitmap = undefined;
       return finishPattern(
-        { ...grid, data: pixels, cells: cells.slice() },
+        { ...grid, data: pixels, cells: cleaned.cells.slice() },
+        cleaned.initial.map((color) => ({ ...color })),
         options,
         report
       );

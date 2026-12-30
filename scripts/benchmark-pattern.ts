@@ -36,25 +36,37 @@ function image(
   return new ImageData(data, width, height);
 }
 
-function benchmark(name: string, run: () => ProcessResult | Uint8ClampedArray) {
+function outputDigest(
+  result: ProcessResult | Uint8ClampedArray,
+  events: number[] = []
+) {
+  const hash = createHash("sha256");
+  if (result instanceof Uint8ClampedArray) hash.update(result);
+  else {
+    hash.update(result.imageData.data);
+    hash.update(result.pixelIndices);
+    hash.update(
+      JSON.stringify([result.colors, result.availableThreads, events])
+    );
+  }
+  return hash.digest("hex");
+}
+
+function benchmark(
+  name: string,
+  run: () => ProcessResult | Uint8ClampedArray,
+  beforeEach?: () => void
+) {
   const times = [];
   let digest = "";
   for (let i = 0; i < 6; i++) {
+    beforeEach?.();
     progress.length = 0;
     const start = performance.now();
     const result = run();
     const elapsed = performance.now() - start;
     if (i > 0) times.push(elapsed);
-    const hash = createHash("sha256");
-    if (result instanceof Uint8ClampedArray) hash.update(result);
-    else {
-      hash.update(result.imageData.data);
-      hash.update(result.pixelIndices);
-      hash.update(
-        JSON.stringify([result.colors, result.availableThreads, progress])
-      );
-    }
-    const current = hash.digest("hex");
+    const current = outputDigest(result, progress);
     if (digest && current !== digest)
       throw new Error(name + " changed between runs");
     digest = current;
@@ -76,6 +88,21 @@ benchmark("Flat design 1200×900", () => processImage(flat, 12, {}, report));
 const specks = image(800, 600, (x, y) => colors[(x + y) % colors.length]);
 benchmark("Speck cleanup 800×600", () => processImage(specks, 12, {}, report));
 
+const small = image(72, 54, (x) => ((x >> 2) * 0x13579b) & 0xffffff);
+benchmark("Reduce 18 shades to 6 at 72×54", () =>
+  processImage(small, 6, {}, report)
+);
+const matchedFlat = preparePattern(flat, 12);
+const hideRed = { colorFrequencies: { "666": 0 } };
+const excluded = benchmark(
+  "Exclude a thread at 1200×900",
+  () => matchedFlat.finish(hideRed),
+  () => matchedFlat.finish()
+);
+if (excluded !== outputDigest(processImage(flat, 12, hideRed)))
+  throw new Error("Cached exclusion changed the generated pattern");
+benchmark("Fractional pixel art 120×90 → 1187×890", () => sample(1187, 890));
+
 let seed = 1349245;
 const photo = image(480, 360, (x, y) => {
   seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -90,5 +117,11 @@ const cleanup = { minIslandSize: 8 };
 const cold = benchmark("Detail edit without reuse", () =>
   processImage(photo, 24, cleanup)
 );
-const warm = benchmark("Detail edit with reuse", () => matched.finish(cleanup));
+// Reset to the default threshold outside the timer. This is a real change
+// of detail level, even when frequency edits reuse a cleaned stitch grid.
+const warm = benchmark(
+  "Detail edit with reuse",
+  () => matched.finish(cleanup),
+  () => matched.finish()
+);
 if (cold !== warm) throw new Error("Cached edit changed the generated pattern");

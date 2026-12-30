@@ -45,7 +45,13 @@ function hue(a: number, b: number) {
 // CIEDE2000 with standard viewing conditions (kL = kC = kH = 1).
 // Work in radians and keep the squared result for nearest-neighbor and
 // weighted palette error. See Sharma, Wu & Dalal, doi:10.1002/col.20070.
-export function deltaE2000Sq(x: LabColor, y: LabColor): number {
+// A nearest-neighbor search may pass its current best squared distance.
+// Return Infinity for proven losers, but always evaluate ties.
+export function deltaE2000Sq(
+  x: LabColor,
+  y: LabColor,
+  best = Infinity
+): number {
   const c1 = Math.sqrt(x.a * x.a + x.b * x.b);
   const c2 = Math.sqrt(y.a * y.a + y.b * y.b);
   const scale = 1 + 0.5 * (1 - chromaFactor((c1 + c2) / 2));
@@ -53,6 +59,13 @@ export function deltaE2000Sq(x: LabColor, y: LabColor): number {
     ay = scale * y.a;
   const cx = Math.sqrt(ax * ax + x.b * x.b);
   const cy = Math.sqrt(ay * ay + y.b * y.b);
+  const meanC = (cx + cy) / 2;
+  const l2 = ((x.l + y.l) / 2 - 50) ** 2;
+  const dl = (y.l - x.l) / (1 + (0.015 * l2) / Math.sqrt(20 + l2));
+  const dc = (cy - cx) / (1 + 0.045 * meanC);
+  // |rt| <= 2 sin(60°) = √3. Completing the square in dH gives a
+  // lower bound of dc²(1 - rt²/4) >= dc²/4 before any trigonometry.
+  if (dl * dl + 0.25 * dc * dc > best) return Infinity;
   const hx = hue(ax, x.b),
     hy = hue(ay, y.b);
   let dh = hy - hx;
@@ -65,16 +78,12 @@ export function deltaE2000Sq(x: LabColor, y: LabColor): number {
     dh += dh > 0 ? -TAU : TAU;
     meanHue += meanHue < Math.PI ? Math.PI : -Math.PI;
   }
-  const meanC = (cx + cy) / 2;
-  const l2 = ((x.l + y.l) / 2 - 50) ** 2;
   const t =
     1 -
     0.17 * Math.cos(meanHue - 30 * DEG) +
     0.24 * Math.cos(2 * meanHue) +
     0.32 * Math.cos(3 * meanHue + 6 * DEG) -
     0.2 * Math.cos(4 * meanHue - 63 * DEG);
-  const dl = (y.l - x.l) / (1 + (0.015 * l2) / Math.sqrt(20 + l2));
-  const dc = (cy - cx) / (1 + 0.045 * meanC);
   const dH =
     (2 * Math.sqrt(cx * cy) * Math.sin(dh / 2)) / (1 + 0.015 * meanC * t);
   const rotation = 60 * DEG * Math.exp(-(((meanHue / DEG - 275) / 25) ** 2));

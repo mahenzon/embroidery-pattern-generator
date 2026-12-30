@@ -17,6 +17,15 @@ test("sRGB uses D65 Lab including the near-black linear segment", () => {
   }
 });
 
+test("chroma alone can prune a losing swatch but never a tie", () => {
+  const neutral = { l: 50, a: 0, b: 0 };
+  const saturated = { l: 50, a: 0, b: -80 };
+  const distance = deltaE2000Sq(neutral, saturated);
+  assert.ok(Number.isFinite(distance) && distance > 1);
+  assert.equal(deltaE2000Sq(neutral, saturated, 1), Infinity);
+  assert.equal(deltaE2000Sq(neutral, saturated, distance), distance);
+});
+
 // Sharma, Wu and Dalal, The CIEDE2000 Color-Difference Formula (2005).
 // https://hajim.rochester.edu/ece/sites/gsharma/ciede2000/dataNprograms/ciede2000testdata.txt
 const referencePairs = [
@@ -62,6 +71,8 @@ test("all 34 published CIEDE2000 pairs match in both directions", () => {
     const x = { l: l1, a: a1, b: b1 },
       y = { l: l2, a: a2, b: b2 };
     assert.equal(deltaE2000Sq(x, x), 0);
+    const bound = deltaE2000Sq(x, y);
+    assert.equal(deltaE2000Sq(x, y, bound), bound);
     for (const d of [deltaE2000Sq(x, y), deltaE2000Sq(y, x)]) {
       assert.ok(
         Math.abs(Math.sqrt(d) - expected) < 0.00005,
