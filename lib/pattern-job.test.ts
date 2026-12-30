@@ -189,14 +189,18 @@ test("malformed worker replies retry once with the original sample", async (t) =
   ]) {
     events.length = 0;
     const completion = Promise.withResolvers<void>();
-    job.run(settings, {
-      ...observer,
-      complete: () => {
-        observer.complete();
-        completion.resolve();
-      },
-      fail: () => completion.reject(new Error("Retry failed")),
-    });
+    // Each malformed response must exercise a fresh match.
+    job.run(
+      { ...settings },
+      {
+        ...observer,
+        complete: () => {
+          observer.complete();
+          completion.resolve();
+        },
+        fail: () => completion.reject(new Error("Retry failed")),
+      }
+    );
     await flush();
     const worker = workers.at(-1)!;
     worker.reply(reply);
@@ -206,6 +210,31 @@ test("malformed worker replies retry once with the original sample", async (t) =
     await completion.promise;
     assert.deepEqual(events, ["done"]);
   }
+});
+
+test("history also reuses completed matches when worker delivery fails", async (t) => {
+  const { job, observer, events, workers, flush } = setup(t);
+  const completion = Promise.withResolvers<void>();
+  job.run(settings, {
+    ...observer,
+    complete: () => {
+      observer.complete();
+      completion.resolve();
+    },
+    fail: () => completion.reject(new Error("Fallback failed")),
+  });
+  await flush();
+  workers[0].dispatchEvent(new Event("messageerror"));
+  await completion.promise;
+  assert.ok(workers[0].stopped);
+  job.run({ ...settings, numColors: 6 }, observer);
+  await flush();
+  workers[1].reply(result);
+  job.run(settings, observer);
+  await flush();
+  assert.deepEqual(events, ["done", "done", "done"]);
+  assert.equal(workers.length, 2);
+  assert.equal(workers[1].messages.length, 1);
 });
 
 test("completed workers ignore duplicate replies, progress and errors", async (t) => {

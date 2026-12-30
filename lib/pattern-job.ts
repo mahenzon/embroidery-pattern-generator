@@ -82,11 +82,14 @@ export function createPatternJob(
       first = false;
       const image = await sample(width, height);
       if (cancelled) return;
+      function complete(result: ProcessResult) {
+        remember(settings, result);
+        observer.complete(result, image);
+      }
       if (cached) {
         // The worker still owns its last real match. A new edit after
         // undo must compare against that match, not this displayed one.
-        remember(settings, cached);
-        observer.complete(cached, image);
+        complete(cached);
         return;
       }
       // Discard the old match only once the next rematch actually starts.
@@ -111,10 +114,7 @@ export function createPatternJob(
         try {
           const { processImage } = await import("./color-processor");
           if (!cancelled)
-            observer.complete(
-              processImage(image, request.numColors, request.options),
-              image
-            );
+            complete(processImage(image, request.numColors, request.options));
         } catch {
           if (!cancelled) observer.fail();
         }
@@ -146,8 +146,7 @@ export function createPatternJob(
           stopWaiting();
           worker?.removeEventListener("messageerror", fallback);
           matched = settings;
-          remember(settings, data);
-          observer.complete(data, image);
+          complete(data);
         };
         worker.onerror = (event) => {
           event.preventDefault();
