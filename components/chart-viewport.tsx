@@ -11,7 +11,7 @@ import { chartOffset } from "@/lib/chart-inspection";
 import type { ProcessResult } from "@/lib/color-processor";
 import {
   canvasSymbolPainter,
-  drawThreadHighlight,
+  drawPatternPixels,
   symbolInk,
   visibleCells,
 } from "@/lib/pattern-rendering";
@@ -62,7 +62,7 @@ function Chart({
       imageData,
       highlight === null
         ? undefined
-        : (ctx) => drawThreadHighlight(ctx, pattern, highlight)
+        : (ctx) => drawPatternPixels(ctx, pattern, highlight)
     );
     if (!ready) {
       bitmap.width = 0;

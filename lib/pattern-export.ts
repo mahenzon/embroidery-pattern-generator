@@ -2,6 +2,7 @@ import type { PatternGrid } from "./color-processor";
 import { renderFile, type FileRequest } from "./export-file";
 import {
   canvasSymbolPainter,
+  drawPatternPixels,
   getRenderScale,
   chartTiles,
 } from "./pattern-rendering";
@@ -14,24 +15,6 @@ function context(canvas: HTMLCanvasElement, width: number, height: number) {
   return ctx;
 }
 
-function drawPixels(
-  ctx: CanvasRenderingContext2D,
-  { width, height, pixelIndices, colors }: PatternGrid
-) {
-  const imgData = ctx.createImageData(width, height);
-  const imgOut = imgData.data;
-  for (let i = 0; i < pixelIndices.length; i++) {
-    const ci = pixelIndices[i];
-    const c = colors[ci];
-    const pi = i * 4;
-    imgOut[pi] = c.dmc.r;
-    imgOut[pi + 1] = c.dmc.g;
-    imgOut[pi + 2] = c.dmc.b;
-    imgOut[pi + 3] = 255;
-  }
-  ctx.putImageData(imgData, 0, 0);
-}
-
 async function encodeCanvas(grid: PatternGrid, cellSizePx: number) {
   const { width, height, pixelIndices, colors } = grid;
   const canvasW = Math.max(1, Math.floor(width * cellSizePx));
@@ -40,11 +23,11 @@ async function encodeCanvas(grid: PatternGrid, cellSizePx: number) {
   try {
     const ctx = context(canvas, canvasW, canvasH);
     if (canvasW === width && canvasH === height) {
-      drawPixels(ctx, grid);
+      drawPatternPixels(ctx, grid);
     } else {
       const scratch = document.createElement("canvas");
       try {
-        drawPixels(context(scratch, width, height), grid);
+        drawPatternPixels(context(scratch, width, height), grid);
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(scratch, 0, 0, canvasW, canvasH);
       } finally {

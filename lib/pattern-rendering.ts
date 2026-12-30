@@ -4,19 +4,21 @@ import type { PaletteColor, PatternGrid } from "./color-processor";
 
 // Keep a faint silhouette for orientation. Index comparison distinguishes
 // unstitched fabric from a selected thread even when their RGB values match.
-export function drawThreadHighlight(
+export function drawPatternPixels(
   ctx: CanvasRenderingContext2D,
   { width, height, colors, pixelIndices }: PatternGrid,
-  selected: number
+  selected: number | null = null
 ) {
-  const light = symbolInk(colors[selected].dmc) === "#fff";
+  const light = selected !== null && symbolInk(colors[selected].dmc) === "#fff";
   const palette = new Uint32Array(colors.length);
   const rgba = new Uint8ClampedArray(palette.buffer);
   colors.forEach(({ dmc }, i) => {
     const { r, g, b, number } = dmc;
     const shade = number === "canvas" ? (light ? 255 : 22) : light ? 231 : 52;
     rgba.set(
-      i === selected ? [r, g, b, 255] : [shade, shade, shade, 255],
+      selected === null || i === selected
+        ? [r, g, b, 255]
+        : [shade, shade, shade, 255],
       i * 4
     );
   });
@@ -31,6 +33,8 @@ export function drawThreadHighlight(
       pixels[i] = palette[pixelIndices[start + i]];
     ctx.putImageData(band, 0, y);
   }
+  if (ctx.isContextLost?.())
+    throw new Error("Canvas lost while drawing stitches");
 }
 
 export function canvasSymbolPainter(

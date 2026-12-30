@@ -4,7 +4,7 @@ import { jsPDF } from "jspdf";
 import {
   chartTiles,
   chartSections,
-  drawThreadHighlight,
+  drawPatternPixels,
   formatTime,
   visibleCells,
   getRenderScale,
@@ -39,7 +39,7 @@ test("thread highlighting distinguishes identical fabric and thread RGB across r
       painted.push(...band.data.slice(0, (height - y) * width * 4));
     },
   } as CanvasRenderingContext2D;
-  drawThreadHighlight(ctx, { width, height, colors, pixelIndices }, 1);
+  drawPatternPixels(ctx, { width, height, colors, pixelIndices }, 1);
   for (let i = 0; i < painted.length; i += 12)
     assert.deepEqual(
       painted.slice(i, i + 12),
@@ -285,4 +285,42 @@ test("numbered PDF parts retain global coordinates but link to local pages", () 
     }))
   );
   assert.throws(() => chartSections(60, 80, 1, 2), RangeError);
+});
+
+test("full-color rasterization writes a tall chart in a bounded scratch buffer", () => {
+  const width = 1500,
+    height = 6000;
+  const colors = DMC_COLORS.slice(0, 3).map((dmc) => ({
+    dmc,
+    count: (width * height) / 3,
+  }));
+  const pixelIndices = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++)
+    pixelIndices.fill(y % 3, y * width, (y + 1) * width);
+  let rows = 0,
+    allocations = 0;
+  const ctx = {
+    createImageData(w: number, h: number) {
+      allocations++;
+      assert.equal(w, width);
+      assert.ok(h <= 128);
+      return { data: new Uint8ClampedArray(4 * w * h) };
+    },
+    putImageData(band: ImageData, x: number, y: number) {
+      assert.equal(x, 0);
+      assert.equal(y, rows);
+      const n = Math.min(height - y, band.data.length / 4 / width);
+      for (let row = 0; row < n; row++) {
+        const { r, g, b } = colors[rows++ % 3].dmc;
+        const offset = (row * width + width - 1) * 4;
+        assert.deepEqual(
+          [...band.data.subarray(offset, offset + 4)],
+          [r, g, b, 255]
+        );
+      }
+    },
+  } as CanvasRenderingContext2D;
+  drawPatternPixels(ctx, { width, height, colors, pixelIndices });
+  assert.equal(allocations, 1);
+  assert.equal(rows, height);
 });
