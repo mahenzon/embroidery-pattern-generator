@@ -65,7 +65,9 @@ more in uploads. You can change this in the advanced palette settings.
 
 JPEG, PNG and WebP files up to 20 MB are supported. HEIC requires a browser
 that can decode it. Originals over 2 MB stay in memory until you leave or
-reload the page. A crop keeps the original pixels and transparent areas stay
+reload the page. If a browser cannot copy a smaller image into the tab
+session, the editor can use the same in-memory path. Download the chart
+before reloading. A crop keeps the original pixels and transparent areas stay
 unstitched. The size slider uses larger steps at high widths. Type an exact
 width from 10 to 1500 stitches if needed. Tall crops can have a smaller
 maximum. Select any completed step to revisit it.
@@ -78,10 +80,14 @@ changing the crop, size, or color limit.
 
 Click or tap a cell in the preview to see its row, column and DMC code.
 With the chart focused, press Enter to select the center, use the arrows
-to move and press Escape to clear the selection.
+to move and press Escape to clear the selection. Use **+** and **−** to
+zoom, **0** to fit the chart, and drag to pan. Ctrl or Command with the
+mouse wheel zooms around the pointer or the selected stitch.
 
 Enable symbols in the preview to see the stitch grid. Large PNGs omit
 symbols when cells would be too small to read. For printing, choose PDF.
+The PDF writer runs in a worker when available. It embeds one indexed pixel
+per stitch in the overview and works even when the preview canvas is unavailable.
 The preview, PNG and PDF use the same set of 50 stitch symbols. PDF detail
 pages and the legend share vector shapes that stay sharp at any zoom.
 Black symbols on light backgrounds also work in grayscale. Use the overview
@@ -147,8 +153,22 @@ same build even when the development server's file watcher misses an edit.
 
 Run `npm test` and `npm run check` on the host. Run `npm run benchmark`
 on the same idle machine before and after changes to the image processor.
-The benchmark covers pixel art, flat fills, isolated stitches, a photo-like
-gradient and a repeated detail edit. Compare medians for the same workload.
+The benchmark covers pixel art, fractional resizing, flat fills, isolated
+stitches, palette reduction, thread exclusion, a photo-like gradient and a
+repeated detail edit. Compare medians and output hashes for the same workload.
+
+To run all browser checks against one compiled snapshot, keep the development
+server running at `http://localhost:8080` and run these commands on the host.
+
+```sh
+npm run build:offline
+npm run test:browser
+```
+
+The runner opens a temporary playwright-cli session, verifies the cached
+release, runs the offline test first and closes the session when finished.
+It uses npm to load the CLI. Set `PLAYWRIGHT_CLI` to an installed executable
+for an offline run. To run individual checks, use the commands below.
 
 With the app running, the browser tests check mobile layout, upload
 rejection, cropping, sizing, palette changes, zoom, reload and all four
@@ -238,9 +258,10 @@ to 4,096 average colors. Above 65,536 distinct colors, stitch assignment uses
 six bits per channel while preserving exact matches to selected swatches.
 Fabric removal and the minimum island size still apply independently.
 
-While the palette is open, the worker retains the matched grid. Changing
-the detail threshold or thread frequencies reuses those matches and starts
-from the original grid each time. Changing the thread limit or the available
+While the palette is open, the worker retains the matched grid and the most
+recent cleaned grid. Frequency edits reuse the latter at a cost of up to one
+extra byte per stitch. Changing the detail threshold starts from the original
+matched grid. Changing the thread limit or the available
 DMC catalog triggers a new match. Returning to the size or crop step
 releases the worker.
 

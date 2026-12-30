@@ -13,6 +13,7 @@
     "lint": "eslint .",
     "test:colors": "node --import tsx --test lib/color-distance.test.ts lib/color-processor.test.ts lib/dmc-catalog.test.ts",
     "test": "node --import tsx --test lib/*.test.ts",
+    "test:browser": "node scripts/test-browser.mjs",
     "benchmark": "node --import tsx scripts/benchmark-pattern.ts",
     "check:dmc": "node --import tsx scripts/check-dmc.ts",
     "check:backlog": "node --import tsx scripts/check-backlog.ts",

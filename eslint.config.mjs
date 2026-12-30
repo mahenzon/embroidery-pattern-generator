@@ -9,6 +9,8 @@ const eslintConfig = [
       "public/dev-sw.js",
       "public/offline-preview/**",
       ".pages-build/**",
+      ".playwright-cli/**",
+      ".playwright-mcp/**",
     ],
   },
   ...nextConfig,
