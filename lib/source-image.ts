@@ -143,22 +143,28 @@ export async function prepareSampler(
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) throw new Error("Canvas unavailable");
-    ctx.imageSmoothingEnabled = smooth;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(
-      image,
-      origin(area.x, area.width, image.naturalWidth),
-      origin(area.y, area.height, image.naturalHeight),
-      area.width,
-      area.height,
-      0,
-      0,
-      width,
-      height
-    );
-    return ctx.getImageData(0, 0, width, height);
+    try {
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) throw new Error("Canvas unavailable");
+      ctx.imageSmoothingEnabled = smooth;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(
+        image,
+        origin(area.x, area.width, image.naturalWidth),
+        origin(area.y, area.height, image.naturalHeight),
+        area.width,
+        area.height,
+        0,
+        0,
+        width,
+        height
+      );
+      return ctx.getImageData(0, 0, width, height);
+    } finally {
+      // getImageData owns a copy. Release the scratch surface immediately,
+      // including when the browser runs out of canvas memory.
+      canvas.width = 0;
+    }
   }
 
   // Inspect the crop before scaling to stitches. Bound the analysis bitmap

@@ -43,6 +43,7 @@ test("concurrent samples share a decode and a later sample can retry", async (t)
     }
   }
   let renders = 0;
+  const canvases: { width: number }[] = [];
   const context = {
     drawImage() {},
     getImageData(_x: number, _y: number, width: number, height: number) {
@@ -53,7 +54,13 @@ test("concurrent samples share a decode and a later sample can retry", async (t)
   for (const [name, value] of Object.entries({
     sessionStorage: { getItem: (key: string) => session.get(key) ?? null },
     Image: RetriableImage,
-    document: { createElement: () => ({ getContext: () => context }) },
+    document: {
+      createElement() {
+        const canvas = { width: 0, getContext: () => context };
+        canvases.push(canvas);
+        return canvas;
+      },
+    },
   })) {
     const previous = Object.getOwnPropertyDescriptor(globalThis, name);
     Object.defineProperty(globalThis, name, { configurable: true, value });
@@ -81,4 +88,5 @@ test("concurrent samples share a decode and a later sample can retry", async (t)
   assert.equal(attempts, 2);
   assert.notEqual(await readCrop()?.sample(100, 75), size);
   assert.equal(attempts, 3);
+  assert.ok(canvases.every((canvas) => canvas.width === 0));
 });
