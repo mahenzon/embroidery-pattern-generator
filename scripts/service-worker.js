@@ -42,10 +42,23 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-async function respond(request, key) {
+async function respond(request, key, url) {
   // A dev server still needs live navigation for hot reloading. Its production
   // snapshot is a fallback when the server stalls or the device goes offline.
-  if (preview && request.mode === "navigate") {
+  if (
+    preview &&
+    request.mode === "navigate" &&
+    url.searchParams.get("snapshot") !== "1"
+  ) {
+    // An explicit preview should stay on the same build when following a
+    // link between home and the editor, even with a stale VM file watcher.
+    if (
+      request.referrer.startsWith(scope) &&
+      new URL(request.referrer).searchParams.get("snapshot") === "1"
+    ) {
+      url.searchParams.set("snapshot", "1");
+      return Response.redirect(url, 307);
+    }
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 3500);
     try {
@@ -97,5 +110,5 @@ self.addEventListener("fetch", (event) => {
     path = resources.has(root + "upload/") ? root + "upload/" : root + "upload";
   }
   const key = resources.get(path);
-  if (key) event.respondWith(respond(request, key));
+  if (key) event.respondWith(respond(request, key, url));
 });

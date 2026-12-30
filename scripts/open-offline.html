@@ -46,7 +46,8 @@
           });
         }
         await navigator.serviceWorker.ready;
-        location.replace("/");
+        const snapshot = new URLSearchParams(location.search).get("snapshot");
+        location.replace(snapshot === "1" ? "/?snapshot=1" : "/");
       }
       function failed() {
         statusText.textContent =

@@ -130,6 +130,10 @@ alongside the development server, run `npm run build:offline` on the host
 and visit the [offline preview](http://localhost:8080/offline-preview/open.html).
 Rebuild that snapshot when changing the editor. The preview prefers live
 pages and falls back to the compiled site if development requests stall.
+To check the compiled pages while online, open the
+[production snapshot](http://localhost:8080/offline-preview/open.html?snapshot=1)
+in a fresh browser session. This keeps the home page and editor on the
+same build even when the development server's file watcher misses an edit.
 
 ## Checks
 
