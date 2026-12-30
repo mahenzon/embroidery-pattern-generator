@@ -119,13 +119,15 @@ export function PatternDownloads({
   }
 
   return (
-    <section className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
-      <h2 className="text-sm font-semibold">{t.download.title}</h2>
+    <section className="@container flex min-w-0 flex-col gap-3 rounded-2xl border bg-card p-4 shadow-xs">
+      <h2 className="font-serif text-xl leading-tight font-bold tracking-tight">
+        {t.download.title}
+      </h2>
       {parts > 1 && (
-        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium sm:flex-row sm:items-center sm:justify-between">
+        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium @[28rem]:flex-row @[28rem]:items-center @[28rem]:justify-between">
           {t.download.pdfPart}
           <select
-            className="min-h-11 w-full min-w-0 rounded-lg border border-input bg-card px-2 tabular-nums sm:w-auto"
+            className="min-h-11 w-full min-w-0 rounded-lg border border-input bg-card px-2 tabular-nums @[28rem]:w-auto"
             disabled={!!exporting}
             value={part}
             onChange={(e) => setPart(Number(e.target.value))}
@@ -150,7 +152,7 @@ export function PatternDownloads({
           </Button>
         </div>
       )}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 @[32rem]:grid-cols-4">
         {formats.map((format) => (
           <Button
             key={format}
@@ -160,7 +162,7 @@ export function PatternDownloads({
             aria-busy={exporting === format}
             aria-label={`${t.download.download} ${format}`}
             aria-describedby={`download-${format}`}
-            className="min-w-0 flex-col gap-0.5 px-1 py-2 whitespace-normal [overflow-wrap:anywhere]"
+            className="min-h-16 min-w-0 flex-col gap-1 px-1 py-2 whitespace-normal [overflow-wrap:anywhere] aria-busy:opacity-100"
             onClick={() => download(format)}
           >
             <span className="flex max-w-full flex-wrap items-center justify-center gap-1.5 font-semibold">
@@ -184,7 +186,7 @@ export function PatternDownloads({
           </Button>
         ))}
       </div>
-      <div className="space-y-1.5 text-xs leading-relaxed text-muted-foreground">
+      <div className="space-y-1.5 text-xs leading-relaxed text-pretty text-muted-foreground">
         <p>
           {t.download.pdf} {total > 1 && t.download.overlap(PDF_TILE.overlap)}
         </p>

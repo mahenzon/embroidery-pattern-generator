@@ -1,10 +1,11 @@
 "use client";
 
 import { toastMessage, useLanguage } from "./language";
+import { ArtworkFrame, EditorHeading, StepActions } from "./editor-layout";
 
 import { useEffect, useState } from "react";
 import Cropper, { type Area } from "react-easy-crop";
-import { ArrowLeft, Check, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
+import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import {
@@ -88,28 +89,17 @@ export function ImageCropper() {
 
   if (!src) return null;
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-3 sm:gap-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-xl font-bold tracking-tight sm:text-3xl">
-            {t.crop.title}
-          </h1>
-          <p
-            className="truncate text-sm text-muted-foreground"
-            title={name ?? undefined}
-          >
-            {name}
-          </p>
-        </div>
+    <div className="mx-auto flex max-w-3xl flex-col gap-3">
+      <EditorHeading title={t.crop.title} filename={name}>
         <Button variant="outline" size="sm" onClick={reset}>
           <RotateCcw data-icon="inline-start" />
           {t.crop.reset}
         </Button>
-      </div>
+      </EditorHeading>
       {src.startsWith("blob:") && (
         <p className="text-sm text-muted-foreground">{t.crop.large}</p>
       )}
-      <div className="pattern-linen relative h-[clamp(215px,39dvh,520px)] overflow-hidden rounded-2xl bg-muted focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 sm:h-[clamp(260px,44dvh,520px)]">
+      <ArtworkFrame crop>
         <Cropper
           image={src}
           crop={crop}
@@ -137,7 +127,7 @@ export function ImageCropper() {
           showGrid={zoom > 1 || preset !== "original"}
           zoomWithScroll={false}
         />
-      </div>
+      </ArtworkFrame>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground sm:text-sm">
         <p id="crop-help">{t.crop.help}</p>
         <p id="crop-size" className="font-medium tabular-nums text-foreground">
@@ -226,24 +216,12 @@ export function ImageCropper() {
           />
         </label>
       )}
-      <div className="grid grid-cols-2 gap-2 border-t pt-3 sm:flex sm:justify-between sm:pt-4">
-        <Button
-          variant="outline"
-          className="min-w-0 px-1 text-xs whitespace-normal min-[360px]:text-sm sm:px-4"
-          onClick={() => goToStep(demo ? "demo" : "upload")}
-        >
-          <ArrowLeft data-icon="inline-start" />
-          {demo ? t.crop.otherDemo : t.crop.otherImage}
-        </Button>
-        <Button
-          className="min-w-0 px-1 text-xs min-[360px]:text-sm sm:px-4"
-          disabled={!pixels}
-          onClick={apply}
-        >
-          <Check data-icon="inline-start" />
-          {t.crop.apply}
-        </Button>
-      </div>
+      <StepActions
+        cropSource={demo ? "demo" : "upload"}
+        disabled={!pixels}
+        onBack={() => goToStep(demo ? "demo" : "upload")}
+        onNext={apply}
+      />
     </div>
   );
 }

@@ -1,9 +1,15 @@
 "use client";
 
 import { useLanguage } from "./language";
+import {
+  ArtworkFrame,
+  EditorHeading,
+  PreviewSummary,
+  StepActions,
+} from "./editor-layout";
 
 import { useState, useRef, useEffect } from "react";
-import { ArrowRight, ArrowLeft, RotateCcw } from "lucide-react";
+import { Check, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -118,12 +124,10 @@ export function SizeConfig({ source }: { source: CropSource }) {
   if (!source) return null;
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-        {t.size.title}
-      </h1>
+      <EditorHeading title={t.size.title} />
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-20">
-          <div className="pattern-linen relative grid h-[clamp(170px,30dvh,300px)] place-items-center overflow-hidden rounded-xl border bg-muted p-3 lg:h-[420px]">
+          <ArtworkFrame>
             <canvas
               ref={preview}
               aria-label={t.size.preview}
@@ -163,11 +167,8 @@ export function SizeConfig({ source }: { source: CropSource }) {
                 </div>
               )
             )}
-          </div>
-          <div
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-3 py-3 text-sm tabular-nums sm:px-4 sm:text-base"
-            aria-live="polite"
-          >
+          </ArtworkFrame>
+          <PreviewSummary>
             <div>
               <p className="text-xs text-muted-foreground">
                 {t.size.dimensions}
@@ -184,9 +185,9 @@ export function SizeConfig({ source }: { source: CropSource }) {
                 {valid ? formatSize(width, height, canvasCount, locale) : "—"}
               </p>
             </div>
-          </div>
+          </PreviewSummary>
         </div>
-        <div className="flex min-w-0 flex-col gap-5 rounded-2xl border bg-card p-4 sm:p-6">
+        <div className="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-4 shadow-xs sm:p-5">
           <div>
             <div className="flex items-center justify-between gap-3">
               <label htmlFor="stitch-width" className="text-sm font-semibold">
@@ -228,7 +229,7 @@ export function SizeConfig({ source }: { source: CropSource }) {
                   );
                 }}
                 onChange={(event) => changeWidth(event.target.value)}
-                className="h-11 w-24 shrink-0 text-center text-lg font-bold tabular-nums"
+                className="h-11 w-20 shrink-0 text-center text-lg font-bold text-primary tabular-nums sm:w-24"
               />
             </div>
             {stops.length > 1 && (
@@ -317,7 +318,7 @@ export function SizeConfig({ source }: { source: CropSource }) {
                 <Button
                   key={count}
                   size="sm"
-                  className="min-w-0 px-1"
+                  className="min-w-0 px-1 tabular-nums aria-pressed:border-primary aria-pressed:font-bold"
                   aria-pressed={count === canvasCount}
                   variant={count === canvasCount ? "default" : "outline"}
                   onClick={() => setCanvasCount(count)}
@@ -339,28 +340,38 @@ export function SizeConfig({ source }: { source: CropSource }) {
                 <Button
                   key={c.label.en}
                   size="sm"
-                  className="min-w-0 justify-start gap-1 px-1.5 text-xs whitespace-normal min-[380px]:gap-2 min-[380px]:px-2 min-[380px]:text-sm"
+                  className="min-w-0 justify-start gap-1 px-1.5 text-left text-xs whitespace-normal aria-pressed:border-primary aria-pressed:bg-secondary aria-pressed:font-semibold aria-pressed:text-secondary-foreground max-[360px]:px-1 min-[380px]:gap-2 min-[380px]:px-2 min-[380px]:text-sm"
                   aria-pressed={c === canvasColor}
-                  variant={c === canvasColor ? "default" : "outline"}
+                  variant="outline"
                   onClick={() => setCanvasColor(c)}
                 >
                   <span
-                    className="size-4 shrink-0 rounded-full border border-black/15"
+                    aria-hidden
+                    className="grid size-6 shrink-0 place-items-center rounded-md border border-black/25 text-[#30211f] max-[360px]:size-[18px] sm:size-7"
                     style={{ backgroundColor: `rgb(${c.r},${c.g},${c.b})` }}
-                  />
-                  {c.label[locale]}
+                  >
+                    {c === canvasColor && (
+                      <Check
+                        className="size-4 max-[360px]:size-3.5"
+                        strokeWidth={3}
+                      />
+                    )}
+                  </span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    {c.label[locale]}
+                  </span>
                 </Button>
               ))}
             </div>
           </fieldset>
-          <label className="flex items-start gap-3">
+          <label className="flex min-h-11 cursor-pointer items-start gap-2.5">
             <input
               type="checkbox"
               role="switch"
               aria-label={t.size.stitchBackground}
               checked={embroiderCanvas}
               onChange={(e) => setEmbroiderCanvas(e.target.checked)}
-              className="mt-1 size-4 shrink-0 accent-primary"
+              className="mt-0.5 size-5 shrink-0 cursor-pointer accent-primary"
             />
             <span className="text-sm font-semibold">
               {t.size.stitchBackground}
@@ -369,16 +380,11 @@ export function SizeConfig({ source }: { source: CropSource }) {
               </span>
             </span>
           </label>
-          <div className="flex justify-between gap-3">
-            <Button variant="outline" onClick={() => navigate("crop")}>
-              <ArrowLeft data-icon="inline-start" />
-              {t.back}
-            </Button>
-            <Button disabled={!ready} onClick={() => navigate("colors")}>
-              {t.next}
-              <ArrowRight data-icon="inline-end" />
-            </Button>
-          </div>
+          <StepActions
+            disabled={!ready}
+            onBack={() => navigate("crop")}
+            onNext={() => navigate("colors")}
+          />
         </div>
       </div>
     </div>

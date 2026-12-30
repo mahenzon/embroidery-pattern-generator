@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ChartViewport } from "./chart-viewport";
+import { EditorHeading } from "./editor-layout";
 import { PatternDownloads } from "./pattern-downloads";
 import type { ProcessResult } from "@/lib/color-processor";
 import type { RGB } from "@/lib/fabric";
@@ -43,26 +44,44 @@ export function PatternPreview({
   const threads = colors.filter((c) => c.dmc.number !== "canvas");
   const stitches = threads.reduce((sum, c) => sum + c.count, 0);
 
+  function highlightThread(index: number) {
+    setHighlight(index === highlight ? null : index);
+    const panel = chart.current;
+    if (!panel) return;
+    const target = panel.querySelector<HTMLElement>(
+      '[role="region"], [role="alert"] button'
+    );
+    if (!target) return;
+    const { top, bottom } = target.getBoundingClientRect();
+    const root = panel.ownerDocument.documentElement;
+    const inset = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
+    // Keep keyboard navigation in a visible legend. When a stacked chart
+    // needs revealing, take focus along with it, including on preview failure.
+    if (top >= inset && bottom <= root.clientHeight) return;
+    panel.scrollIntoView({ block: "nearest" });
+    target.focus({ preventScroll: true });
+  }
+
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold tracking-tight min-[360px]:text-2xl sm:text-3xl">
-          {t.preview.title}
-        </h1>
+      <EditorHeading title={t.preview.title}>
         <Button variant="outline" size="sm" onClick={() => goToStep("colors")}>
           <ArrowLeft data-icon="inline-start" />
           {t.back}
         </Button>
-      </div>
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+      </EditorHeading>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-5">
+        <div
+          ref={chart}
+          className="min-w-0 lg:top-20 lg:[@media(min-height:43rem)]:sticky"
+        >
+          <ChartViewport
+            pattern={pattern}
+            highlight={highlight}
+            clearHighlight={() => setHighlight(null)}
+          />
+        </div>
         <div className="flex min-w-0 flex-col gap-4">
-          <div ref={chart}>
-            <ChartViewport
-              pattern={pattern}
-              highlight={highlight}
-              clearHighlight={() => setHighlight(null)}
-            />
-          </div>
           <PatternDownloads
             pattern={pattern}
             canvasCount={canvasCount}
@@ -75,10 +94,8 @@ export function PatternPreview({
               speedInput.current?.select();
             }}
           />
-        </div>
-        <div className="flex min-w-0 flex-col gap-4">
-          <section className="flex flex-col gap-3 rounded-xl border bg-card p-4 text-sm">
-            <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm tabular-nums sm:text-base">
+          <section className="flex flex-col gap-3 rounded-2xl border bg-card p-4 text-sm shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm tabular-nums sm:text-base lg:text-sm">
               <strong>
                 {width} × {height}
               </strong>
@@ -86,7 +103,7 @@ export function PatternPreview({
             </div>
             <div className="flex flex-wrap items-center justify-between gap-x-2 tabular-nums">
               <span>{t.preview.fabric(canvasCount)}</span>
-              <strong>{t.shortCount(stitches)}</strong>
+              <strong className="text-primary">{t.shortCount(stitches)}</strong>
             </div>
             <label className="flex items-center justify-between gap-2 border-t pt-3">
               {t.preview.speed}
@@ -97,7 +114,7 @@ export function PatternPreview({
                 max={500}
                 step={1}
                 inputMode="numeric"
-                className="h-11 w-24 shrink-0 text-center text-base tabular-nums"
+                className="h-11 w-20 shrink-0 text-center text-base font-semibold tabular-nums sm:w-24"
                 aria-invalid={!speedValid}
                 aria-describedby={speedValid ? undefined : "speed-error"}
                 value={speedText}
@@ -162,10 +179,7 @@ export function PatternPreview({
           <ThreadLegend
             colors={colors}
             highlight={highlight}
-            onChange={(index) => {
-              setHighlight(index === highlight ? null : index);
-              chart.current?.scrollIntoView({ block: "nearest" });
-            }}
+            onChange={highlightThread}
           />
         </div>
       </div>

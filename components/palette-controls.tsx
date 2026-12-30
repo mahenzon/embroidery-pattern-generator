@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@/lib/utils";
 import { useLanguage } from "./language";
 
 import { memo } from "react";
@@ -49,10 +50,10 @@ export const PaletteControls = memo(function PaletteControls({
   }
   return (
     <>
-      <label className="flex flex-col gap-2">
+      <label className="flex flex-col gap-1">
         <span className="flex items-center justify-between text-sm font-semibold">
           {t.palette.maximum}
-          <strong className="text-lg tabular-nums text-primary">
+          <strong className="min-w-12 rounded-lg bg-secondary px-2 py-1 text-center text-lg text-secondary-foreground tabular-nums">
             {numColors}
           </strong>
         </span>
@@ -65,25 +66,25 @@ export const PaletteControls = memo(function PaletteControls({
           onChange={(e) =>
             setSettings({ ...settings, numColors: Number(e.target.value) })
           }
-          className="h-6 w-full accent-primary"
+          className="h-10 w-full accent-primary"
         />
-        <span className="flex justify-between text-xs text-muted-foreground">
+        <span className="flex justify-between gap-2 text-xs text-muted-foreground [&>span:last-child]:text-right">
           <span>1 · {t.palette.simple}</span>
           <span>50 · {t.palette.shades}</span>
         </span>
       </label>
       <Accordion defaultValue={[]}>
         <AccordionItem value="advanced">
-          <AccordionTrigger className="items-center gap-2">
-            <Settings2 className="size-4" />
+          <AccordionTrigger className="items-center gap-2 font-semibold">
+            <Settings2 className="size-4 shrink-0" />
             {t.palette.advanced}
           </AccordionTrigger>
           <AccordionContent>
             <div className="flex flex-col gap-3 px-1 pt-2">
-              <label className="flex items-start gap-2">
+              <label className="flex min-h-11 cursor-pointer items-start gap-2.5">
                 <input
                   type="checkbox"
-                  className="mt-1 size-4 shrink-0 accent-primary"
+                  className="mt-0.5 size-5 shrink-0 cursor-pointer accent-primary"
                   checked={standardOnly}
                   onChange={(e) =>
                     setSettings({
@@ -120,7 +121,7 @@ export const PaletteControls = memo(function PaletteControls({
                       detailThreshold: Number(e.target.value),
                     })
                   }
-                  className="h-6 w-full accent-primary"
+                  className="h-10 w-full accent-primary"
                 />
                 <span className="text-xs text-muted-foreground">
                   {detailThreshold === 1
@@ -138,13 +139,13 @@ export const PaletteControls = memo(function PaletteControls({
                       {t.palette.help}
                     </p>
                   </div>
-                  <div className="max-h-[13.75rem] overflow-y-auto overscroll-contain px-1 [scrollbar-width:thin] [scrollbar-color:var(--input)_transparent]">
+                  <div className="max-h-60 divide-y overflow-y-auto overscroll-contain px-1 tabular-nums [scrollbar-width:thin] [scrollbar-color:var(--input)_transparent]">
                     {threads.map(({ dmc }) => {
                       if (rematching)
                         return (
                           <div
                             key={dmc.number}
-                            className="flex h-11 items-center"
+                            className="flex h-12 items-center"
                           >
                             <Skeleton className="h-7 w-full" />
                           </div>
@@ -153,15 +154,22 @@ export const PaletteControls = memo(function PaletteControls({
                       return (
                         <div
                           key={dmc.number}
-                          className="flex min-h-11 items-center gap-1 text-xs min-[380px]:gap-2"
+                          className="flex min-h-12 items-center gap-1 text-xs min-[380px]:gap-2"
                         >
                           <span
-                            className="size-5 shrink-0 rounded border"
+                            className="size-6 shrink-0 rounded-md border border-black/15"
                             style={{
                               backgroundColor: `rgb(${dmc.r},${dmc.g},${dmc.b})`,
                             }}
                           />
-                          <strong className="min-w-9" title={dmc.name}>
+                          <strong
+                            className={cn(
+                              "min-w-9",
+                              !freq &&
+                                "text-muted-foreground line-through decoration-2"
+                            )}
+                            title={dmc.name}
+                          >
                             {dmc.number}
                           </strong>
                           <input
@@ -176,13 +184,23 @@ export const PaletteControls = memo(function PaletteControls({
                             onChange={(e) =>
                               setFrequency(dmc.number, Number(e.target.value))
                             }
-                            className="h-8 min-w-0 flex-1 accent-primary"
+                            className="h-11 min-w-0 flex-1 accent-primary"
                           />
-                          <span className="w-10 text-right tabular-nums">
+                          <span
+                            className={cn(
+                              "w-10 text-right",
+                              freq !== 100 && "font-semibold text-primary"
+                            )}
+                          >
                             {freq}%
                           </span>
                           <Button
-                            variant="ghost"
+                            variant={freq ? "ghost" : "outline"}
+                            className={
+                              freq
+                                ? undefined
+                                : "border-primary bg-secondary text-secondary-foreground"
+                            }
                             size="icon-sm"
                             aria-label={`${freq ? t.palette.remove : t.palette.add} DMC ${dmc.number}`}
                             title={

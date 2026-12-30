@@ -30,8 +30,14 @@ async (page) => {
   const full = await bitmap();
   const original = await position();
   const file = await png();
-  await thread.click();
+  await thread.scrollIntoViewIfNeeded();
+  await thread.press("Enter");
   await button("Show all").waitFor();
+  if (!await view.evaluate(el => el === document.activeElement))
+    throw new Error("Keyboard focus stayed on the offscreen thread list");
+  await page.keyboard.press("ArrowRight");
+  await page.getByText(/^Row \d+ · Column \d+$/).waitFor();
+  await page.keyboard.press("Escape");
   const highlight = await bitmap();
   if (highlight === full || await thread.getAttribute("aria-pressed") !== "true")
     throw new Error("Thread did not highlight");

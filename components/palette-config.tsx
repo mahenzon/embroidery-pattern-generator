@@ -1,6 +1,12 @@
 "use client";
 
 import { useLanguage } from "./language";
+import {
+  ArtworkFrame,
+  EditorHeading,
+  PreviewSummary,
+  StepActions,
+} from "./editor-layout";
 import { formatGrid } from "@/lib/i18n/locale";
 
 import { memo, useEffect } from "react";
@@ -8,8 +14,6 @@ import { usePaletteHistory } from "./use-palette-history";
 import dynamic from "next/dynamic";
 import { Progress } from "@base-ui/react/progress";
 import {
-  ArrowLeft,
-  ArrowRight,
   Loader2,
   Palette,
   RotateCcw,
@@ -147,11 +151,8 @@ export function PaletteConfig({
     );
   return (
     <div className="flex flex-col gap-5" {...interactions}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-          {t.palette.title}
-        </h1>
-        <div className="flex flex-wrap items-center gap-1">
+      <EditorHeading title={t.palette.title}>
+        <div className="flex flex-wrap items-center gap-1.5">
           <Button
             size="icon-sm"
             variant="outline"
@@ -185,10 +186,10 @@ export function PaletteConfig({
             {t.palette.compare}
           </Button>
         </div>
-      </div>
+      </EditorHeading>
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-20">
-          <div className="pattern-linen relative grid h-[clamp(200px,35dvh,350px)] place-items-center overflow-hidden rounded-xl border bg-muted p-3 lg:h-[460px]">
+          <ArtworkFrame>
             {bitmap ? (
               <CanvasPreview>
                 {(unavailable) => (
@@ -215,14 +216,13 @@ export function PaletteConfig({
                 </Button>
               </div>
             )}
-          </div>
-          <div
-            className="flex flex-wrap justify-between gap-2 text-sm tabular-nums"
-            aria-live="polite"
-          >
+          </ArtworkFrame>
+          <PreviewSummary>
             <span>{formatGrid(size.width, size.height, "cells", locale)}</span>
-            {canPreview && <strong>{t.stitches(stitches)}</strong>}
-          </div>
+            {canPreview && (
+              <strong className="text-primary">{t.stitches(stitches)}</strong>
+            )}
+          </PreviewSummary>
           {!failed && !busy && !stitches && (
             <div
               role="status"
@@ -264,7 +264,7 @@ export function PaletteConfig({
             </div>
           )}
         </div>
-        <div className="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-4 sm:p-6">
+        <div className="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-4 shadow-xs sm:p-5">
           <PaletteControls
             settings={settings}
             setSettings={setSettings}
@@ -273,16 +273,11 @@ export function PaletteConfig({
             rematching={rematching}
             showRestore={!!stitches}
           />
-          <div className="flex justify-between gap-2">
-            <Button variant="outline" onClick={() => navigate("size")}>
-              <ArrowLeft data-icon="inline-start" />
-              {t.back}
-            </Button>
-            <Button disabled={!canPreview} onClick={() => navigate("preview")}>
-              {t.next}
-              <ArrowRight data-icon="inline-end" />
-            </Button>
-          </div>
+          <StepActions
+            disabled={!canPreview}
+            onBack={() => navigate("size")}
+            onNext={() => navigate("preview")}
+          />
           {pattern && !rematching && stitches > 0 && (
             <PaletteThreads colors={pattern.colors} busy={busy} />
           )}
@@ -319,7 +314,9 @@ const PaletteThreads = memo(function PaletteThreads({
             <div className="min-w-0 flex-1 text-xs">
               <div className="flex flex-wrap items-baseline justify-between gap-x-1 pr-1 tabular-nums">
                 <strong className="text-sm">{dmc.number}</strong>
-                <span>{t.shortCount(count)}</span>
+                <span className="font-medium text-primary">
+                  {t.shortCount(count)}
+                </span>
               </div>
               <div
                 className="truncate text-muted-foreground"

@@ -18,8 +18,11 @@ export function ThreadLegend({
   const { t } = useLanguage();
   const symbols = getPatternSymbols(colors);
   return (
-    <section className="rounded-xl border bg-card p-4">
-      <h2 id="preview-threads" className="text-sm font-semibold">
+    <section className="rounded-2xl border bg-card p-4 shadow-xs">
+      <h2
+        id="preview-threads"
+        className="font-serif text-xl leading-tight font-bold tracking-tight"
+      >
         {t.preview.threads} ({symbols.filter(Boolean).length})
       </h2>
       <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -27,7 +30,7 @@ export function ThreadLegend({
       </p>
       <ul
         aria-labelledby="preview-threads"
-        className="-mx-1.5 mt-2 max-h-80 overflow-y-auto"
+        className="-mx-1.5 mt-2 max-h-80 space-y-0.5 overflow-y-auto [scrollbar-width:thin]"
       >
         {colors.map(({ dmc, count }, i) => {
           const mark = symbols[i];
