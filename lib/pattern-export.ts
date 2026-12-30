@@ -6,7 +6,7 @@ import {
   canvasSymbolPainter,
   getRenderScale,
   formatTime,
-  chartTiles,
+  chartSections,
   PDF_TILE,
 } from "./pattern-rendering";
 import { createPdfSymbols } from "./pdf-symbols";
@@ -238,9 +238,17 @@ export async function exportPDF(
   speed: number,
   totalStitches: number,
   firstTile = 0,
-  endTile = chartTiles(previewData.width, previewData.height).total
+  endTile?: number
 ): Promise<void> {
-  const { width, height, colors } = previewData;
+  const { width, height } = previewData;
+  const { sections, total: totalTiles } = chartSections(
+    width,
+    height,
+    firstTile,
+    endTile
+  );
+  const lastTile = endTile ?? totalTiles;
+  const partial = firstTile > 0 || lastTile < totalTiles;
 
   const { default: PDF } = await import("jspdf");
   const doc = new PDF({
@@ -259,11 +267,7 @@ export async function exportPDF(
   const margin = 10;
   const usableW = pageW - margin * 2;
 
-  const { symbols, drawTile, drawLegendSymbol } = createPdfSymbols(
-    doc,
-    previewData
-  );
-  const totalColors = symbols.filter(Boolean).length;
+  const marks = createPdfSymbols(doc, previewData);
 
   // Overview page: keep the whole pattern visible before the detailed pages.
   const overviewTop = 25;
@@ -284,10 +288,16 @@ export async function exportPDF(
   doc.setFont("NotoSans", "normal");
   doc.setFontSize(8);
   doc.setTextColor(100, 80, 60);
-  doc.text(
-    `${width}\u00D7${height} крестиков \u00B7 подробные фрагменты на следующих страницах`,
-    margin,
-    margin + 10
+  const caption = partial
+    ? `В этом файле фрагменты ${firstTile + 1}–${lastTile} из ${totalTiles}`
+    : "Нажмите на участок схемы, чтобы открыть его крупно";
+  doc.text(`${width} × ${height} клеток · ${caption}`, margin, margin + 10);
+  pageLink(
+    doc,
+    "Нитки и символы",
+    pageW - margin,
+    margin + 4,
+    sections.length + 2
   );
 
   const overview = await encodeCanvas(
@@ -303,7 +313,8 @@ export async function exportPDF(
     overviewMmW,
     overviewMmH
   );
-  if (overviewCellMm >= 1)
+  // Fine grid lines obscure the original thread colors on a dense overview.
+  if (overviewCellMm >= 2)
     drawVectorGrid(
       doc,
       width,
@@ -316,101 +327,137 @@ export async function exportPDF(
       0
     );
 
+  for (const { linkX, linkY, endX, endY, pageNumber } of sections) {
+    doc.link(
+      overviewX + linkX * overviewCellMm,
+      overviewY + linkY * overviewCellMm,
+      (endX - linkX) * overviewCellMm,
+      (endY - linkY) * overviewCellMm,
+      { pageNumber }
+    );
+  }
+
   // Detailed pages follow established printed-chart conventions: repeated
   // edge cells, global coordinates and stronger lines every ten stitches.
   const { width: tileWidth, height: tileHeight, overlap } = PDF_TILE;
-  const {
-    columns: columnStarts,
-    rows: rowStarts,
-    total: totalTiles,
-  } = chartTiles(width, height);
   const tileGridX = margin + 8;
   const tileGridY = 24;
   const tileMaxW = pageW - tileGridX - margin;
   const tileMaxH = pageH - tileGridY - 19;
   const tileCellMm = Math.min(tileMaxW / tileWidth, tileMaxH / tileHeight);
 
-  let tileNumber = 0;
-  for (let row = 0; row < rowStarts.length; row++) {
-    for (let col = 0; col < columnStarts.length; col++) {
-      tileNumber += 1;
-      if (tileNumber <= firstTile || tileNumber > endTile) continue;
-      if (tileNumber % 4 === 0)
-        await new Promise<void>((resolve) => setTimeout(resolve, 0));
-      doc.addPage();
+  for (const { tileNumber, row, col, startX, startY, endX, endY } of sections) {
+    if (tileNumber % 4 === 0)
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    doc.addPage();
 
-      const startX = columnStarts[col];
-      const startY = rowStarts[row];
-      const endX = Math.min(startX + tileWidth, width);
-      const endY = Math.min(startY + tileHeight, height);
-      const actualW = endX - startX;
-      const actualH = endY - startY;
+    const actualW = endX - startX;
+    const actualH = endY - startY;
 
-      const actualMmW = actualW * tileCellMm;
-      const actualMmH = actualH * tileCellMm;
+    const actualMmW = actualW * tileCellMm;
+    const actualMmH = actualH * tileCellMm;
 
-      doc.setFont("NotoSans", "bold");
-      doc.setFontSize(11);
-      doc.setTextColor(60, 40, 30);
-      doc.text(`Фрагмент ${tileNumber} из ${totalTiles}`, margin, margin + 3);
-      doc.setFont("NotoSans", "normal");
-      doc.setFontSize(7);
-      doc.setTextColor(110, 90, 75);
-      doc.text(
-        `Строки ${startY + 1}-${endY} \u00B7 столбцы ${startX + 1}-${endX}`,
-        pageW - margin,
-        margin + 3,
-        { align: "right" }
-      );
+    doc.setFont("NotoSans", "bold");
+    doc.setFontSize(11);
+    doc.setTextColor(60, 40, 30);
+    doc.text(`Фрагмент ${tileNumber} из ${totalTiles}`, margin, margin + 3);
+    doc.setFont("NotoSans", "normal");
+    doc.setFontSize(7);
+    doc.setTextColor(110, 90, 75);
+    doc.text(
+      `Строки ${startY + 1}-${endY} \u00B7 столбцы ${startX + 1}-${endX}`,
+      pageW - margin,
+      margin + 3,
+      { align: "right" }
+    );
 
-      drawTile(
-        startX,
-        startY,
-        actualW,
-        actualH,
-        tileGridX,
-        tileGridY,
-        tileCellMm
-      );
-      drawVectorGrid(
-        doc,
-        actualW,
-        actualH,
-        tileGridX,
-        tileGridY,
-        actualMmW,
-        actualMmH,
-        startX,
-        startY
-      );
+    marks.drawTile(
+      startX,
+      startY,
+      actualW,
+      actualH,
+      tileGridX,
+      tileGridY,
+      tileCellMm
+    );
+    drawVectorGrid(
+      doc,
+      actualW,
+      actualH,
+      tileGridX,
+      tileGridY,
+      actualMmW,
+      actualMmH,
+      startX,
+      startY
+    );
 
-      doc.setDrawColor(105, 90, 75);
-      doc.setLineWidth(0.35);
-      doc.setLineDashPattern([1.2, 0.8], 0);
-      if (col > 0 && actualW > overlap) {
-        const overlapX = tileGridX + overlap * tileCellMm;
-        doc.line(overlapX, tileGridY, overlapX, tileGridY + actualMmH);
-      }
-      if (row > 0 && actualH > overlap) {
-        const overlapY = tileGridY + overlap * tileCellMm;
-        doc.line(tileGridX, overlapY, tileGridX + actualMmW, overlapY);
-      }
-      doc.setLineDashPattern([], 0);
-
-      doc.setFontSize(7);
-      doc.setTextColor(100, 80, 60);
-      const footer =
-        row > 0 || col > 0
-          ? `Серая зона - нахлёст ${overlap} клеток, не вышивайте её повторно`
-          : "Жирные линии и координаты отмечают каждый 10-й крестик";
-      doc.text(footer, margin, pageH - 8);
-      doc.text(`Лист ${row + 1}.${col + 1}`, pageW - margin, pageH - 8, {
-        align: "right",
-      });
+    doc.setDrawColor(105, 90, 75);
+    doc.setLineWidth(0.35);
+    doc.setLineDashPattern([1.2, 0.8], 0);
+    if (col > 0 && actualW > overlap) {
+      const overlapX = tileGridX + overlap * tileCellMm;
+      doc.line(overlapX, tileGridY, overlapX, tileGridY + actualMmH);
     }
+    if (row > 0 && actualH > overlap) {
+      const overlapY = tileGridY + overlap * tileCellMm;
+      doc.line(tileGridX, overlapY, tileGridX + actualMmW, overlapY);
+    }
+    doc.setLineDashPattern([], 0);
+
+    doc.setFontSize(7);
+    doc.setTextColor(100, 80, 60);
+    const footer =
+      row > 0 || col > 0
+        ? `Серая зона - нахлёст ${overlap} клеток, не вышивайте её повторно`
+        : "Жирные линии и координаты отмечают каждый 10-й крестик";
+    doc.text(footer, margin, pageH - 8);
+    doc.text(`Лист ${row + 1}.${col + 1}`, pageW - margin, pageH - 8, {
+      align: "right",
+    });
+    pageLink(doc, "К обзору", pageW / 2 + 19, margin + 3, 1);
   }
 
+  drawLegend(doc, previewData, marks, speed, totalStitches);
+  const filename = partial
+    ? `patterncraft-schema-${firstTile + 1}-${lastTile}.pdf`
+    : "patterncraft-schema.pdf";
+  downloadBlob(doc.output("blob"), filename);
+}
+
+function pageLink(
+  doc: jsPDF,
+  label: string,
+  right: number,
+  y: number,
+  pageNumber: number
+) {
+  doc.setFont("NotoSans", "normal");
+  doc.setTextColor(160, 58, 35);
+  doc.setFontSize(9);
+  const x = right - doc.getTextWidth(label);
+  doc.text(label, x, y);
+  doc.setDrawColor(160, 58, 35);
+  doc.setLineWidth(0.15);
+  doc.line(x, y + 0.75, right, y + 0.75);
+  doc.link(x - 1, y - 4, right - x + 2, 6, { pageNumber });
+}
+
+function drawLegend(
+  doc: jsPDF,
+  previewData: PatternGrid & { canvasCount: number },
+  { symbols, drawLegendSymbol }: ReturnType<typeof createPdfSymbols>,
+  speed: number,
+  totalStitches: number
+) {
+  const { width, height, colors } = previewData;
+  const totalColors = symbols.filter(Boolean).length;
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const margin = 10;
   doc.addPage();
+  pageLink(doc, "К обзору", pageW - margin, margin + 5, 1);
+  doc.setTextColor(60, 40, 30);
   let yPos = margin + 5;
 
   doc.setFontSize(16);
@@ -511,6 +558,7 @@ export async function exportPDF(
     if (yPos + rowH > pageH - margin) {
       drawLegendBorders();
       doc.addPage();
+      pageLink(doc, "К обзору", pageW - margin, margin, 1);
       yPos = margin + 5;
       drawLegendHeader();
     }
@@ -582,9 +630,4 @@ export async function exportPDF(
     margin,
     pageH - 5
   );
-  const filename =
-    firstTile === 0 && endTile === totalTiles
-      ? "patterncraft-schema.pdf"
-      : `patterncraft-schema-${firstTile + 1}-${endTile}.pdf`;
-  downloadBlob(doc.output("blob"), filename);
 }

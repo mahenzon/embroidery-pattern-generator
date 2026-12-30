@@ -94,3 +94,45 @@ export function chartTiles(width: number, height: number) {
   const rows = tileStarts(height, PDF_TILE.height);
   return { columns, rows, total: columns.length * rows.length };
 }
+
+// The print grid includes an overlap. On the overview each stitch links
+// to the first section where it appears, never to the repeated grey strip.
+export function chartSections(
+  width: number,
+  height: number,
+  first = 0,
+  end?: number
+) {
+  const { columns, rows, total } = chartTiles(width, height);
+  const limit = end ?? total;
+  if (
+    !Number.isInteger(first) ||
+    !Number.isInteger(limit) ||
+    first < 0 ||
+    first >= limit ||
+    limit > total
+  )
+    throw new RangeError("Invalid PDF section range");
+  const sections = Array.from({ length: limit - first }, (_, index) => {
+    const number = first + index;
+    const row = Math.floor(number / columns.length);
+    const col = number % columns.length;
+    const startX = columns[col];
+    const startY = rows[row];
+    const endX = Math.min(startX + PDF_TILE.width, width);
+    const endY = Math.min(startY + PDF_TILE.height, height);
+    return {
+      tileNumber: number + 1,
+      pageNumber: index + 2,
+      row,
+      col,
+      startX,
+      startY,
+      endX,
+      endY,
+      linkX: startX + (col ? PDF_TILE.overlap : 0),
+      linkY: startY + (row ? PDF_TILE.overlap : 0),
+    };
+  });
+  return { sections, total };
+}

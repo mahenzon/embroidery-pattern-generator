@@ -81,10 +81,13 @@ The preview, PNG and PDF use the same set of 50 stitch symbols. PDF detail
 pages and the legend share vector shapes that stay sharp at any zoom.
 Black symbols on light backgrounds also work in grayscale. Use the overview
 and legend swatches to check the full thread colors.
+Select a region on the PDF overview to jump to its detail page. **Нитки и
+символы** opens the legend and **К обзору** returns to the full design.
 
 Charts with more than 50 detail sections can be downloaded in numbered parts,
 each with its own overview and full legend. Adjacent sections overlap by
-10 stitches. Count the shaded strip only once.
+10 stitches. Count the shaded strip only once. Each file links to the
+sections included in that part.
 
 ## Stitching apps
 

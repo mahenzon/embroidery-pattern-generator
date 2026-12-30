@@ -3,6 +3,7 @@ import test from "node:test";
 import { jsPDF } from "jspdf";
 import {
   chartTiles,
+  chartSections,
   formatTime,
   visibleCells,
   getRenderScale,
@@ -218,4 +219,32 @@ test("PDF tiles cover the grid with ten repeated edge cells", () => {
     total: 4,
   });
   assert.equal(chartTiles(110, 150).total, 4);
+});
+
+test("PDF overview links cover every stitch once, even at narrow overlap edges", () => {
+  const { sections, total } = chartSections(111, 81);
+  assert.equal(total, 6);
+  const hits = new Uint8Array(111 * 81);
+  for (const { pageNumber, tileNumber, linkX, linkY, endX, endY } of sections) {
+    assert.equal(pageNumber, tileNumber + 1);
+    for (let y = linkY; y < endY; y++)
+      for (let x = linkX; x < endX; x++) hits[y * 111 + x]++;
+  }
+  assert.ok(hits.every((count) => count === 1));
+  assert.equal(sections.at(-1)?.linkX, 110);
+  assert.equal(sections.at(-1)?.linkY, 80);
+});
+
+test("numbered PDF parts retain global coordinates but link to local pages", () => {
+  const whole = chartSections(500, 500);
+  const part = chartSections(500, 500, 50, 53);
+  assert.equal(part.total, whole.total);
+  assert.deepEqual(
+    part.sections,
+    whole.sections.slice(50, 53).map((section, index) => ({
+      ...section,
+      pageNumber: index + 2,
+    }))
+  );
+  assert.throws(() => chartSections(60, 80, 1, 2), RangeError);
 });
