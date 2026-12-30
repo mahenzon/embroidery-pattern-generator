@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { inflateSync } from "node:zlib";
 import { DMC_COLORS } from "./dmc-colors";
 import { buildChartFile, exportPNG } from "./pattern-export";
 
@@ -101,5 +102,57 @@ test("failed PNG encoding releases both scaled and native-size canvases", async 
     assert.equal(encodedWidth, expectedWidth);
     assert.equal(canvases.length, canvasCount);
     assert.ok(canvases.every((canvas) => canvas.width === 0));
+  }
+});
+
+test("PDF overviews preserve every indexed stitch without a browser canvas", async () => {
+  // Taller than the raster export limit. The overview in the last part
+  // must still include the first row and all the intervening sections.
+  const width = 3;
+  const height = 6000;
+  const pixels = Uint8Array.from(
+    { length: width * height },
+    (_, i) => (i * 3 + Math.floor(i / width)) % 5
+  );
+  const colors = DMC_COLORS.slice(0, 5).map((dmc) => ({
+    dmc,
+    count: pixels.length / 5,
+  }));
+  const file = await buildChartFile({
+    format: "PDF",
+    source: { width, height, canvasCount: 14, pixelIndices: pixels, colors },
+    speed: 80,
+    totalStitches: pixels.length,
+    firstTile: 85,
+    endTile: 86,
+  });
+  assert.ok(file);
+  const pdf = Buffer.from(await file.arrayBuffer()).toString("latin1");
+  const image = pdf.slice(pdf.indexOf("/Subtype /Image"));
+  assert.match(image, /\/Width 3\s+\/Height 6000/);
+  const palette = image.match(/\/Indexed \/DeviceRGB 4 (\d+) 0 R/);
+  assert.ok(palette);
+  const paletteStream =
+    pdf.indexOf("stream\n", pdf.indexOf("\n" + palette[1] + " 0 obj\n")) + 7;
+  assert.deepEqual(
+    Buffer.from(pdf.slice(paletteStream, paletteStream + 15), "latin1"),
+    Buffer.from(colors.flatMap(({ dmc }) => [dmc.r, dmc.g, dmc.b]))
+  );
+  // Undo the PDF stream's PNG Sub filter to compare the actual image data.
+  assert.match(image, /\/Predictor 11 /);
+  const packed = image.slice(
+    image.indexOf("stream\n") + 7,
+    image.indexOf("\nendstream")
+  );
+  const rows = inflateSync(Buffer.from(packed, "latin1"));
+  assert.equal(rows.length, (width + 1) * height);
+  for (let y = 0; y < height; y++) {
+    const row = y * (width + 1);
+    assert.equal(rows[row], 1);
+    let sample = 0;
+    for (let x = 0; x < width; x++) {
+      sample = (sample + rows[row + x + 1]) & 255;
+      assert.equal(sample, pixels[y * width + x]);
+    }
   }
 });

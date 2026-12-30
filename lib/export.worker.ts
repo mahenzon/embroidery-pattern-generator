@@ -1,8 +1,8 @@
-import { exportChart, type ExportRequest } from "./export";
+import { renderFile, type FileRequest } from "./export-file";
 
 self.addEventListener("messageerror", () => self.postMessage("retry"));
-self.onmessage = async ({ data }: MessageEvent<ExportRequest>) => {
-  const blob = await exportChart(data).catch(() => null);
+self.onmessage = async ({ data }: MessageEvent<FileRequest>) => {
+  const blob = await renderFile(data).catch(() => null);
   try {
     // A conversion failure (null) won't improve by repeating it locally.
     self.postMessage(blob);

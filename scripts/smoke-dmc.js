@@ -5,7 +5,9 @@ async (page) => {
   const thread = (code) => page.getByRole("slider", { name: "Частота цвета DMC " + code, exact: true });
   const standard = page.getByRole("checkbox", { name: /Только основные оттенки/ });
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("http://localhost:8080/upload?tab=demo");
+  const snapshot = new URL(page.url()).searchParams.get("snapshot") === "1";
+  const editor = "http://localhost:8080/upload" + (snapshot ? "?snapshot=1" : "");
+  await page.goto(editor + (snapshot ? "&" : "?") + "tab=demo");
   await button("Выбрать: Робот").click();
   await page.getByText(/800 × 600 пикс/).waitFor();
   await button("Применить").click();
@@ -56,7 +58,7 @@ async (page) => {
   await button("Сбросить настройки").click();
   await thread("806").waitFor();
   // Exercise the real worker and PNG path, including the dense photo cache.
-  await page.goto("http://localhost:8080/upload");
+  await page.goto(editor);
   const png = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 257;
@@ -99,7 +101,7 @@ async (page) => {
     await page.getByText("Цвета DMC (1)").waitFor();
     await page.getByRole("button", { name: "Далее", disabled: false, exact: true }).waitFor();
   } finally {
-    await page.goto("http://localhost:8080/upload");
+    await page.goto(editor);
   }
   return "DMC comparison, worker reuse, rematching, recovery, reload and 256 accent stitches passed";
 }

@@ -12,7 +12,8 @@ async (page) => {
   page.on("pageerror", onError);
   try {
     await page.setViewportSize({ width: 320, height: 720 });
-    await page.goto("http://localhost:8080/upload?tab=demo");
+    const snapshot = new URL(page.url()).searchParams.get("snapshot") === "1";
+    await page.goto("http://localhost:8080/upload?tab=demo" + (snapshot ? "&snapshot=1" : ""));
     await button("Выбрать: Робот").click();
     await page.getByText(/800 × 600 пикс/).waitFor();
     await button("Применить").click();
@@ -44,16 +45,27 @@ async (page) => {
     await checkWidth();
     const parts = page.getByRole("combobox", { name: "Часть PDF" });
     await parts.selectOption({ index: 1 });
+    // Keep the display unavailable during export. PDF generation must use
+    // the stitch grid directly, even when no canvas can be allocated.
+    await page.evaluate(() => {
+      const proto = HTMLCanvasElement.prototype;
+      const get = proto.getContext;
+      proto.getContext = () => null;
+      window.restoreCanvas = () => { proto.getContext = get; };
+    });
     const [download] = await Promise.all([
       page.waitForEvent("download"),
+      page.waitForEvent("worker"),
       button("Скачать PDF").click(),
-    ]);
+    ]).finally(() => page.evaluate(() => window.restoreCanvas()));
     if (await download.failure() || download.suggestedFilename() !== "patterncraft-schema-51-60.pdf")
       throw new Error("Wrong PDF part after the preview failed");
     const stream = await download.createReadStream();
     const chunks = [];
     for await (const chunk of stream) chunks.push(chunk);
     const pdf = Buffer.concat(chunks).toString("latin1");
+    if (!pdf.includes("/Width 500\n/Height 375\n/ColorSpace [/Indexed"))
+      throw new Error("PDF overview is not the original indexed chart");
     const pages = Array.from(pdf.matchAll(/(\d+) 0 obj\s*<<\s*\/Type\s*\/Page\b/g), m => m[1]);
     const links = Array.from(pdf.matchAll(/\/Dest\s*\[(\d+) 0 R/g), m => m[1]);
     if (pages.length !== 12 || links.length !== 22 || links.some(id => !pages.includes(id)))

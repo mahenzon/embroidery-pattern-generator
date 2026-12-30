@@ -64,12 +64,18 @@ export function PatternDownloads({
         pixelIndices: pattern.pixelIndices,
         canvasCount,
       };
-      const { exportPNG, exportPDF, downloadChart } =
-        await import("@/lib/pattern-export");
+      const { exportPNG, downloadChart } = await import("@/lib/pattern-export");
       if (format === "PNG") await exportPNG(data);
       else if (format === "PDF") {
         if (speed === null) throw new Error("Missing stitching speed");
-        await exportPDF(data, speed, stitches, first, end);
+        await downloadChart({
+          format,
+          source: data,
+          speed,
+          totalStitches: stitches,
+          firstTile: first,
+          endTile: end,
+        });
       } else
         await downloadChart({
           format,

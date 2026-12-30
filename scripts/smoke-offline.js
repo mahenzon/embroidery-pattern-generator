@@ -74,7 +74,7 @@ async (page) => {
       ]);
       expect(!(await download.failure()), "Offline download failed: " + format);
     }
-    expect(workers.length >= 3, "The chart and export workers did not start");
+    expect(workers.length >= 4, "The chart and export workers did not start");
     expect(!workerErrors.length, workerErrors.join("\n"));
     const healthCached = await page.evaluate(async () => !!(await caches.match("/api/health")));
     expect(!healthCached, "The service worker cached a health response");
