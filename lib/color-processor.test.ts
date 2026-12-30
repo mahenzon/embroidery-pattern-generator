@@ -120,6 +120,19 @@ test("only edge-connected transparency can remove adjacent white stitches", () =
   assert.equal(open.colors.find((c) => c.dmc.number === "canvas")?.count, 27);
 });
 
+test("repeated black pixels are masked by their composited color and alpha", () => {
+  const alpha = [255, 255, 1, 1, 0, 1, 255];
+  const data = Uint8ClampedArray.from(alpha.flatMap((a) => [0, 0, 0, a]));
+  const source = new ImageData(data, alpha.length, 1);
+  for (const ignoreCanvas of [true, false]) {
+    const result = processImage(source, 2, { ignoreCanvas, minIslandSize: 1 });
+    const bare = Array.from(result.pixelIndices).flatMap((index, i) =>
+      result.colors[index].dmc.number === "canvas" ? [i] : []
+    );
+    assert.deepEqual(bare, ignoreCanvas ? [2, 3, 4, 5] : [4]);
+  }
+});
+
 test("excluding the only thread leaves bare fabric across the entire chart", () => {
   const source = stripedImage([{ rows: 100, color: [227, 29, 66] }]);
   const result = processImage(source, 1, { colorFrequencies: { "666": 0 } });
@@ -162,6 +175,23 @@ test("two adjacent specks merge into their surroundings instead of swapping colo
   assert.equal(result.colors.length, 1);
 });
 
+test("separate specks do not share boundary counts", () => {
+  const source = new ImageData(new Uint8ClampedArray(9 * 3 * 4), 9, 3);
+  const black: Rgb = [0, 0, 0];
+  const red: Rgb = [227, 29, 66];
+  fillRect(source, 0, 0, 4, 3, black);
+  fillRect(source, 4, 0, 5, 3, red);
+  // The first speck touches black four times. The second touches black
+  // once and red three times, so stale votes would turn it black too.
+  for (const x of [1, 4]) fillRect(source, x, 1, 1, 1, [255, 255, 255]);
+  const { imageData } = processImage(source, 3, {
+    ignoreCanvas: false,
+    minIslandSize: 2,
+  });
+  assert.deepEqual(colorAt(imageData, 1, 1), black);
+  assert.deepEqual(colorAt(imageData, 4, 1), red);
+});
+
 test("reducing the dominant thread replaces its boundary without random speckling", () => {
   const source = stripedImage([
     { rows: 80, color: [0, 0, 0] },
@@ -171,6 +201,36 @@ test("reducing the dominant thread replaces its boundary without random specklin
     colorFrequencies: { "310": 50 },
   });
   assert.equal(colors.find((c) => c.dmc.number === "310")?.count, 4000);
+});
+
+test("a reduction rounded to zero keeps exact RGBA and independent thread counts", () => {
+  const source = new ImageData(
+    new Uint8ClampedArray([0, 0, 0, 0, 227, 29, 66, 255, 0, 0, 0, 255]),
+    3,
+    1
+  );
+  const { colors, availableThreads, imageData } = processImage(source, 2, {
+    canvasColor: { number: "canvas", name: "Fabric", r: 1, g: 2, b: 3 },
+    ignoreCanvas: false,
+    minIslandSize: 1,
+    colorFrequencies: { "666": 99 },
+  });
+  assert.deepEqual(
+    imageData.data,
+    new Uint8ClampedArray([1, 2, 3, 255, 227, 29, 66, 255, 0, 0, 0, 255])
+  );
+  assert.deepEqual(
+    colors.map(({ dmc, count }) => [dmc.number, count]),
+    [
+      ["canvas", 1],
+      ["666", 1],
+      ["310", 1],
+    ]
+  );
+  assert.deepEqual(availableThreads, colors.slice(1));
+  availableThreads.forEach((thread, i) =>
+    assert.notEqual(thread, colors[i + 1])
+  );
 });
 
 test("partial frequency adjustments respect the detail threshold and keep controls available", () => {

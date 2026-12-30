@@ -77,6 +77,20 @@ test("half coverage is stitched, less leaves bare fabric", () => {
   );
 });
 
+test("integer scaling repeats resolved edges and respects the alpha cutoff", () => {
+  const source = raster(3, 2, (x, y) =>
+    y ? [yellow, navy, red][x] : [red, yellow, 0x10385d][x]
+  );
+  source.data[3] = 127;
+  source.data[7] = 128;
+  const sample = prepareArtwork(source, [navy, yellow, red].map(ink));
+  const expected = raster(6, 6, (x, y) =>
+    y < 3 ? (x < 4 ? yellow : navy) : [yellow, navy, red][Math.floor(x / 2)]
+  );
+  for (let y = 0; y < 3; y++) expected.data.fill(0, y * 24, y * 24 + 8);
+  assert.deepEqual(sample?.(6, 6), expected.data);
+});
+
 test("preserves solid accents but removes isolated mixed cells touching the same background", () => {
   const palette = [red, navy].map(ink);
   const mixed = raster(20, 4, (x, y) =>

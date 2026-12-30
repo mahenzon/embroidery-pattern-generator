@@ -59,6 +59,8 @@ function markForeground(
   const cells = new Uint8Array(data.length / 4);
   const lab = rgbToLab(fabric.r, fabric.g, fabric.b);
   let hasTransparency = false;
+  let lastRgb = -1;
+  let lastMask = 1;
   for (let i = 0; i < cells.length; i++) {
     const p = i * 4;
     const alpha = data[p + 3] / 255;
@@ -72,17 +74,26 @@ function markForeground(
       data[p + 1] = data[p + 1] * alpha + fabric.g * (1 - alpha);
       data[p + 2] = data[p + 2] * alpha + fabric.b * (1 - alpha);
     }
-    cells[i] = 1;
-    if (!ignore) continue;
+    if (!ignore) {
+      cells[i] = 1;
+      continue;
+    }
+    // Flat fills repeat the same composited RGB across a row.
+    const rgb = (data[p] << 16) | (data[p + 1] << 8) | data[p + 2];
+    if (rgb === lastRgb) {
+      cells[i] = lastMask;
+      continue;
+    }
+    lastRgb = rgb;
     const color = rgbToLab(data[p], data[p + 1], data[p + 2]);
     // This is the background mask, independent of thread matching. Keep
     // the existing Lab radius calibrated for near-fabric edge pixels.
-    if (
+    const nearFabric =
       (color.l - lab.l) ** 2 + (color.a - lab.a) ** 2 + (color.b - lab.b) ** 2 <
         225 ||
-      (color.l > 90 && color.a ** 2 + color.b ** 2 < 400)
-    )
-      cells[i] = 2;
+      (color.l > 90 && color.a ** 2 + color.b ** 2 < 400);
+    lastMask = nearFabric ? 2 : 1;
+    cells[i] = lastMask;
   }
   if (!ignore) return cells;
   // Flood through transparent and near-fabric cells only from the perimeter.
@@ -120,33 +131,47 @@ function removeIslands(
   if (minSize <= 1) return;
   const visited = new Uint8Array(cells.length);
   const boundary = new Uint16Array(256);
+  const stamps = new Uint32Array(256);
+  let generation = 0;
+  let color = 0;
+  let tail = 0;
+  let replacement = 0;
+  let most = 0;
+  let stable = false;
+
+  const visit = (n: number) => {
+    const other = cells[n];
+    if (other === color) {
+      if (!visited[n]) {
+        visited[n] = 1;
+        queue[tail++] = n;
+      }
+    } else if (tail < minSize) {
+      // Reset only the colors this island touches, including on merge retries.
+      if (stamps[other] !== generation) {
+        stamps[other] = generation;
+        boundary[other] = 0;
+      }
+      const touchesStable = other === 0 || !!visited[n];
+      const count = ++boundary[other];
+      if (stable && !touchesStable) return;
+      if (touchesStable === stable && count <= most) return;
+      stable = touchesStable;
+      most = boundary[other];
+      replacement = other;
+    }
+  };
+
   for (let i = 0; i < cells.length; i++) {
     if (!cells[i] || visited[i]) continue;
-    const color = cells[i];
-    let tail = 1;
+    generation++;
+    color = cells[i];
+    tail = 1;
     queue[0] = i;
     visited[i] = 1;
-    let replacement = color;
-    let most = 0;
-    let stable = false;
-    boundary.fill(0);
-    const visit = (n: number) => {
-      const other = cells[n];
-      if (other === color) {
-        if (!visited[n]) {
-          visited[n] = 1;
-          queue[tail++] = n;
-        }
-      } else if (tail < minSize) {
-        const touchesStable = other === 0 || !!visited[n];
-        const count = ++boundary[other];
-        if (stable && !touchesStable) return;
-        if (touchesStable === stable && count <= most) return;
-        stable = touchesStable;
-        most = boundary[other];
-        replacement = other;
-      }
-    };
+    replacement = color;
+    most = 0;
+    stable = false;
     for (let head = 0; head < tail; head++)
       neighbors(queue[head], width, cells.length, visit);
     if (tail >= minSize || replacement === color) continue;
@@ -162,7 +187,7 @@ function removeIslands(
 
 function countCells(cells: Uint8Array, palette: DmcColor[]) {
   const counts = new Uint32Array(palette.length);
-  for (const index of cells) counts[index]++;
+  for (let i = 0; i < cells.length; i++) counts[cells[i]]++;
   return palette
     .map((dmc, i) => ({ dmc, count: counts[i] }))
     .filter((c) => c.count > 0);
@@ -186,7 +211,8 @@ function reduceThreads(
     if (freq === 100) continue;
     const index = palette.indexOf(dmc);
     remaining[index] = Math.round((count * (100 - freq)) / 100);
-    if (freq > 0 && remaining[index] > 0) partial = true;
+    if (!remaining[index]) continue;
+    if (freq > 0) partial = true;
     const lab = rgbToLab(dmc.r, dmc.g, dmc.b);
     let best = Infinity;
     for (const { dmc: other } of active) {
@@ -198,7 +224,7 @@ function reduceThreads(
       }
     }
   }
-  if (!remaining.some(Boolean)) return;
+  if (!remaining.some(Boolean)) return false;
   // Erode from existing boundaries instead of sprinkling isolated dots.
   let tail = 0;
   const queued = new Uint8Array(cells.length);
@@ -235,6 +261,7 @@ function reduceThreads(
   }
   // Partial reductions can split a region or leave a few stray stitches.
   if (partial) removeIslands(cells, width, minSize, queue);
+  return true;
 }
 
 function matchPattern(
@@ -285,10 +312,13 @@ function finishPattern(
   const minSize = options.minIslandSize ?? 4;
   removeIslands(cells, width, minSize, queue);
   onProgress?.(95);
-  const availableThreads = countCells(cells, palette)
+  const initial = countCells(cells, palette);
+  const availableThreads = initial
     .filter((c) => c.dmc !== fabric)
+    .map(({ dmc, count }) => ({ dmc, count }))
     .sort((a, b) => b.count - a.count);
-  if (options.colorFrequencies)
+  const reduced =
+    options.colorFrequencies &&
     reduceThreads(
       cells,
       width,
@@ -298,17 +328,20 @@ function finishPattern(
       minSize,
       queue
     );
-  const colors = countCells(cells, palette).sort((a, b) =>
+  const colors = reduced ? countCells(cells, palette) : initial;
+  colors.sort((a, b) =>
     a.dmc === fabric ? -1 : b.dmc === fabric ? 1 : b.count - a.count
   );
   const indices = palette.map((dmc) => colors.findIndex((c) => c.dmc === dmc));
+  // Pack through a byte view so each word copies RGBA in native byte order.
+  const packed = new Uint32Array(palette.length);
+  const rgba = new Uint8ClampedArray(packed.buffer);
+  palette.forEach(({ r, g, b }, i) => rgba.set([r, g, b, 255], i * 4));
+  const pixels = new Uint32Array(data.buffer, data.byteOffset, cells.length);
   for (let i = 0; i < cells.length; i++) {
-    const c = palette[cells[i]];
-    cells[i] = indices[cells[i]];
-    data[i * 4] = c.r;
-    data[i * 4 + 1] = c.g;
-    data[i * 4 + 2] = c.b;
-    data[i * 4 + 3] = 255;
+    const index = cells[i];
+    pixels[i] = packed[index];
+    cells[i] = indices[index];
   }
   const result = {
     colors,

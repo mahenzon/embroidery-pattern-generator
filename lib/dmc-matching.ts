@@ -11,13 +11,29 @@ const standard = STANDARD_DMC_COLORS.map(swatch);
 type Swatch = ReturnType<typeof swatch>;
 
 function nearest(lab: LabColor, palette: Swatch[]) {
-  let index = 0,
-    best = Infinity;
+  // Use cheap Lab distance only to choose a promising first comparison.
+  let seed = 0,
+    estimate = Infinity;
   for (let j = 0; j < palette.length; j++) {
-    // The lightness term alone is a lower bound (SL < 1.75 for sRGB).
-    if ((lab.l - palette[j].lab.l) ** 2 > best * 1.75 ** 2) continue;
-    const d = deltaE2000Sq(lab, palette[j].lab);
-    if (d < best) {
+    const color = palette[j].lab;
+    const squared =
+      (lab.l - color.l) ** 2 + (lab.a - color.a) ** 2 + (lab.b - color.b) ** 2;
+    if (squared < estimate) {
+      seed = j;
+      estimate = squared;
+    }
+  }
+  let index = seed,
+    best = deltaE2000Sq(lab, palette[seed].lab);
+  for (let j = 0; j < palette.length; j++) {
+    if (j === seed) continue;
+    const color = palette[j].lab;
+    // The lightness term alone bounds ΔE² from below. Since
+    // t² / sqrt(20 + t²) <= |t|, this upper bound on SL is safe.
+    const maxScale = 1 + 0.015 * Math.abs((lab.l + color.l) / 2 - 50);
+    if ((lab.l - color.l) ** 2 > best * maxScale ** 2) continue;
+    const d = deltaE2000Sq(lab, color);
+    if (d < best || (d === best && j < index)) {
       best = d;
       index = j;
     }
@@ -89,7 +105,9 @@ function selectPalette(
   const best = new Float64Array(samples.length).fill(Infinity);
   const closest = new Uint16Array(samples.length);
   const distances = choices.map(({ lab }, j) => {
-    const row = Float64Array.from(samples, (sample, i) => {
+    const row = new Float64Array(samples.length);
+    for (let i = 0; i < samples.length; i++) {
+      const sample = samples[i];
       const d = deltaE2000Sq(sample.lab, lab);
       if (d < best[i]) {
         best[i] = d;
@@ -97,8 +115,8 @@ function selectPalette(
       }
       // Score palette choices by cubed ΔE. Losing an entire accent hue
       // should cost more than small shifts across a smooth gradient.
-      return d * Math.sqrt(d) * sample.weight;
-    });
+      row[i] = d * Math.sqrt(d) * sample.weight;
+    }
     // Comparing the samples with each DMC shade is the largest part of
     // palette selection. The remaining work is choosing the winning shades.
     onProgress?.(0.8 * ((j + 1) / choices.length));

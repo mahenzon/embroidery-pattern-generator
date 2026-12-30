@@ -142,8 +142,39 @@ export function prepareArtwork(source: Raster, palette?: readonly Ink[]) {
   }
 
   return function sample(width: number, height: number) {
+    const out = new Uint8ClampedArray(width * height * 4);
+    // At integral scales each stitch sees exactly one pixel. Resolve ink
+    // once per source pixel and duplicate each finished row vertically.
+    if (width % sw === 0 && height % sh === 0) {
+      const dx = width / sw,
+        dy = height / sh;
+      const stride = width * 4;
+      for (let y = 0; y < sh; y++) {
+        const row = y * dy * stride;
+        for (let x = 0; x < sw; x++) {
+          const i = y * sw + x;
+          const id = labels[i] === EDGE ? edges[i] : labels[i];
+          if (!id || data[4 * i + 3] < 128) continue;
+          // An unresolved sharp accent keeps the original RGBA.
+          const ink = id === EDGE ? undefined : inks[id - 1];
+          const r = ink?.r ?? data[4 * i];
+          const g = ink?.g ?? data[4 * i + 1];
+          const b = ink?.b ?? data[4 * i + 2];
+          const alpha = ink ? 255 : data[4 * i + 3];
+          let p = row + x * dx * 4;
+          for (let k = 0; k < dx; k++) {
+            out[p++] = r;
+            out[p++] = g;
+            out[p++] = b;
+            out[p++] = alpha;
+          }
+        }
+        for (let k = 1; k < dy; k++)
+          out.copyWithin(row + k * stride, row, row + stride);
+      }
+      return out;
+    }
     const cells = new Uint8Array(width * height);
-    const out = new Uint8ClampedArray(cells.length * 4);
     const alternatives =
       sw > width && sh > height
         ? new Uint8Array(cells.length).fill(EDGE)

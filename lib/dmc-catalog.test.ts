@@ -93,6 +93,28 @@ test("the catalog preserves thread names and historical substitutes", () => {
   assert.equal(catalog.get("724")?.replacement, undefined);
 });
 
+test("reduced palette assignments agree with exhaustive CIEDE2000", () => {
+  const colors = [
+    [5, 5, 50],
+    [30, 35, 90],
+    [250, 248, 255],
+    [240, 245, 243],
+    [100, 130, 140],
+    // Euclidean Lab favors 3768 here, while CIEDE2000 favors 939.
+    [10, 80, 100],
+  ];
+  const rgba = Uint8ClampedArray.from(colors.flatMap((rgb) => [...rgb, 255]));
+  const cells = new Uint8Array(colors.length).fill(1);
+  const palette = matchThreads(rgba, cells, 3);
+  assert.equal(palette.length, 3);
+  const labs = palette.map(({ r, g, b }) => rgbToLab(r, g, b));
+  for (const [i, [r, g, b]] of colors.entries()) {
+    const sample = rgbToLab(r, g, b);
+    const distances = labs.map((lab) => deltaE2000Sq(sample, lab));
+    assert.equal(cells[i], 1 + distances.indexOf(Math.min(...distances)));
+  }
+});
+
 test("optimized search agrees with exhaustive CIEDE2000 across a 16 × 16 × 16 sRGB grid", () => {
   const labs = DMC_COLORS.map(({ r, g, b }) => rgbToLab(r, g, b));
   for (let r = 0; r <= 255; r += 17) {

@@ -69,6 +69,12 @@ reload the page. A crop keeps the original pixels and transparent areas stay
 unstitched. The size slider uses larger steps at high widths. Type an exact
 width from 10 to 1500 stitches if needed.
 
+On the palette step, use **До подбора ниток** to compare the sampled crop
+with the DMC chart. Under **Расширенные настройки**, adjust the share of a
+thread or use **−** to exclude it and **+** to restore it. If the last
+thread disappears, **Вернуть все нити** restores the palette without
+changing the crop, size, or color limit.
+
 Enable symbols in the preview to see the stitch grid. Large PNGs omit
 symbols when cells would be too small to read. For printing, choose PDF.
 The preview, PNG and PDF use the same set of 50 stitch symbols. PDF detail
@@ -127,7 +133,12 @@ pages and falls back to the compiled site if development requests stall.
 
 ## Checks
 
-Run `npm test` and `npm run check` on the host. With the app running, the
+Run `npm test` and `npm run check` on the host. Run `npm run benchmark`
+on the same idle machine before and after changes to the image processor.
+The benchmark covers pixel art, flat fills, isolated stitches, a photo-like
+gradient and a repeated detail edit. Compare medians for the same workload.
+
+With the app running, the
 browser tests check mobile layout, upload rejection, cropping, sizing,
 palette changes, zoom, reload and all four download signatures. The gallery
 test checks the size preview and the DMC chart of every design at widths of
@@ -211,6 +222,12 @@ For more than 512 distinct colors, palette selection uses a histogram of up
 to 4,096 average colors. Above 65,536 distinct colors, stitch assignment uses
 six bits per channel while preserving exact matches to selected swatches.
 Fabric removal and the minimum island size still apply independently.
+
+While the palette is open, the worker retains the matched grid. Changing
+the detail threshold or thread frequencies reuses those matches and starts
+from the original grid each time. Changing the thread limit or the available
+DMC catalog triggers a new match. Returning to the size or crop step
+releases the worker.
 
 ### Data and verification
 
