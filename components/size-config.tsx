@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { ArrowRight, ArrowLeft } from "lucide-react";
+import { ArrowRight, ArrowLeft, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useStepSettings } from "./use-step-settings";
 import type { CropSource } from "@/lib/source-image";
 import { demoSize } from "@/lib/demo-images";
@@ -14,14 +15,13 @@ import {
   sizeSettingsSchema,
   stitchHeight,
 } from "@/lib/pattern-state";
-
-const STITCH_VALUES = (() => {
-  const values: number[] = [];
-  for (let i = 10; i <= 100; i++) values.push(i);
-  for (let i = 110; i <= 500; i += 10) values.push(i);
-  for (let i = 550; i <= 1500; i += 50) values.push(i);
-  return values;
-})();
+import {
+  maxHeight,
+  maxWidth,
+  minWidth,
+  widthLimit,
+  widthStops,
+} from "@/lib/stitch-width";
 
 interface CanvasColorOption {
   label: string;
@@ -41,9 +41,9 @@ export function SizeConfig({ source }: { source: CropSource }) {
   const [saved] = useState(() =>
     readSettings("patterncraft-size-settings", sizeSettingsSchema)
   );
-  const [value, setValue] = useState(() =>
-    String(saved?.width ?? (source?.demo ? demoSize(source.demo).width : 100))
-  );
+  const initialWidth =
+    saved?.width ?? (source?.demo ? demoSize(source.demo).width : 100);
+  const [value, setValue] = useState(String(initialWidth));
   const [canvasCount, setCanvasCount] = useState<number>(
     saved?.canvasCount ?? 18
   );
@@ -59,25 +59,38 @@ export function SizeConfig({ source }: { source: CropSource }) {
   const [embroiderCanvas, setEmbroiderCanvas] = useState(
     saved?.embroiderCanvas ?? false
   );
-  const [failed, setFailed] = useState(false);
+  const [previewStatus, setPreviewStatus] = useState<
+    "pending" | "ready" | "failed"
+  >("pending");
   const preview = useRef<HTMLCanvasElement>(null);
   const area = source?.crop;
-  const width = Number(value);
+  const width = /^\d+$/.test(value) ? Number(value) : NaN;
   const height = area && stitchHeight(width, area);
   const validWidth = sizeSettingsSchema.shape.width.safeParse(width).success;
   const valid = validWidth && height !== undefined;
-  const sliderIndex = STITCH_VALUES.reduce(
-    (best, n, i) =>
-      Math.abs(n - width) < Math.abs(STITCH_VALUES[best] - width) ? i : best,
-    0
+  const limit = area ? widthLimit(area) : maxWidth;
+  const stops = widthStops(limit, width);
+  const sliderIndex =
+    width > limit ? stops.length - 1 : Math.max(0, stops.indexOf(width));
+  const suggestedWidth = Math.min(
+    limit,
+    Math.max(minWidth, Number.isNaN(width) ? initialWidth : width)
   );
+  const enlarged = valid && area && width > area.width;
+  const ready = valid && previewStatus === "ready";
+
+  function changeWidth(next: string) {
+    if (next === value) return;
+    setValue(next);
+    setPreviewStatus("pending");
+  }
 
   useEffect(() => {
     if (!source) {
       goToStep("upload", "replace");
       return;
     }
-    if (!valid) return;
+    if (!valid || previewStatus !== "pending") return;
     let cancelled = false;
     const timeout = setTimeout(async () => {
       try {
@@ -89,16 +102,16 @@ export function SizeConfig({ source }: { source: CropSource }) {
         const ctx = canvas.getContext("2d");
         if (!ctx) throw new Error("Canvas unavailable");
         ctx.putImageData(image, 0, 0);
-        setFailed(false);
+        setPreviewStatus("ready");
       } catch {
-        if (!cancelled) setFailed(true);
+        if (!cancelled) setPreviewStatus("failed");
       }
     }, 80);
     return () => {
       cancelled = true;
       clearTimeout(timeout);
     };
-  }, [source, valid, width, height]);
+  }, [source, valid, width, height, previewStatus]);
 
   const saveSettings = useStepSettings(
     "patterncraft-size-settings",
@@ -122,47 +135,74 @@ export function SizeConfig({ source }: { source: CropSource }) {
         Размер схемы
       </h1>
       <div className="grid items-start gap-5 lg:grid-cols-2">
-        <div className="flex flex-col gap-3 lg:sticky lg:top-20">
-          <div className="grid h-[clamp(170px,30dvh,300px)] place-items-center overflow-hidden rounded-xl border bg-muted p-3 lg:h-[420px]">
+        <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-20">
+          <div className="pattern-linen relative grid h-[clamp(170px,30dvh,300px)] place-items-center overflow-hidden rounded-xl border bg-muted p-3 lg:h-[420px]">
             <canvas
               ref={preview}
               aria-label="Предварительный размер схемы без подбора ниток"
+              aria-busy={valid && previewStatus === "pending"}
               className="size-full min-h-0 min-w-0 object-contain"
               style={{
+                visibility: ready ? "visible" : "hidden",
                 imageRendering: "pixelated",
                 backgroundColor: `rgb(${canvasColor.r},${canvasColor.g},${canvasColor.b})`,
               }}
             />
+            {!valid ? (
+              <p className="absolute px-5 text-center text-sm text-muted-foreground">
+                {limit < minWidth
+                  ? "Нужен более широкий кадр"
+                  : "Укажите ширину для предпросмотра"}
+              </p>
+            ) : previewStatus === "pending" ? (
+              <Skeleton
+                role="status"
+                className="absolute inset-3 bg-card/80 motion-reduce:animate-none"
+              >
+                <span className="sr-only">Обновляем предпросмотр…</span>
+              </Skeleton>
+            ) : (
+              previewStatus === "failed" && (
+                <div
+                  role="alert"
+                  className="absolute flex flex-col items-center gap-2 px-4 text-center text-sm"
+                >
+                  Не удалось открыть кадр. Повторите попытку или выберите другое
+                  фото.
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPreviewStatus("pending")}
+                  >
+                    <RotateCcw data-icon="inline-start" /> Повторить
+                  </Button>
+                </div>
+              )
+            )}
           </div>
-          {failed && (
-            <p role="alert" className="text-sm text-destructive">
-              Не удалось открыть кадр. Вернитесь к выбору фото.
-            </p>
-          )}
-          {valid && (
-            <div
-              className="flex items-center justify-between gap-2 rounded-xl border bg-card px-4 py-3 tabular-nums"
-              aria-live="polite"
-            >
-              <div>
-                <p className="text-xs text-muted-foreground">Клеток в схеме</p>
-                <p className="font-semibold">
-                  {width} × {height}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-xs text-muted-foreground">
-                  На канве {canvasCount} ct
-                </p>
-                <p className="font-semibold">
-                  {((width * 2.54) / canvasCount).toFixed(1)} ×{" "}
-                  {((height * 2.54) / canvasCount).toFixed(1)} см
-                </p>
-              </div>
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-3 py-3 text-sm tabular-nums sm:px-4 sm:text-base"
+            aria-live="polite"
+          >
+            <div>
+              <p className="text-xs text-muted-foreground">Клеток в схеме</p>
+              <p className="font-semibold">
+                {valid ? `${width} × ${height}` : "—"}
+              </p>
             </div>
-          )}
+            <div className="text-right">
+              <p className="text-xs text-muted-foreground">
+                На канве {canvasCount} ct
+              </p>
+              <p className="font-semibold">
+                {valid
+                  ? `${((width * 2.54) / canvasCount).toFixed(1)} × ${((height * 2.54) / canvasCount).toFixed(1)} см`
+                  : "—"}
+              </p>
+            </div>
+          </div>
         </div>
-        <div className="flex flex-col gap-5 rounded-2xl border bg-card p-4 sm:p-6">
+        <div className="flex min-w-0 flex-col gap-5 rounded-2xl border bg-card p-4 sm:p-6">
           <div>
             <div className="flex items-center justify-between gap-3">
               <label htmlFor="stitch-width" className="text-sm font-semibold">
@@ -173,41 +213,86 @@ export function SizeConfig({ source }: { source: CropSource }) {
                 type="text"
                 inputMode="numeric"
                 value={value}
-                aria-invalid={!validWidth}
-                onChange={(event) => {
-                  if (/^\d*$/.test(event.target.value))
-                    setValue(event.target.value);
-                }}
-                className="w-24 text-center text-lg font-bold tabular-nums"
+                aria-invalid={!valid}
+                aria-describedby={
+                  !valid ? "width-error" : enlarged ? "width-note" : undefined
+                }
+                onChange={(event) => changeWidth(event.target.value)}
+                className="h-11 w-24 shrink-0 text-center text-lg font-bold tabular-nums"
               />
             </div>
-            <input
-              type="range"
-              min={0}
-              max={STITCH_VALUES.length - 1}
-              value={sliderIndex}
-              aria-label="Ширина схемы, крестиков"
-              aria-valuetext={String(STITCH_VALUES[sliderIndex])}
-              className="mt-2 h-6 w-full accent-primary"
-              onChange={(e) =>
-                setValue(String(STITCH_VALUES[Number(e.target.value)]))
-              }
-            />
-            <div className="relative flex justify-between text-xs text-muted-foreground">
-              <span>10</span>
-              <span className="absolute left-[60%] -translate-x-1/2">100</span>
-              <span className="absolute left-[86%] -translate-x-1/2">500</span>
-              <span>1500</span>
-            </div>
-            {!valid && (
-              <p role="alert" className="mt-2 text-sm text-destructive">
-                {!validWidth
-                  ? "Введите целое число от 10 до 1500."
-                  : "Высота превышает 6000 крестиков. Уменьшите ширину или измените кадр."}
-              </p>
+            {stops.length > 1 && (
+              <>
+                <input
+                  type="range"
+                  min={0}
+                  max={stops.length - 1}
+                  value={sliderIndex}
+                  aria-label="Ширина схемы, крестиков"
+                  aria-valuetext={String(stops[sliderIndex])}
+                  aria-describedby={enlarged ? "width-note" : undefined}
+                  className="mt-1 h-10 w-full accent-primary"
+                  onChange={(e) =>
+                    changeWidth(String(stops[Number(e.target.value)]))
+                  }
+                />
+                <div
+                  className="relative flex justify-between text-xs text-muted-foreground"
+                  aria-hidden="true"
+                >
+                  <span>{minWidth}</span>
+                  {[100, 500].map((tick) => {
+                    const position = stops.indexOf(tick) / (stops.length - 1);
+                    return position > 0 && position < 0.88 ? (
+                      <span
+                        key={tick}
+                        className="absolute -translate-x-1/2"
+                        style={{ left: `${position * 100}%` }}
+                      >
+                        {tick}
+                      </span>
+                    ) : null;
+                  })}
+                  <span>{limit}</span>
+                </div>
+              </>
             )}
-            {valid && area && width > area.width && (
-              <p className="mt-2 text-sm text-muted-foreground">
+            {!valid && (
+              <div className="mt-2 space-y-2">
+                <p
+                  id="width-error"
+                  role="alert"
+                  className="text-sm text-destructive"
+                >
+                  {limit < minWidth
+                    ? "Кадр слишком узкий. Вернитесь к кадрированию и выберите более широкий фрагмент."
+                    : limit === minWidth
+                      ? `Для этого кадра подходит только ширина ${minWidth}.`
+                      : width > limit && limit < maxWidth
+                        ? `Высота превышает ${maxHeight} крестиков. Уменьшите ширину до ${limit} или измените кадр.`
+                        : `Введите целое число от ${minWidth} до ${limit}.`}
+                </p>
+                {limit < minWidth ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => navigate("crop")}
+                  >
+                    Изменить кадр
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => changeWidth(String(suggestedWidth))}
+                  >
+                    Задать ширину {suggestedWidth}
+                  </Button>
+                )}
+              </div>
+            )}
+            {enlarged && (
+              <p id="width-note" className="mt-2 text-sm text-muted-foreground">
                 В кадре всего {area.width} пикс. по ширине. Увеличение схемы не
                 добавит деталей.
               </p>
@@ -215,12 +300,12 @@ export function SizeConfig({ source }: { source: CropSource }) {
           </div>
           <fieldset>
             <legend className="mb-2 text-sm font-semibold">Каунт канвы</legend>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="grid grid-cols-4 gap-1.5 min-[420px]:grid-cols-7">
               {CANVAS_COUNTS.map((count) => (
                 <Button
                   key={count}
                   size="sm"
-                  className="flex-1 px-2"
+                  className="min-w-0 px-1"
                   aria-pressed={count === canvasCount}
                   variant={count === canvasCount ? "default" : "outline"}
                   onClick={() => setCanvasCount(count)}
@@ -240,7 +325,7 @@ export function SizeConfig({ source }: { source: CropSource }) {
                 <Button
                   key={c.label}
                   size="sm"
-                  className="justify-start px-2"
+                  className="min-w-0 justify-start gap-1 px-1.5 text-xs whitespace-normal min-[380px]:gap-2 min-[380px]:px-2 min-[380px]:text-sm"
                   aria-pressed={c === canvasColor}
                   variant={c === canvasColor ? "default" : "outline"}
                   onClick={() => setCanvasColor(c)}
@@ -277,10 +362,7 @@ export function SizeConfig({ source }: { source: CropSource }) {
               <ArrowLeft data-icon="inline-start" />
               Назад
             </Button>
-            <Button
-              disabled={!valid || failed}
-              onClick={() => navigate("colors")}
-            >
+            <Button disabled={!ready} onClick={() => navigate("colors")}>
               Далее
               <ArrowRight data-icon="inline-end" />
             </Button>
