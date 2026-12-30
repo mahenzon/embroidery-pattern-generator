@@ -143,3 +143,7 @@ export function LanguageSwitch() {
 export function ColorCredit() {
   return useLanguage().t.credit;
 }
+
+export function SourceLabel() {
+  return useLanguage().t.sourceCode;
+}

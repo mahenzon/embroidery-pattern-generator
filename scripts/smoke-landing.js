@@ -10,12 +10,28 @@ async (page) => {
   const button = name => page.getByRole("button", { name, exact: true });
   const playground = page.locator("#playground");
   const width = playground.locator("input[type=range]");
-  const design = playground.locator("select");
+  const design = playground.getByRole("combobox");
+  const source = name => page.getByRole("contentinfo").getByRole("link", {name});
+  const checkPreviews = async (count) => {
+    const options = page.getByRole("option");
+    await options.first().waitFor();
+    const previews = await options.evaluateAll(rows => Promise.all(rows.map(async row => {
+      const img = row.querySelector("img");
+      if (!img) return null;
+      await img.decode();
+      return img.clientWidth && img.clientHeight ? img.src : null;
+    })));
+    check(previews.length === count && previews.every(Boolean) && new Set(previews).size === count, "Missing design thumbnails");
+    const selected = page.getByRole("option", {selected:true});
+    check(await selected.locator("img").getAttribute("src") === await design.locator("img").getAttribute("src"), "Wrong active thumbnail");
+  };
   const modal = page.getByRole("dialog");
   try {
     await page.setViewportSize({width: 1280, height: 900});
     await page.goto(home);
     await page.getByRole("img", {name: "Ginger cat"}).waitFor();
+    check(await source("Source on GitHub").getAttribute("href") === "https://github.com/mahenzon/embroidery-pattern-generator", "Wrong GitHub source link");
+    check(!await page.locator("#playground-title button, #playground select").count(), "Unexpected collapse button or native design selector");
     await button("How it works").click();
     await modal.getByText("Choose an image").waitFor();
     await button("Close").click();
@@ -24,12 +40,22 @@ async (page) => {
     await button("Zoom in").click();
     await button("Fit to screen").click();
     await button("Adjust size and colors").click();
-    await page.waitForFunction(()=>document.querySelector("#playground select")?.value==="cat");
-    await design.selectOption("sunset");
+    await design.filter({hasText:"Ginger cat"}).waitFor();
+    await design.click();
+    await checkPreviews(5);
+    await page.getByRole("option", {name:"Sunset over the lake"}).click();
+    await design.filter({hasText:"Sunset over the lake"}).waitFor();
     await playground.getByRole("button", {name:"12", pressed:true}).waitFor();
-    for(const [name,id] of [["Tulips","tulips"],["Mountain lake","mountains"],["Butterfly","butterfly"]]){
+    await page.locator("#playground [role=combobox]:focus").waitFor();
+    await page.keyboard.press("Enter");
+    await page.locator("[role=option][aria-selected=true]:focus").waitFor();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await design.filter({hasText:"Tulips"}).waitFor();
+    await page.locator("#playground [role=combobox]:focus").waitFor();
+    for(const name of ["Tulips","Mountain lake","Butterfly"]){
       await page.getByRole("button",{name:new RegExp("^"+name)}).click();
-      check(await design.inputValue()===id,"Hoop selection failed for "+id);
+      await design.filter({hasText:name}).waitFor();
     }
     await button("Original").click();
     await playground.getByRole("img",{name:"Butterfly"}).waitFor();
@@ -55,6 +81,8 @@ async (page) => {
     await button("3").click();
     await button("Русский").click();
     await playground.getByRole("img",{name:"Вся схема с символами"}).waitFor();
+    await source("Код на GitHub").waitFor();
+    await design.filter({hasText:"Бабочка"}).waitFor();
     check(await width.inputValue()==="140" && await button("3").getAttribute("aria-pressed")==="true","Language switch reset chart");
     await button("Схема и нитки DMC").click();
     await modal.getByText("Нитки DMC (3)").waitFor();
@@ -79,7 +107,7 @@ async (page) => {
     await page.setViewportSize({width: 360, height: 800});
     await page.goto(home);
     await page.getByRole("link",{name:"Resume editing"}).waitFor();
-    check(!await playground.isVisible(),"Playground should start closed on mobile");
+    check(await design.isVisible(),"Pattern controls should be open on mobile");
     const picker = page.locator('input[type="file"]');
     await picker.setInputFiles({name:"broken.png",mimeType:"image/png",buffer:Buffer.from("invalid")});
     await page.locator("[data-sonner-toast]").filter({hasText:"Unrecognized image format"}).waitFor();
@@ -94,7 +122,12 @@ async (page) => {
     await picker.setInputFiles({name:"portrait.png",mimeType:"image/png",buffer:Buffer.from(portrait,"base64")});
     await page.getByRole("img",{name:"My photo"}).waitFor();
     await playground.getByText("14.5 × 21.8 cm on 14 ct Aida").waitFor();
-    check(await design.inputValue()==="custom","Photo did not reach the playground");
+    await design.filter({hasText:"My photo"}).waitFor();
+    await design.click();
+    await checkPreviews(6);
+    await page.keyboard.press("Escape");
+    await page.getByRole("listbox").waitFor({state:"hidden"});
+    await design.filter({hasText:"My photo"}).waitFor();
     check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"Mobile overflow");
     await button("Chart & DMC threads").click();
     await modal.getByText("DMC threads (2)").waitFor();
@@ -102,6 +135,6 @@ async (page) => {
     await button("Download PNG").waitFor();
     await page.getByText("80 × 120",{exact:true}).waitFor();
     check(!errors.length,errors.join("\n"));
-    return "Landing comparison, gallery, uncropped charts, EN/RU controls, photo upload, editor handoff and reload passed";
+    return "Landing comparison, gallery, design previews, keyboard selection, source link, uncropped charts, EN/RU controls, photo upload, editor handoff and reload passed";
   } finally { page.off("pageerror",onError); }
 }

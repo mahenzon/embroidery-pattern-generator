@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { existsSync } from "node:fs";
 import "./globals.css";
-import { X } from "lucide-react";
+import { CodeXml, X } from "lucide-react";
 import { BridgeProvider } from "@/components/bridge-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { Help } from "@/components/landing/help";
@@ -11,6 +11,7 @@ import {
   LanguageLink,
   LanguageProvider,
   LanguageSwitch,
+  SourceLabel,
 } from "@/components/language";
 import { homePath } from "@/lib/app-path";
 
@@ -64,10 +65,21 @@ export default function RootLayout({
           </header>
           <main className="flex-1">{children}</main>
           <footer className="border-t">
-            <div className="mx-auto flex max-w-6xl flex-wrap justify-center gap-x-4 gap-y-2 px-5 py-6 text-center text-xs leading-5 text-muted-foreground sm:justify-between sm:px-8">
-              <span>
-                © {new Date().getFullYear()} {appName}
-              </span>
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 py-4 text-center text-xs leading-5 text-muted-foreground sm:justify-between sm:px-8">
+              <div className="flex flex-wrap items-center justify-center gap-x-4">
+                <span>
+                  © {new Date().getFullYear()} {appName}
+                </span>
+                <a
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-sm font-medium underline-offset-4 hover:text-primary hover:underline"
+                  href="https://github.com/mahenzon/embroidery-pattern-generator"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <CodeXml aria-hidden className="size-4" />
+                  <SourceLabel />
+                </a>
+              </div>
               <span>
                 <ColorCredit />{" "}
                 <a

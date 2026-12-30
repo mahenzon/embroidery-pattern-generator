@@ -9,6 +9,7 @@ export const ru: typeof en = {
   notFound: "Страница не найдена",
   pageError: "Не удалось открыть страницу.",
   goHome: "На главную",
+  sourceCode: "Код на GitHub",
   credit: "Цвета по данным",
   back: "Назад",
   next: "Далее",

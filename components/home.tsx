@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import {
   ArrowDown,
   ArrowRight,
-  ChevronDown,
   History,
   ImagePlus,
   LockKeyhole,
@@ -44,30 +43,17 @@ export function Home() {
   return path.replace(/\/$/, "") === "/upload" ? <Editor /> : <Landing />;
 }
 
-function subscribe(update: () => void) {
-  const media = matchMedia("(min-width: 768px)");
-  media.addEventListener("change", update);
-  return () => media.removeEventListener("change", update);
-}
-
 function Landing() {
   const { t, locale } = useLanguage();
   const [resume, setResume] = useState<ReturnType<typeof resumeStep>>(null);
   const [photo, setPhoto] = useState<Design>();
   const [design, setDesign] = useState(hoops[2]);
   const [dialog, setDialog] = useState<Sample>();
-  const [expanded, setExpanded] = useState<boolean>();
-  const desktop = useSyncExternalStore(
-    subscribe,
-    () => matchMedia("(min-width: 768px)").matches,
-    () => false
-  );
-  const open = expanded ?? desktop;
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const pending = useRef<AbortController | null>(null);
-  const fold = useRef<HTMLButtonElement>(null);
+  const playgroundTitle = useRef<HTMLHeadingElement>(null);
   const hero = photo ?? cat;
 
   useEffect(() => {
@@ -84,10 +70,9 @@ function Landing() {
 
   function choose(next: Design) {
     setDesign(next);
-    setExpanded(true);
     requestAnimationFrame(() => {
-      fold.current?.focus({ preventScroll: true });
-      fold.current?.scrollIntoView({ block: "start" });
+      playgroundTitle.current?.focus({ preventScroll: true });
+      playgroundTitle.current?.scrollIntoView({ block: "start" });
     });
   }
 
@@ -102,7 +87,6 @@ function Landing() {
       const next: Design = { id: "custom", url, file: item };
       setPhoto(next);
       setDesign(next);
-      setExpanded(true);
     } catch (error) {
       if (controller.signal.aborted) return;
       const code = error instanceof ImageSourceError ? error.code : "failed";
@@ -217,39 +201,24 @@ function Landing() {
       </section>
       <Gallery onChoose={choose} />
       <section aria-labelledby="playground-title">
-        <h2 id="playground-title">
-          <button
-            type="button"
-            ref={fold}
-            className="flex w-full items-center gap-3 py-7 text-left font-serif text-[clamp(1.375rem,4vw,2.625rem)] leading-tight font-bold tracking-tight sm:gap-4 sm:py-10"
-            aria-expanded={open}
-            aria-controls="playground"
-            onClick={() => setExpanded(!open)}
-          >
-            <SlidersHorizontal
-              aria-hidden
-              className="size-[0.8em] text-primary"
-            />
-            {t.home.adjust}
-            <span className="ml-auto grid size-9 shrink-0 place-items-center rounded-full bg-muted sm:size-11">
-              <ChevronDown
-                aria-hidden
-                className={open ? "size-5 rotate-180" : "size-5"}
-              />
-            </span>
-          </button>
+        <h2
+          id="playground-title"
+          ref={playgroundTitle}
+          tabIndex={-1}
+          className="flex items-center gap-3 py-7 font-serif text-[clamp(1.375rem,4vw,2.625rem)] leading-tight font-bold tracking-tight outline-none sm:gap-4 sm:py-10"
+        >
+          <SlidersHorizontal
+            aria-hidden
+            className="size-[0.8em] text-primary"
+          />
+          {t.home.adjust}
         </h2>
-        <div id="playground" hidden={!open}>
-          {(open || expanded !== undefined) && (
-            <Playground
-              key={design.url}
-              design={design}
-              photo={photo}
-              onChoose={setDesign}
-              onView={setDialog}
-            />
-          )}
-        </div>
+        <Playground
+          design={design}
+          photo={photo}
+          onChoose={setDesign}
+          onView={setDialog}
+        />
       </section>
       {dialog && (
         <SampleDialog

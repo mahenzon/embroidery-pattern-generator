@@ -2,18 +2,14 @@
 
 import Image from "next/image";
 import { useState } from "react";
-import { ArrowRight, ChevronDown } from "lucide-react";
-import {
-  designs,
-  optionsFor,
-  type Design,
-  type Sample,
-} from "@/lib/landing-pattern";
+import { ArrowRight } from "lucide-react";
+import { optionsFor, type Design, type Sample } from "@/lib/landing-pattern";
 import { formatSize } from "@/lib/i18n/locale";
 import { useLanguage } from "../language";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
 import { RetrySample, SampleCanvas, Swatches } from "./sample-canvas";
+import { DesignPicker } from "./design-picker";
 import { useSample } from "./use-sample";
 
 interface Props {
@@ -33,15 +29,25 @@ export function Playground({ design, photo, onChoose, onView }: Props) {
   const [mode, setMode] = useState<(typeof modes)[number]>("stitched");
   const [width, setWidth] = useState(defaults.width);
   const [limit, setLimit] = useState(defaults.limit);
+  // Reset the controls without remounting the picker and losing keyboard focus.
+  const [previousDesign, setPreviousDesign] = useState(design);
+  if (previousDesign !== design) {
+    setPreviousDesign(design);
+    setWidth(defaults.width);
+    setLimit(defaults.limit);
+    setMode("stitched");
+  }
   const { sample, failed, retry, updating } = useSample(design, {
     width,
     limit,
   });
-  const all = photo ? [photo, ...designs] : designs;
   const pattern = sample?.pattern;
   const threads = pattern?.availableThreads;
   return (
-    <div className="grid items-center gap-6 pb-10 md:grid-cols-[1.27fr_1fr] md:gap-[5%] md:pb-16">
+    <div
+      id="playground"
+      className="grid items-center gap-6 pb-10 md:grid-cols-[1.27fr_1fr] md:gap-[5%] md:pb-16"
+    >
       <div className="min-w-0">
         <div
           className="pattern-linen relative grid aspect-[4/3] place-items-center overflow-hidden rounded-2xl bg-muted"
@@ -88,32 +94,7 @@ export function Playground({ design, photo, onChoose, onView }: Props) {
         </div>
       </div>
       <div className="min-w-0 space-y-5 lg:space-y-6">
-        <div className="relative flex h-12 items-center justify-between rounded-xl border bg-card px-3">
-          <Image
-            alt=""
-            width={36}
-            height={28}
-            unoptimized
-            src={design.url}
-            className="h-7 w-9 rounded-md bg-muted object-cover"
-          />
-          <select
-            className="absolute inset-0 size-full cursor-pointer appearance-none rounded-xl bg-transparent pr-9 pl-15 text-base font-semibold"
-            aria-label={t.home.design}
-            value={design.id}
-            onChange={(event) => {
-              const next = all.find((item) => item.id === event.target.value);
-              if (next) onChoose(next);
-            }}
-          >
-            {all.map((item) => (
-              <option key={item.id} value={item.id}>
-                {t.home.designs[item.id]}
-              </option>
-            ))}
-          </select>
-          <ChevronDown aria-hidden className="pointer-events-none size-4" />
-        </div>
+        <DesignPicker design={design} photo={photo} onChoose={onChoose} />
         <div>
           <label
             htmlFor="sample-width"

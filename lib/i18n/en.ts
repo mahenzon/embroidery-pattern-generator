@@ -7,6 +7,7 @@ export const en = {
   notFound: "Page not found",
   pageError: "Couldn’t open this page.",
   goHome: "Back to home",
+  sourceCode: "Source on GitHub",
   credit: "Color data from",
   back: "Back",
   next: "Next",
