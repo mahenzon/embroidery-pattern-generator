@@ -3,7 +3,8 @@
 import { useLanguage } from "./language";
 
 import Image from "next/image";
-import { ChevronsLeftRight } from "lucide-react";
+import { Button } from "./ui/button";
+import { ChevronsLeftRight, Grid3X3, Image as ImageIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { demoSize, getDemoImageById } from "@/lib/demo-images";
 import type { DmcColor } from "@/lib/dmc-colors";
@@ -12,6 +13,7 @@ import { DEMO_MIN_STITCHES, prepareSampler } from "@/lib/source-image";
 const demo = getDemoImageById("butterfly")!;
 const { width, height } = demoSize(demo);
 const cell = 16;
+const initialSplit = 42;
 
 function threadColor({ r, g, b }: DmcColor) {
   return `rgb(${r}, ${g}, ${b})`;
@@ -84,14 +86,31 @@ async function stitchSample(
 export function PatternComparison() {
   const { t, locale } = useLanguage();
   const target = useRef<HTMLCanvasElement>(null);
-  const [split, setSplit] = useState(42);
+  const [split, setSplit] = useState(initialSplit);
   const [threads, setThreads] = useState<DmcColor[]>();
+  const endpoint = (original: boolean) => {
+    const value = original ? 100 : 0;
+    const Icon = original ? ImageIcon : Grid3X3;
+    return (
+      <Button
+        size="sm"
+        variant="ghost"
+        aria-pressed={split === value}
+        className="min-w-0 gap-1.5 px-2 text-xs text-muted-foreground aria-pressed:bg-secondary aria-pressed:text-primary sm:text-sm"
+        onClick={() => setSplit(split === value ? initialSplit : value)}
+      >
+        <Icon aria-hidden className="max-[499px]:hidden" />
+        {original ? t.home.original : t.home.stitched}
+      </Button>
+    );
+  };
   return (
     <figure className="stitch-frame min-w-0 rounded-3xl border bg-card p-3 shadow-[0_18px_40px_-24px_#69402366] after:inset-1.5 after:rounded-[1.125rem] after:border-input/50 sm:p-4">
       <div className="pattern-linen relative aspect-[4/3] overflow-hidden rounded-xl bg-muted focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">
         <Image
           src={demo.url}
           alt={demo.title[locale]}
+          aria-hidden={!!threads && split === 0}
           fill
           unoptimized
           priority
@@ -106,7 +125,7 @@ export function PatternComparison() {
         <canvas
           ref={target}
           role="img"
-          aria-hidden={!threads}
+          aria-hidden={!threads || split === 100}
           aria-label={t.home.sample}
           className="absolute inset-0 size-full"
           style={{
@@ -141,28 +160,29 @@ export function PatternComparison() {
           </>
         )}
       </div>
-      <figcaption className="flex min-h-10 flex-wrap items-center justify-between gap-2 px-1 pt-2 pb-1 text-xs font-medium text-muted-foreground tabular-nums max-[400px]:min-h-14 sm:px-2 sm:pt-3 sm:text-sm">
+      <figcaption className="grid min-h-14 grid-cols-[1fr_auto_1fr] items-center justify-items-center gap-x-1 pt-2 text-xs font-medium text-muted-foreground tabular-nums max-[499px]:min-h-20 max-[499px]:grid-cols-2">
         {threads ? (
           <>
-            <span>{t.home.original}</span>
-            <span className="flex -space-x-1 max-[400px]:order-last max-[400px]:basis-full max-[400px]:justify-center">
-              {threads.map((thread) => (
-                <span
-                  key={thread.number}
-                  className="size-5 rounded-full border-2 border-card sm:size-6"
-                  style={{ backgroundColor: threadColor(thread) }}
-                  title={`DMC ${thread.number} · ${thread.name}`}
-                >
-                  <span className="sr-only">DMC {thread.number}</span>
-                </span>
-              ))}
+            <span className="justify-self-start">{endpoint(true)}</span>
+            <span className="flex items-center gap-2 max-[499px]:order-last max-[499px]:col-span-2">
+              <span className="flex -space-x-1">
+                {threads.map((thread) => (
+                  <span
+                    key={thread.number}
+                    className="size-5 rounded-full border-2 border-card sm:size-6"
+                    style={{ backgroundColor: threadColor(thread) }}
+                    title={`DMC ${thread.number} · ${thread.name}`}
+                  >
+                    <span className="sr-only">DMC {thread.number}</span>
+                  </span>
+                ))}
+              </span>
+              {width} × {height}
             </span>
-            <span>
-              {t.home.stitched} · {width} × {height}
-            </span>
+            <span className="justify-self-end">{endpoint(false)}</span>
           </>
         ) : (
-          demo.title[locale]
+          <span className="col-span-full">{demo.title[locale]}</span>
         )}
       </figcaption>
     </figure>

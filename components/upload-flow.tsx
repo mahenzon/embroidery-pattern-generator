@@ -16,14 +16,14 @@ import { ImageUpload } from "@/components/image-upload";
 const stages = ["upload", "crop", "size", "colors", "preview"] as const;
 
 const stageLayout =
-  "flex min-h-12 w-full min-w-0 flex-col items-center justify-start gap-1.5 px-0 py-1 text-center text-xs whitespace-normal [overflow-wrap:anywhere] sm:text-sm";
+  "flex min-h-11 w-full min-w-0 flex-col items-center justify-start gap-1.5 px-0 py-1 text-center text-xs whitespace-normal [overflow-wrap:anywhere] sm:w-auto sm:flex-row sm:gap-2 sm:px-1 sm:text-sm";
 
 function EditorSteps({ current }: { current: number }) {
   const { t } = useLanguage();
   return (
     <ol
       aria-label={t.editor.stages}
-      className="editor-steps mx-auto mb-5 grid max-w-xl grid-cols-5 sm:mb-7"
+      className="editor-steps mx-auto mb-4 grid max-w-3xl grid-cols-5 sm:mb-5 sm:flex"
     >
       {stages.map((id, index) => (
         <li key={id} aria-current={index === current ? "step" : undefined}>
@@ -136,7 +136,7 @@ function UploadFlowInner() {
         t.editor.steps[stages[current]]
       )}
       tabIndex={-1}
-      className="container mx-auto px-4 py-4 outline-none sm:py-6"
+      className="mx-auto w-full max-w-[68rem] px-4 pt-3 pb-6 outline-none sm:px-8 sm:pt-4 sm:pb-8"
     >
       <EditorSteps current={current} />
       <div className="mx-auto max-w-5xl">
@@ -145,17 +145,7 @@ function UploadFlowInner() {
         ) : step === "size" || step === "colors" || step === "preview" ? (
           <CropWorkspace step={step} />
         ) : (
-          <>
-            <div className="mx-auto mb-5 max-w-xl text-center sm:mb-6">
-              <h1 className="font-serif text-[1.75rem] leading-tight font-bold tracking-tight text-balance sm:text-4xl">
-                {demo ? t.editor.demo : t.editor.upload}
-              </h1>
-              <p className="mt-2 text-sm leading-relaxed text-balance text-muted-foreground sm:text-base">
-                {demo ? t.editor.demoHint : t.editor.uploadHint}
-              </p>
-            </div>
-            <ImageUpload showDemos={demo} />
-          </>
+          <ImageUpload showDemos={demo} />
         )}
       </div>
     </div>

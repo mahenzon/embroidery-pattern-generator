@@ -157,4 +157,21 @@
     border-top-color: var(--primary);
     border-top-style: solid;
   }
+
+  /* At tablet widths labels fit beside the markers. Only the connecting
+     seams stretch, so longer translations never sit on top of them. */
+  @media (width >= 40rem) {
+    & > li:not(:last-child) {
+      display: flex;
+      align-items: center;
+      flex: 1 1 auto;
+    }
+
+    & > li:not(:last-child)::after {
+      position: static;
+      width: auto;
+      flex: 1;
+      margin-inline: 0.5rem;
+    }
+  }
 }
