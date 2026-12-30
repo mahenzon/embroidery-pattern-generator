@@ -4,6 +4,7 @@ import { NOTO_SANS_REGULAR_BASE64, NOTO_SANS_BOLD_BASE64 } from "./fonts";
 import { chartSections, formatTime, PDF_TILE } from "./pattern-rendering";
 import { createPdfSymbols } from "./pdf-symbols";
 import { formatGrid, formatSize, type Locale } from "./i18n/locale";
+import { threadName } from "./i18n/thread-names";
 import { pdfMessages } from "./i18n/pdf";
 import type { PdfRequest } from "./export-file";
 
@@ -431,7 +432,7 @@ function drawLegend(
 
     doc.setFontSize(7);
     doc.setTextColor(100, 80, 60);
-    let nameText = c.dmc.name;
+    let nameText = threadName(c.dmc.name, locale);
     try {
       const textW = doc.getTextWidth(nameText);
       if (textW > nameWidth) {

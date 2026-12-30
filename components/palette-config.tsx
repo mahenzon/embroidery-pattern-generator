@@ -1,5 +1,7 @@
 "use client";
 
+import { threadName, threadTitle } from "@/lib/i18n/thread-names";
+
 import { useLanguage } from "./language";
 import {
   ArtworkFrame,
@@ -316,7 +318,7 @@ const PaletteThreads = memo(function PaletteThreads({
   busy: boolean;
   onAdjust: (thread: { number: string }) => void;
 }) {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const threads = colors.filter(({ dmc }) => dmc.number !== "canvas");
   return (
     <section className="min-w-0 border-t pt-4" aria-busy={busy}>
@@ -352,10 +354,10 @@ const PaletteThreads = memo(function PaletteThreads({
                 </span>
                 <span
                   className="block truncate text-muted-foreground"
-                  title={dmc.name}
-                  lang="en"
+                  title={threadTitle(dmc.name, locale)}
+                  lang={locale}
                 >
-                  {dmc.name}
+                  {threadName(dmc.name, locale)}
                 </span>
               </span>
               <SlidersHorizontal className="text-muted-foreground" />

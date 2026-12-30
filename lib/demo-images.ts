@@ -96,3 +96,14 @@ export function demoSize(demo: DemoImage) {
     ? { width: 40, height: 30 }
     : { width: 72, height: 54 };
 }
+
+// The two home samples use unrestricted photo matching. Their titles switch
+// languages just like the fixed-palette examples in the editor gallery.
+export function exampleTitle(
+  id: string | null,
+  locale: Locale,
+  labels: { cat: string; sunset: string }
+) {
+  if (id === "cat" || id === "sunset") return labels[id];
+  return getDemoImageById(id)?.title[locale];
+}

@@ -1,5 +1,7 @@
 "use client";
 
+import { threadName, threadTitle } from "@/lib/i18n/thread-names";
+
 import { Button } from "./ui/button";
 import { useLanguage } from "./language";
 import { getPatternSymbols, SYMBOL_SIZE } from "@/lib/stitch-symbols";
@@ -15,7 +17,7 @@ export function ThreadLegend({
   highlight: number | null;
   onChange: (index: number) => void;
 }) {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const symbols = getPatternSymbols(colors);
   return (
     <section className="rounded-2xl border bg-card p-4 shadow-xs">
@@ -67,11 +69,11 @@ export function ThreadLegend({
                     {t.preview.highlight(dmc.number)}
                   </span>
                   <span
-                    lang="en"
+                    lang={locale}
                     className="block truncate text-muted-foreground"
-                    title={dmc.name}
+                    title={threadTitle(dmc.name, locale)}
                   >
-                    {dmc.name}
+                    {threadName(dmc.name, locale)}
                   </span>
                 </span>
                 <span className="ml-auto shrink-0 tabular-nums">

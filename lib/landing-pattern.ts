@@ -153,7 +153,7 @@ export async function editSample(
     selectSource(
       src,
       design.file?.name ?? title,
-      design.demo?.id ?? null,
+      design.demo?.id ?? (design.file ? null : design.id),
       blob,
       settings
     );

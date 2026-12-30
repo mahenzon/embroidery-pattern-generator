@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { PatternGrid } from "@/lib/color-processor";
 import type { RGB } from "@/lib/fabric";
-import { getDemoImageById } from "@/lib/demo-images";
+import { exampleTitle } from "@/lib/demo-images";
 import { readSession } from "@/lib/pattern-state";
 import { chartTiles, getRenderScale, PDF_TILE } from "@/lib/pattern-rendering";
 
@@ -61,9 +61,11 @@ export function PatternDownloads({
     }
     const title =
       format === "SAGA" || format === "Paradise"
-        ? (getDemoImageById(readSession("patterncraft-demo-id"))?.title[
-            locale
-          ] ??
+        ? (exampleTitle(
+            readSession("patterncraft-demo-id"),
+            locale,
+            t.home.designs
+          ) ??
           readSession("patterncraft-image-name") ??
           "")
         : "";

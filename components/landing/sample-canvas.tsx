@@ -1,5 +1,7 @@
 "use client";
 
+import { threadTitle } from "@/lib/i18n/thread-names";
+
 import { useCallback } from "react";
 import { RotateCcw } from "lucide-react";
 import { Button } from "../ui/button";
@@ -78,6 +80,7 @@ export function Swatches({
   threads: PaletteColor[];
   compact?: boolean;
 }) {
+  const { locale } = useLanguage();
   const colors = compact
     ? threads.slice(0, 6).sort((a, b) => a.dmc.r - b.dmc.r)
     : threads;
@@ -98,7 +101,7 @@ export function Swatches({
               : "size-5 sm:size-6"
           )}
           style={{ backgroundColor: threadColor(dmc) }}
-          title={`DMC ${dmc.number} · ${dmc.name}`}
+          title={`DMC ${dmc.number} · ${threadTitle(dmc.name, locale)}`}
         >
           <span className="sr-only">DMC {dmc.number}</span>
         </span>

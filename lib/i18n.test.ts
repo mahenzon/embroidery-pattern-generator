@@ -9,7 +9,9 @@ import {
 import { en } from "./i18n/en";
 import { ru } from "./i18n/ru";
 import { pdfMessages } from "./i18n/pdf";
-import { demoImages } from "./demo-images";
+import { threadName, threadTitle } from "./i18n/thread-names";
+import { DMC_COLORS } from "./dmc-colors";
+import { exampleTitle, demoImages } from "./demo-images";
 import { CANVAS_COLORS } from "./fabric";
 
 test("English and Russian have matching, translated labels including lists and templates", () => {
@@ -85,4 +87,45 @@ test("grid labels agree with the final dimension in Russian", () => {
   assert.equal(formatGrid(72, 54, "stitches", "ru"), "72 × 54 крестика");
   assert.equal(formatGrid(40, 21, "cells", "ru"), "40 × 21 клетка");
   assert.equal(formatGrid(40, 11, "stitches", "ru"), "40 × 11 крестиков");
+});
+
+test("every solid DMC shade has a Russian description and its original catalog name", () => {
+  for (const { number, name } of DMC_COLORS) {
+    assert.equal(threadName(name, "en"), name, number);
+    const translated = threadName(name, "ru");
+    assert.match(translated, /\p{Script=Cyrillic}/u, number);
+    assert.doesNotMatch(translated, /[a-z]/i, number);
+    assert.equal(threadTitle(name, "ru"), translated + " · " + name);
+  }
+  assert.equal(threadName("Violet Dark", "ru"), "Фиолетовый, тёмный");
+  assert.equal(
+    threadName("Blue Violet Medium Light", "ru"),
+    "Сине-фиолетовый, средне-светлый"
+  );
+});
+
+test("landing counts, measurements and example titles follow a language change", () => {
+  assert.equal(ru.home.dmcColors(1), "1 цвет DMC");
+  assert.equal(ru.home.dmcColors(3), "3 цвета DMC");
+  assert.equal(ru.home.dmcColors(12), "12 цветов DMC");
+  assert.equal(en.home.dmcColors(1), "1 DMC color");
+  assert.equal(en.home.dmcColors(20), "20 DMC colors");
+  assert.equal(
+    ru.home.physical(formatSize(40, 30, 14, "ru")),
+    "7,3 × 5,4 см на канве 14 ct"
+  );
+  for (const id of [
+    "cat",
+    "sunset",
+    "butterfly",
+    "mountain-lake",
+    "botanical-pattern",
+  ]) {
+    assert.match(
+      exampleTitle(id, "ru", ru.home.designs)!,
+      /\p{Script=Cyrillic}/u
+    );
+    assert.match(exampleTitle(id, "en", en.home.designs)!, /[a-z]/i);
+  }
+  assert.equal(exampleTitle(null, "ru", ru.home.designs), undefined);
 });

@@ -14,7 +14,7 @@ import {
   readSettings,
   writeSession,
 } from "@/lib/pattern-state";
-import { getDemoImageById } from "@/lib/demo-images";
+import { exampleTitle } from "@/lib/demo-images";
 import { cropSchema, readSource, type Crop } from "@/lib/source-image";
 import "react-easy-crop/react-easy-crop.css";
 
@@ -25,7 +25,7 @@ export function ImageCropper() {
   const [src] = useState(readSource);
   const [filename] = useState(() => readSession("patterncraft-image-name"));
   const [demo] = useState(() => readSession("patterncraft-demo-id"));
-  const name = getDemoImageById(demo)?.title[locale] ?? filename;
+  const name = exampleTitle(demo, locale, t.home.designs) ?? filename;
   const [saved] = useState(() => readSettings("patterncraft-crop", cropSchema));
   const [preset, setPreset] = useState<Crop["preset"]>(
     saved?.preset ?? "original"

@@ -16,8 +16,10 @@ address to use browser detection again.
 
 The editor, notifications and PDF use the selected language. SAGA and
 Paradise files also use it for fabric colors, credits and example titles.
-DMC thread names keep the English catalog spelling so you can look up the
-same shades in either language. The installed app and its shortcuts open
+The Russian interface and PDF show translated shade descriptions. Hover
+over a shade in the palette or thread list to see its English catalog
+name. DMC numbers and the original shade names in SAGA and Paradise files
+stay the same in both languages. The installed app and its shortcuts open
 in the language used for installation.
 
 ## Install and use offline

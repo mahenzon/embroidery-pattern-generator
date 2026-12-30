@@ -1,5 +1,7 @@
 "use client";
 
+import { threadTitle } from "@/lib/i18n/thread-names";
+
 import { cn } from "@/lib/utils";
 import { useLanguage } from "./language";
 
@@ -42,7 +44,7 @@ export const PaletteControls = memo(function PaletteControls({
   rematching,
   setSettings,
 }: Props) {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const target = useRef<HTMLInputElement>(null);
   // Each jump has a fresh identity, including repeat visits to the same color.
   useEffect(() => {
@@ -197,7 +199,7 @@ export const PaletteControls = memo(function PaletteControls({
                               !freq &&
                                 "text-muted-foreground line-through decoration-2"
                             )}
-                            title={dmc.name}
+                            title={threadTitle(dmc.name, locale)}
                           >
                             {dmc.number}
                           </strong>

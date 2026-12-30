@@ -58,6 +58,16 @@ async (page) => {
     check(await width.inputValue()==="140" && await button("3").getAttribute("aria-pressed")==="true","Language switch reset chart");
     await button("Схема и нитки DMC").click();
     await modal.getByText("Нитки DMC (3)").waitFor();
+    const labels = await modal.locator("#preview-threads ~ ul [lang=ru]").allTextContents();
+    check(labels.length === 3 && labels.every(label => /[а-яё]/i.test(label)), "Untranslated thread label in chart");
+    await button("Закрыть").click();
+    await button("English").click();
+    await button("Chart & DMC threads").click();
+    const translated = await modal.locator("#preview-threads ~ ul [lang=en]").allTextContents();
+    check(translated.length === 3 && translated.every(label => /[a-z]/i.test(label)), "English thread labels missing");
+    await button("Close").click();
+    await button("Русский").click();
+    await button("Схема и нитки DMC").click();
     await button("Редактировать и скачать").click();
     await button("Скачать PDF").waitFor();
     await page.getByText("140 × 105",{exact:true}).waitFor();
