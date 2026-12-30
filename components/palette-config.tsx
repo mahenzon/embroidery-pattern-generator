@@ -11,8 +11,8 @@ import {
   RotateCcw,
   Settings2,
 } from "lucide-react";
-import { toast } from "sonner";
-import type { z } from "zod";
+import { usePattern } from "./use-pattern";
+import type { PaletteSettings } from "@/lib/pattern-job";
 import { Button } from "@/components/ui/button";
 import {
   Accordion,
@@ -27,12 +27,8 @@ import {
   goToStep,
   paletteSettingsSchema,
   readSettings,
-  sizeSettingsSchema,
-  stitchHeight,
 } from "@/lib/pattern-state";
 import { DMC_COLORS, STANDARD_DMC_COLORS } from "@/lib/dmc-colors";
-import type { ProcessResult } from "@/lib/color-processor";
-import type { PatternRequest, PatternResponse } from "@/lib/pattern.worker";
 
 const PatternPreview = dynamic(
   () => import("./pattern-preview").then((m) => m.PatternPreview),
@@ -46,7 +42,6 @@ const defaults = {
   detailThreshold: 4,
   colorFrequencies: {} as Record<string, number>,
 };
-type Settings = z.infer<typeof paletteSettingsSchema>;
 
 function ColorProgress({ percent }: { percent: number | null }) {
   return (
@@ -81,125 +76,12 @@ function ColorProgress({ percent }: { percent: number | null }) {
   );
 }
 
-function usePattern(settings: Settings, source: ReturnType<typeof readCrop>) {
-  const grid = useRef<Promise<ImageData> | null>(null);
-  const [size] = useState(() => {
-    const saved = readSettings(
-      "patterncraft-size-settings",
-      sizeSettingsSchema
-    );
-    if (!saved || !source) return;
-    // History can reopen this step after a recrop without revisiting Next.
-    const height = stitchHeight(saved.width, source.crop);
-    if (height !== undefined) return { ...saved, height };
-  });
-  const [output, setOutput] = useState<{
-    settings: Settings;
-    pattern: ProcessResult;
-  } | null>(null);
-  const [failed, setFailed] = useState<Settings | null>(null);
-  const [progress, setProgress] = useState<{
-    settings: Settings;
-    percent: number;
-  } | null>(null);
-  useEffect(() => {
-    if (!source || !size) {
-      goToStep(source ? "size" : "upload", "replace");
-      return;
-    }
-    let cancelled = false;
-    let worker: Worker | undefined;
-    function fail() {
-      if (cancelled) return;
-      setFailed(settings);
-      toast.error(
-        "Не удалось построить схему. Уменьшите размер или откройте фото заново."
-      );
-    }
-    const timer = setTimeout(async () => {
-      try {
-        const { width, height, canvasColor, embroiderCanvas } = size;
-        grid.current ??= source.sample(width, height);
-        const image = await grid.current;
-        if (cancelled) return;
-        const request: PatternRequest = {
-          image,
-          numColors: settings.numColors,
-          options: {
-            canvasColor: { ...canvasColor, number: "canvas", name: "Канва" },
-            ignoreCanvas: !embroiderCanvas,
-            minIslandSize: settings.detailThreshold,
-            standardOnly: settings.standardOnly,
-            colorFrequencies: settings.colorFrequencies,
-          },
-        };
-        // Some embedded browsers prevent worker creation. Fall back to the
-        // same processor with the sampled bitmap in those environments.
-        async function fallback() {
-          if (cancelled) return;
-          worker?.terminate();
-          setProgress(null);
-          try {
-            const { processImage } = await import("@/lib/color-processor");
-            if (cancelled) return;
-            const pattern = processImage(
-              image,
-              request.numColors,
-              request.options
-            );
-            setOutput({ settings, pattern });
-          } catch {
-            fail();
-          }
-        }
-        try {
-          worker = new Worker(
-            new URL("../lib/pattern.worker.ts", import.meta.url),
-            { type: "module" }
-          );
-          worker.onmessage = ({ data }: MessageEvent<PatternResponse>) => {
-            if (cancelled) return;
-            if ("progress" in data) {
-              setProgress({ settings, percent: data.progress });
-              return;
-            }
-            worker?.terminate();
-            setOutput({ settings, pattern: data });
-          };
-          worker.onerror = (event) => {
-            event.preventDefault();
-            void fallback();
-          };
-          // The same sampled grid is reused for every palette adjustment.
-          worker.postMessage(request);
-        } catch {
-          await fallback();
-        }
-      } catch {
-        fail();
-      }
-    }, 120);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-      worker?.terminate();
-    };
-  }, [source, size, settings]);
-  return {
-    size,
-    pattern: output?.pattern,
-    progress: progress?.settings === settings ? progress.percent : null,
-    busy: output?.settings !== settings && failed !== settings,
-    failed: failed === settings,
-  };
-}
-
 export function PaletteConfig({ preview }: { preview: boolean }) {
   const [source] = useState(readCrop);
   const detailDefault = source?.demo
     ? DEMO_MIN_STITCHES
     : defaults.detailThreshold;
-  const [settings, setSettings] = useState<Settings>(
+  const [settings, setSettings] = useState<PaletteSettings>(
     () =>
       readSettings("patterncraft-palette-settings", paletteSettingsSchema) ?? {
         ...defaults,

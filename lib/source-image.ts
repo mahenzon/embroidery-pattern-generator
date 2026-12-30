@@ -93,9 +93,13 @@ export function readCrop() {
     crop,
     demo,
     async sample(width: number, height: number) {
-      sampler ??= decodeImage(src).then((image) =>
-        prepareSampler(image, demo, crop)
-      );
+      sampler ??= decodeImage(src)
+        .then((image) => prepareSampler(image, demo, crop))
+        .catch((error) => {
+          // Share in-flight work, but let a later edit retry a failed decode.
+          sampler = undefined;
+          throw error;
+        });
       return (await sampler)(width, height);
     },
   };
