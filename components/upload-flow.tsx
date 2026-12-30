@@ -20,13 +20,13 @@ const stages = [
 ] as const;
 
 const stageLayout =
-  "flex min-h-12 w-full min-w-0 flex-col items-center justify-start gap-1 px-0 py-0.5 text-center text-xs whitespace-normal [overflow-wrap:anywhere] sm:flex-row sm:justify-center sm:gap-2 sm:text-sm";
+  "flex min-h-12 w-full min-w-0 flex-col items-center justify-start gap-1.5 px-0 py-1 text-center text-xs whitespace-normal [overflow-wrap:anywhere] sm:text-sm";
 
 function EditorSteps({ current }: { current: number }) {
   return (
     <ol
       aria-label="Этапы работы"
-      className="mx-auto mb-5 grid max-w-2xl grid-cols-5 gap-1 sm:mb-6 sm:gap-2"
+      className="editor-steps mx-auto mb-5 grid max-w-xl grid-cols-5 sm:mb-7"
     >
       {stages.map(([id, label], index) => (
         <li key={id} aria-current={index === current ? "step" : undefined}>
@@ -35,7 +35,7 @@ function EditorSteps({ current }: { current: number }) {
               variant="ghost"
               className={cn(
                 stageLayout,
-                "text-primary hover:bg-secondary hover:text-primary"
+                "text-primary hover:bg-transparent hover:text-primary hover:underline underline-offset-4"
               )}
               aria-label={`Вернуться к этапу «${label}»`}
               onClick={() =>
@@ -46,7 +46,7 @@ function EditorSteps({ current }: { current: number }) {
                 )
               }
             >
-              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-secondary">
+              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary">
                 <Check aria-hidden className="size-4" />
               </span>
               {label}
@@ -64,10 +64,10 @@ function EditorSteps({ current }: { current: number }) {
               <span
                 aria-hidden
                 className={cn(
-                  "grid size-6 shrink-0 place-items-center rounded-full text-xs tabular-nums",
+                  "grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums",
                   index === current
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-muted"
+                    ? "bg-primary text-primary-foreground ring-4 ring-secondary"
+                    : "border border-input bg-card"
                 )}
               >
                 {index + 1}
@@ -143,11 +143,11 @@ function UploadFlowInner() {
           <CropWorkspace step={step} />
         ) : (
           <>
-            <div className="mb-8 text-center">
-              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            <div className="mx-auto mb-5 max-w-xl text-center sm:mb-6">
+              <h1 className="font-serif text-[1.75rem] leading-tight font-bold tracking-tight text-balance sm:text-4xl">
                 {demo ? "Выберите пример" : "Загрузите изображение"}
               </h1>
-              <p className="mt-2 text-sm text-balance text-muted-foreground">
+              <p className="mt-2 text-sm leading-relaxed text-balance text-muted-foreground sm:text-base">
                 {demo
                   ? "Под рисунком указаны размер в крестиках и число цветов DMC."
                   : "Выберите фото с устройства или попробуйте готовый пример."}

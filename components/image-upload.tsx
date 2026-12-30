@@ -19,7 +19,7 @@ import { prepareSource, releaseSource, selectSource } from "@/lib/source-image";
 import { cn } from "@/lib/utils";
 
 const modeClasses =
-  "min-w-0 px-1 py-2 whitespace-normal aria-pressed:bg-card aria-pressed:font-semibold aria-pressed:text-primary aria-pressed:shadow-sm";
+  "min-w-0 gap-1.5 px-1 py-2 text-muted-foreground whitespace-normal hover:bg-card/60 aria-pressed:border-input aria-pressed:bg-card aria-pressed:font-semibold aria-pressed:text-primary aria-pressed:shadow-xs sm:gap-2";
 
 const categoryLabels: Record<DemoImage["category"], string> = {
   mini: "Мини-схемы",
@@ -36,13 +36,13 @@ function DemoDetails({ demo }: { demo: DemoImage }) {
   return (
     <span
       id={`details-${demo.id}`}
-      className="mt-auto flex flex-wrap items-baseline justify-between gap-x-1 gap-y-0.5 px-2.5 pt-1.5 pb-3 text-xs tabular-nums sm:px-3"
+      className="mt-auto flex flex-wrap items-baseline justify-between gap-x-1 gap-y-1 px-2.5 pt-1.5 pb-3 text-xs tabular-nums sm:px-3.5 sm:pb-3.5"
     >
       <span className="text-muted-foreground">
         {width} × {height}
         <span className="sr-only"> крестиков</span>
       </span>
-      <span className="font-medium text-primary">
+      <span className="font-semibold text-primary">
         {count} {count < 5 ? "цвета" : "цветов"}
         <span className="sr-only"> DMC</span>
       </span>
@@ -131,7 +131,7 @@ export function ImageUpload({
       <div
         role="group"
         aria-label="Источник изображения"
-        className="mx-auto grid w-full max-w-md grid-cols-2 gap-1 rounded-xl bg-muted p-1"
+        className="mx-auto grid w-full max-w-md grid-cols-2 gap-1 rounded-xl border bg-muted p-1"
       >
         <Button
           className={modeClasses}
@@ -196,10 +196,10 @@ export function ImageUpload({
               if (file) void choose(file);
             }}
             className={cn(
-              "pattern-linen flex w-full flex-col items-center rounded-2xl border-2 border-dashed px-4 py-10 text-center transition-colors motion-reduce:transition-none sm:py-14 [&>*]:pointer-events-none",
+              "pattern-linen stitch-frame flex w-full flex-col items-center rounded-2xl border px-5 py-10 text-center shadow-xs after:inset-2 after:rounded-lg after:border-input motion-safe:transition-colors sm:py-14 [&>*]:pointer-events-none",
               dragging
-                ? "border-primary bg-secondary"
-                : "border-input bg-card hover:border-primary hover:bg-secondary/40"
+                ? "border-primary bg-secondary after:border-primary"
+                : "bg-card hover:border-primary hover:bg-secondary/40 hover:after:border-primary"
             )}
           >
             <span
@@ -220,7 +220,7 @@ export function ImageUpload({
             </span>
             <span
               id="image-formats"
-              className="mt-6 flex flex-col gap-1 text-sm text-muted-foreground"
+              className="mt-5 flex flex-col gap-1 text-sm text-balance text-muted-foreground"
             >
               JPEG, PNG, WebP до 20 МБ
               <span className="text-xs text-balance">
@@ -248,7 +248,7 @@ export function ImageUpload({
                 key={cat ?? "all"}
                 variant={category === cat ? "default" : "ghost"}
                 size="sm"
-                className="max-w-full rounded-full px-2.5 text-xs whitespace-normal sm:px-4 sm:text-sm"
+                className="max-w-full rounded-full px-3 text-xs whitespace-normal aria-[pressed=false]:border-border aria-[pressed=false]:bg-card aria-[pressed=false]:hover:border-primary aria-[pressed=false]:hover:text-primary sm:px-4 sm:text-sm"
                 aria-pressed={category === cat}
                 onClick={() => {
                   if (category === cat) return;
@@ -260,7 +260,7 @@ export function ImageUpload({
               </Button>
             ))}
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
             {demoImages
               .filter((img) => !category || category === img.category)
               .map((img) => (
@@ -274,16 +274,16 @@ export function ImageUpload({
                   onClick={() => {
                     if (busy !== img.id) void choose(img);
                   }}
-                  className="group flex min-w-0 flex-col rounded-2xl border bg-card text-left shadow-xs transition-colors hover:border-primary aria-disabled:cursor-progress aria-disabled:border-primary motion-reduce:transition-none"
+                  className="group flex min-w-0 flex-col rounded-2xl border bg-card text-left shadow-xs hover:border-primary hover:shadow-md focus-visible:border-primary aria-disabled:cursor-progress aria-disabled:border-primary motion-safe:transition-[border-color,box-shadow]"
                 >
-                  <span className="pattern-linen relative block aspect-[4/3] w-full rounded-t-2xl border-b bg-muted/60">
+                  <span className="pattern-linen relative block aspect-[4/3] w-full rounded-t-2xl border-b border-dashed border-input/60 bg-muted/45">
                     <Image
                       src={img.url}
                       loading="eager"
                       alt=""
                       fill
                       unoptimized
-                      className="object-contain p-1.5"
+                      className="object-contain p-2 sm:p-2.5"
                     />
                     {busy === img.id && (
                       <span className="absolute inset-0 grid place-items-center rounded-t-2xl bg-card/80 text-primary">
@@ -294,7 +294,7 @@ export function ImageUpload({
                       </span>
                     )}
                   </span>
-                  <span className="flex items-start justify-between gap-1 px-2.5 pt-3 text-sm font-semibold [overflow-wrap:anywhere] group-hover:text-primary sm:px-3">
+                  <span className="flex items-start justify-between gap-1 px-2.5 pt-2.5 text-sm font-semibold [overflow-wrap:anywhere] group-hover:text-primary group-focus-visible:text-primary sm:px-3.5 sm:pt-3 sm:text-base">
                     {img.title}
                     <ArrowRight
                       aria-hidden

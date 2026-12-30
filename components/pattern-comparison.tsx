@@ -84,8 +84,8 @@ export function PatternComparison() {
   const [split, setSplit] = useState(42);
   const [threads, setThreads] = useState<DmcColor[]>();
   return (
-    <figure className="min-w-0 rounded-3xl border bg-card p-2 shadow-[0_16px_44px_-22px_#69402355] sm:p-3">
-      <div className="pattern-linen relative aspect-[4/3] overflow-hidden rounded-2xl bg-muted focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
+    <figure className="stitch-frame min-w-0 rounded-3xl border bg-card p-3 shadow-[0_18px_40px_-24px_#69402366] after:inset-1.5 after:rounded-[1.125rem] after:border-input/50 sm:p-4">
+      <div className="pattern-linen relative aspect-[4/3] overflow-hidden rounded-xl bg-muted focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">
         <Image
           src={demo.url}
           alt={demo.title}
@@ -138,15 +138,15 @@ export function PatternComparison() {
           </>
         )}
       </div>
-      <figcaption className="flex min-h-9 flex-wrap items-center justify-between gap-2 px-1 pt-2 text-xs font-medium text-muted-foreground sm:px-2 sm:pt-3 sm:text-sm">
+      <figcaption className="flex min-h-10 flex-wrap items-center justify-between gap-2 px-1 pt-2 pb-1 text-xs font-medium text-muted-foreground tabular-nums max-[400px]:min-h-14 sm:px-2 sm:pt-3 sm:text-sm">
         {threads ? (
           <>
             <span>Оригинал</span>
-            <span className="flex -space-x-1 max-[360px]:order-last max-[360px]:basis-full max-[360px]:justify-center">
+            <span className="flex -space-x-1 max-[400px]:order-last max-[400px]:basis-full max-[400px]:justify-center">
               {threads.map((thread) => (
                 <span
                   key={thread.number}
-                  className="size-4 rounded-full border border-card sm:size-5"
+                  className="size-5 rounded-full border-2 border-card sm:size-6"
                   style={{ backgroundColor: threadColor(thread) }}
                   title={`DMC ${thread.number} · ${thread.name}`}
                 >

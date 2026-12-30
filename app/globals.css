@@ -34,44 +34,45 @@
 @layer base {
   :root {
     --background: #fcf9f4;
-    --foreground: #302321;
+    --foreground: #30211f;
     --card: #fffefd;
     --card-foreground: var(--foreground);
     --popover: var(--card);
     --popover-foreground: var(--foreground);
-    --primary: #aa3f2a;
+    --primary: #a63b26;
     --primary-foreground: #ffffff;
     --secondary: #f9e6da;
     --secondary-foreground: #77331f;
     --muted: #f1ebe2;
-    --muted-foreground: #68584b;
+    --muted-foreground: #63534b;
     --accent: var(--secondary);
     --accent-foreground: var(--secondary-foreground);
     --destructive: #b31b24;
     --border: #e4d8c9;
-    --input: #95806f;
+    --input: #897468;
     --ring: var(--primary);
     --radius: 0.75rem;
   }
   .dark {
-    --background: oklch(0.15 0.02 270);
-    --foreground: oklch(0.95 0.01 270);
-    --card: oklch(0.2 0.03 270);
-    --card-foreground: oklch(0.95 0.01 270);
-    --popover: oklch(0.2 0.03 270);
-    --popover-foreground: oklch(0.95 0.01 270);
-    --primary: oklch(0.6 0.18 264);
-    --primary-foreground: oklch(0.15 0.02 270);
-    --secondary: oklch(0.25 0.05 270);
-    --secondary-foreground: oklch(0.9 0.02 270);
-    --muted: oklch(0.25 0.05 270);
-    --muted-foreground: oklch(0.65 0.05 270);
-    --accent: oklch(0.25 0.05 270);
-    --accent-foreground: oklch(0.9 0.02 270);
-    --destructive: oklch(0.6 0.22 25);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.6 0.18 264);
+    color-scheme: dark;
+    --background: #211b19;
+    --foreground: #fff7ed;
+    --card: #2e2522;
+    --card-foreground: var(--foreground);
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
+    --primary: #ffab90;
+    --primary-foreground: #32140e;
+    --secondary: #522b22;
+    --secondary-foreground: #ffdbca;
+    --muted: #3a302b;
+    --muted-foreground: #d3bfb1;
+    --accent: var(--secondary);
+    --accent-foreground: var(--secondary-foreground);
+    --destructive: #ff989a;
+    --border: #59473e;
+    --input: #a28b7e;
+    --ring: var(--primary);
   }
   * {
     @apply border-border outline-ring/50;
@@ -80,6 +81,22 @@
     /* Keep keyboard focus clear of the sticky brand bar. */
     scroll-padding-top: 4.5rem;
   }
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --animate-spin: none;
+      --animate-pulse: none;
+    }
+  }
+  @media (forced-colors: active) {
+    :root,
+    .dark {
+      --ring: Highlight;
+    }
+    :is([aria-pressed="true"], [aria-current="step"]) {
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+  }
   button:not(:disabled),
   input[type="range"] {
     cursor: pointer;
@@ -87,9 +104,9 @@
   input[type="range"] {
     min-height: 1.5rem;
   }
-  :is(a, button, input, select, [tabindex="0"]):focus-visible {
+  :is(a, button, input, select, summary, [tabindex="0"]):focus-visible {
     outline: 2px solid var(--ring);
-    outline-offset: 3px;
+    outline-offset: 2px;
   }
   body {
     @apply bg-background text-foreground;
@@ -104,4 +121,39 @@
     transparent 1px
   );
   background-size: 7px 7px;
+}
+
+@utility stitch-frame {
+  position: relative;
+
+  &::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    border-width: 1px;
+    border-style: dashed;
+  }
+}
+
+/* A seam connects adjacent markers without crossing the labels or
+   intercepting a click on a completed step. */
+@utility editor-steps {
+  & > li {
+    position: relative;
+  }
+
+  & > li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    top: calc(1.125rem + 1px);
+    left: calc(50% + 1.25rem);
+    width: calc(100% - 2.5rem);
+    border-top: 1px dashed var(--input);
+  }
+
+  & > li:not(:last-child):has(> button)::after {
+    border-top-color: var(--primary);
+    border-top-style: solid;
+  }
 }
