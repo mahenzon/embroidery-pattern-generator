@@ -125,6 +125,8 @@ async (page) => {
     const speed = page.getByRole("spinbutton");
     await speed.fill("");
     assert(await button("Скачать PDF").isDisabled(), "Invalid speed accepted for PDF");
+    await button("Указать скорость").click();
+    assert(await speed.evaluate(el => document.activeElement === el), "Cannot reach the invalid speed");
     for (const [format, extension, signature] of [
       ["SAGA", "saga", "504b0304"],
       ["Paradise", "dize", "44495a45"],
