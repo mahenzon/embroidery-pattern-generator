@@ -155,8 +155,8 @@ test("PNG paints the same paths, leaving canvas and subpixel cells blank", async
               getContext: () => context,
               toBlob: (callback: BlobCallback) => callback(new Blob(["test"])),
             }
-          : { click() {} },
-      body: { appendChild() {}, removeChild() {} },
+          : { click() {}, remove() {} },
+      body: { appendChild() {} },
     },
   });
   try {
