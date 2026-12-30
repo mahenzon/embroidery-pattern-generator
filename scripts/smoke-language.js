@@ -54,10 +54,16 @@ async (page) => {
     });
     const toast = tab.locator("[data-sonner-toast] [data-title]");
     await toast.filter({ hasText: "Unrecognized image format" }).waitFor();
+    // Let the toast slide into place before testing the switch underneath it.
+    await tab.waitForFunction(() => {
+      const notice = document.querySelector("[data-sonner-toast]");
+      return notice && notice.getBoundingClientRect().top >= document.querySelector("header").getBoundingClientRect().bottom;
+    });
     await button("Русский").click();
     await tab.locator("#image-error").filter({ hasText: "Не удалось распознать изображение" }).waitFor();
     await toast.filter({ hasText: "Не удалось распознать изображение" }).waitFor();
     await button("English").click();
+    await toast.filter({ hasText: "Unrecognized image format" }).waitFor();
     await button("Examples").click();
     await button("Cities and tech").click();
     await button("Русский").click();

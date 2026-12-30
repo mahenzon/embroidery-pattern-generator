@@ -78,8 +78,9 @@
     @apply border-border outline-ring/50;
   }
   html {
-    /* Keep keyboard focus clear of the sticky brand bar. */
-    scroll-padding-top: 4.5rem;
+    /* Keep focus and notifications clear of the sticky language switch. */
+    --header-clearance: 4.5rem;
+    scroll-padding-top: var(--header-clearance);
   }
   @media (prefers-reduced-motion: reduce) {
     :root {

@@ -15,6 +15,8 @@ function Toaster(props: ToasterProps) {
   return (
     <Sonner
       containerAriaLabel={t.notifications}
+      offset={{ top: "var(--header-clearance)" }}
+      mobileOffset={{ top: "var(--header-clearance)" }}
       theme="system"
       className="toaster group"
       icons={{
