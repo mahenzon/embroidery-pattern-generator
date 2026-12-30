@@ -67,13 +67,18 @@ JPEG, PNG and WebP files up to 20 MB are supported. HEIC requires a browser
 that can decode it. Originals over 2 MB stay in memory until you leave or
 reload the page. A crop keeps the original pixels and transparent areas stay
 unstitched. The size slider uses larger steps at high widths. Type an exact
-width from 10 to 1500 stitches if needed.
+width from 10 to 1500 stitches if needed. Tall crops can have a smaller
+maximum. Select any completed step to revisit it.
 
 On the palette step, use **До подбора ниток** to compare the sampled crop
 with the DMC chart. Under **Расширенные настройки**, adjust the share of a
 thread or use **−** to exclude it and **+** to restore it. If the last
 thread disappears, **Вернуть все нити** restores the palette without
 changing the crop, size, or color limit.
+
+Click or tap a cell in the preview to see its row, column and DMC code.
+With the chart focused, press Enter to select the center, use the arrows
+to move and press Escape to clear the selection.
 
 Enable symbols in the preview to see the stitch grid. Large PNGs omit
 symbols when cells would be too small to read. For printing, choose PDF.
@@ -145,19 +150,22 @@ on the same idle machine before and after changes to the image processor.
 The benchmark covers pixel art, flat fills, isolated stitches, a photo-like
 gradient and a repeated detail edit. Compare medians for the same workload.
 
-With the app running, the
-browser tests check mobile layout, upload rejection, cropping, sizing,
-palette changes, zoom, reload and all four download signatures. The gallery
-test checks the size preview and the DMC chart of every design at widths of
+With the app running, the browser tests check mobile layout, upload
+rejection, cropping, sizing, palette changes, zoom, reload and all four
+download signatures. The gallery test checks the size preview and the
+DMC chart of every design at widths of
 40, 56, 72, 100 and 137 stitches. It compares each colored stitch with the
 source pixels under it and checks thread counts, isolated stitches and bare
 fabric. It also checks the robot's eyes in a square crop and a PNG upload.
+The recovery test simulates a lost canvas, exports the second part of a
+large PDF while the preview is unavailable and checks the links in that file.
 
 ```sh
 npx --yes @playwright/cli -s=pattern-smoke open http://localhost:8080
 npx --yes @playwright/cli -s=pattern-smoke run-code --filename=scripts/smoke-pattern.js
 npx --yes @playwright/cli -s=pattern-smoke run-code --filename=scripts/smoke-demos.js
 npx --yes @playwright/cli -s=pattern-smoke run-code --filename=scripts/smoke-dmc.js
+npx --yes @playwright/cli -s=pattern-smoke run-code --filename=scripts/smoke-recovery.js
 npx --yes @playwright/cli -s=pattern-smoke close
 ```
 

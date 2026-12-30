@@ -237,7 +237,8 @@ export function SizeConfig({ source }: { source: CropSource }) {
                   }
                 />
                 <div
-                  className="relative flex justify-between text-xs text-muted-foreground"
+                  className="@container relative flex justify-between text-xs text-muted-foreground"
+                  data-width-labels=""
                   aria-hidden="true"
                 >
                   <span>{minWidth}</span>
@@ -246,7 +247,7 @@ export function SizeConfig({ source }: { source: CropSource }) {
                     return position > 0 && position < 0.88 ? (
                       <span
                         key={tick}
-                        className="absolute -translate-x-1/2"
+                        className={`absolute -translate-x-1/2 ${position > 0.78 ? "hidden @[24rem]:block" : ""}`}
                         style={{ left: `${position * 100}%` }}
                       >
                         {tick}
