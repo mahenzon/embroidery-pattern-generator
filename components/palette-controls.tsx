@@ -3,7 +3,7 @@
 import { cn } from "@/lib/utils";
 import { useLanguage } from "./language";
 
-import { memo } from "react";
+import { memo, useEffect, useRef, type RefObject } from "react";
 import { RotateCcw, Settings2, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,7 +17,12 @@ import {
 } from "@/components/ui/accordion";
 import { DMC_COLORS, STANDARD_DMC_COLORS } from "@/lib/dmc-colors";
 
+export type AdvancedState = boolean | { number: string };
+
 interface Props {
+  advanced: AdvancedState;
+  setAdvanced: (value: AdvancedState) => void;
+  colorLimit: RefObject<HTMLInputElement | null>;
   settings: PaletteSettings;
   detailDefault: number;
   threads: PaletteColor[];
@@ -27,6 +32,9 @@ interface Props {
 }
 
 export const PaletteControls = memo(function PaletteControls({
+  advanced,
+  setAdvanced,
+  colorLimit,
   settings,
   detailDefault,
   threads,
@@ -35,6 +43,17 @@ export const PaletteControls = memo(function PaletteControls({
   setSettings,
 }: Props) {
   const { t } = useLanguage();
+  const target = useRef<HTMLInputElement>(null);
+  // Each jump has a fresh identity, including repeat visits to the same color.
+  useEffect(() => {
+    if (typeof advanced !== "object") return;
+    const frame = requestAnimationFrame(() => {
+      target.current?.focus({ preventScroll: true });
+      target.current?.scrollIntoView({ block: "center", behavior: "instant" });
+      setAdvanced(true);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [advanced, setAdvanced]);
   const {
     numColors,
     detailThreshold,
@@ -58,6 +77,7 @@ export const PaletteControls = memo(function PaletteControls({
           </strong>
         </span>
         <input
+          ref={colorLimit}
           type="range"
           min={1}
           max={50}
@@ -73,13 +93,22 @@ export const PaletteControls = memo(function PaletteControls({
           <span>50 · {t.palette.shades}</span>
         </span>
       </label>
-      <Accordion defaultValue={[]}>
+      <Accordion
+        value={advanced ? ["advanced"] : []}
+        onValueChange={(value) => setAdvanced(value.length > 0)}
+      >
         <AccordionItem value="advanced">
           <AccordionTrigger className="items-center gap-2 font-semibold">
             <Settings2 className="size-4 shrink-0" />
             {t.palette.advanced}
           </AccordionTrigger>
-          <AccordionContent>
+          <AccordionContent
+            style={
+              typeof advanced === "object"
+                ? { height: "auto", transition: "none" }
+                : undefined
+            }
+          >
             <div className="flex flex-col gap-3 px-1 pt-2">
               <label className="flex min-h-11 cursor-pointer items-start gap-2.5">
                 <input
@@ -173,6 +202,12 @@ export const PaletteControls = memo(function PaletteControls({
                             {dmc.number}
                           </strong>
                           <input
+                            ref={
+                              typeof advanced === "object" &&
+                              advanced.number === dmc.number
+                                ? target
+                                : undefined
+                            }
                             type="range"
                             min={0}
                             max={100}
@@ -196,11 +231,11 @@ export const PaletteControls = memo(function PaletteControls({
                           </span>
                           <Button
                             variant={freq ? "ghost" : "outline"}
-                            className={
-                              freq
-                                ? undefined
-                                : "border-primary bg-secondary text-secondary-foreground"
-                            }
+                            className={cn(
+                              "size-11",
+                              !freq &&
+                                "border-primary bg-secondary text-secondary-foreground"
+                            )}
                             size="icon-sm"
                             aria-label={`${freq ? t.palette.remove : t.palette.add} DMC ${dmc.number}`}
                             title={
@@ -243,7 +278,10 @@ export const PaletteControls = memo(function PaletteControls({
         <Button
           size="sm"
           variant="outline"
-          onClick={() => setSettings({ ...settings, colorFrequencies: {} })}
+          onClick={() => {
+            setSettings({ ...settings, colorFrequencies: {} });
+            colorLimit.current?.focus();
+          }}
         >
           <RotateCcw data-icon="inline-start" /> {t.palette.restore}
         </Button>

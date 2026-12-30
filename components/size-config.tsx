@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStepSettings } from "./use-step-settings";
+import { drawBitmap } from "./canvas-preview";
 import type { CropSource } from "@/lib/source-image";
 import { formatSize } from "@/lib/i18n/locale";
 import { demoSize } from "@/lib/demo-images";
@@ -54,8 +55,14 @@ export function SizeConfig({ source }: { source: CropSource }) {
     "pending" | "ready" | "failed"
   >("pending");
   const preview = useRef<HTMLCanvasElement>(null);
+  const widthInput = useRef<HTMLInputElement>(null);
+  const submitWhenReady = useRef(false);
   const area = source?.crop;
-  const width = /^\d+$/.test(value) ? Number(value) : NaN;
+  // Keep the text untouched while an IME is composing full-width digits.
+  const digits = value.replace(/[０-９]/g, (digit) =>
+    String(digit.charCodeAt(0) - 0xff10)
+  );
+  const width = /^\d+$/.test(digits) ? Number(digits) : NaN;
   const height = area && stitchHeight(width, area);
   const validWidth = sizeSettingsSchema.shape.width.safeParse(width).success;
   const valid = validWidth && height !== undefined;
@@ -73,6 +80,7 @@ export function SizeConfig({ source }: { source: CropSource }) {
 
   function changeWidth(next: string) {
     if (next === value) return;
+    submitWhenReady.current = false;
     if (valid) setLastWidth(width);
     setValue(next);
     setPreviewStatus("pending");
@@ -83,25 +91,31 @@ export function SizeConfig({ source }: { source: CropSource }) {
       goToStep("upload", "replace");
       return;
     }
-    if (!valid || previewStatus !== "pending") return;
+    const canvas = preview.current;
+    if (!valid || !canvas || previewStatus === "failed") return;
     let cancelled = false;
-    const timeout = setTimeout(async () => {
+    const fail = () => {
+      cancelled = true;
+      submitWhenReady.current = false;
+      setPreviewStatus("failed");
+    };
+    canvas.addEventListener("contextlost", fail);
+    const paint = async () => {
+      if (cancelled) return;
       try {
         const image = await source.sample(width, height);
-        if (cancelled || !preview.current) return;
-        const canvas = preview.current;
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) throw new Error("Canvas unavailable");
-        ctx.putImageData(image, 0, 0);
+        if (cancelled || canvas !== preview.current) return;
+        if (!drawBitmap(canvas, image)) return fail();
         setPreviewStatus("ready");
       } catch {
-        if (!cancelled) setPreviewStatus("failed");
+        if (!cancelled) fail();
       }
-    }, 80);
+    };
+    const timeout =
+      previewStatus === "pending" ? setTimeout(paint, 80) : undefined;
     return () => {
       cancelled = true;
+      canvas.removeEventListener("contextlost", fail);
       clearTimeout(timeout);
     };
   }, [source, valid, width, height, previewStatus]);
@@ -121,6 +135,13 @@ export function SizeConfig({ source }: { source: CropSource }) {
   function navigate(step: "crop" | "colors") {
     if (step === "crop" || saveSettings()) goToStep(step);
   }
+
+  useEffect(() => {
+    if (ready && submitWhenReady.current) {
+      submitWhenReady.current = false;
+      if (saveSettings()) goToStep("colors");
+    }
+  }, [ready, saveSettings]);
   if (!source) return null;
   return (
     <div className="flex flex-col gap-5">
@@ -129,6 +150,7 @@ export function SizeConfig({ source }: { source: CropSource }) {
         <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-20">
           <ArtworkFrame>
             <canvas
+              key={previewStatus === "failed" ? "failed" : "preview"}
               ref={preview}
               aria-label={t.size.preview}
               aria-busy={valid && previewStatus === "pending"}
@@ -160,7 +182,10 @@ export function SizeConfig({ source }: { source: CropSource }) {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => setPreviewStatus("pending")}
+                    onClick={() => {
+                      setPreviewStatus("pending");
+                      widthInput.current?.focus();
+                    }}
                   >
                     <RotateCcw data-icon="inline-start" /> {t.retry}
                   </Button>
@@ -194,27 +219,46 @@ export function SizeConfig({ source }: { source: CropSource }) {
                 {t.size.width}
               </label>
               <Input
+                ref={widthInput}
                 id="stitch-width"
                 type="text"
                 inputMode="numeric"
+                enterKeyHint="next"
+                onBlur={() => {
+                  submitWhenReady.current = false;
+                }}
                 value={value}
                 aria-invalid={!valid}
                 aria-describedby={
                   !valid ? "width-error" : enlarged ? "width-note" : undefined
                 }
-                aria-keyshortcuts="ArrowUp ArrowDown Shift+ArrowUp Shift+ArrowDown Escape"
+                aria-keyshortcuts="ArrowUp ArrowDown Shift+ArrowUp Shift+ArrowDown Escape Enter"
                 onKeyDown={(event) => {
                   if (
                     event.ctrlKey ||
                     event.metaKey ||
                     event.altKey ||
                     event.nativeEvent.isComposing ||
+                    event.nativeEvent.keyCode === 229 ||
                     limit < minWidth
                   )
                     return;
-                  if (event.key === "Escape" && !valid) {
+                  if (
+                    event.key === "Enter" &&
+                    !event.shiftKey &&
+                    !event.repeat
+                  ) {
                     event.preventDefault();
-                    changeWidth(String(lastWidth));
+                    if (ready) navigate("colors");
+                    else
+                      submitWhenReady.current =
+                        valid && previewStatus === "pending";
+                    return;
+                  }
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    submitWhenReady.current = false;
+                    if (!valid) changeWidth(String(lastWidth));
                     return;
                   }
                   if (event.key !== "ArrowUp" && event.key !== "ArrowDown")
@@ -296,7 +340,10 @@ export function SizeConfig({ source }: { source: CropSource }) {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => changeWidth(String(suggestedWidth))}
+                    onClick={() => {
+                      changeWidth(String(suggestedWidth));
+                      widthInput.current?.focus();
+                    }}
                   >
                     {t.size.setWidth(suggestedWidth)}
                   </Button>

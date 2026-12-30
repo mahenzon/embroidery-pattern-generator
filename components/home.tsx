@@ -1,10 +1,11 @@
 "use client";
 
-import { LanguageLink, useLanguage } from "./language";
+import { useEffect, useState } from "react";
 
 import {
   ArrowRight,
   FileDown,
+  History,
   ImagePlus,
   LockKeyhole,
   Ruler,
@@ -14,7 +15,9 @@ import {
 import { PatternComparison } from "@/components/pattern-comparison";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { uploadPath } from "@/lib/app-path";
+import { resumeStep } from "@/lib/resume-editing";
 import { cn } from "@/lib/utils";
+import { LanguageLink, useLanguage } from "./language";
 
 const stepIcons = [ImagePlus, Ruler, FileDown];
 
@@ -23,6 +26,21 @@ const actionClasses =
 
 export function Home() {
   const { t } = useLanguage();
+  const [resume, setResume] = useState<ReturnType<typeof resumeStep>>(null);
+  useEffect(() => {
+    // Validate the saved image once per visit, including Back/Forward
+    // restores. Language changes should not rescan the full image data.
+    const refresh = () => setResume(resumeStep());
+    const frame = requestAnimationFrame(refresh);
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) refresh();
+    };
+    window.addEventListener("pageshow", restore);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, []);
   return (
     <div className="mx-auto max-w-6xl px-5 sm:px-8">
       <section className="mx-auto grid max-w-xl items-center gap-5 py-6 sm:gap-8 sm:py-9 lg:max-w-none lg:grid-cols-[1fr_1.06fr] lg:gap-9 xl:gap-12 xl:py-11">
@@ -57,6 +75,18 @@ export function Home() {
             <LockKeyhole className="size-4 shrink-0" />
             {t.home.privacy}
           </p>
+          {resume && (
+            <LanguageLink
+              href={`${uploadPath}?step=${resume}`}
+              className={cn(
+                buttonVariants({ variant: "link" }),
+                "mt-1 w-full px-0 sm:w-auto"
+              )}
+            >
+              <History aria-hidden />
+              {t.home.resume}
+            </LanguageLink>
+          )}
         </div>
         <PatternComparison />
       </section>

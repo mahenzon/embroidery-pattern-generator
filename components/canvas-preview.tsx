@@ -11,8 +11,10 @@ import type { RGB } from "@/lib/fabric";
 // Retry just the drawing surface, keeping the computed chart and exports.
 export function CanvasPreview({
   children,
+  onRetry,
 }: {
   children: (unavailable: () => void) => ReactNode;
+  onRetry?: () => void;
 }) {
   const { t } = useLanguage();
   const [failed, setFailed] = useState(false);
@@ -24,7 +26,13 @@ export function CanvasPreview({
       className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-xl border bg-card p-4 text-center text-sm"
     >
       {t.palette.unavailable}
-      <Button variant="outline" onClick={() => setFailed(false)}>
+      <Button
+        variant="outline"
+        onClick={() => {
+          setFailed(false);
+          onRetry?.();
+        }}
+      >
         <RotateCcw data-icon="inline-start" /> {t.palette.retry}
       </Button>
     </div>

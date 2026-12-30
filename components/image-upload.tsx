@@ -2,7 +2,7 @@
 
 import { toastMessage, useLanguage } from "./language";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { goToStep } from "@/lib/pattern-state";
 import { DemoCards } from "./demo-cards";
 import {
@@ -37,21 +37,19 @@ export function ImageUpload({
 }) {
   const { t, locale } = useLanguage();
   const fileInput = useRef<HTMLInputElement>(null);
-  const selection = useRef(0);
+  const selection = useRef<AbortController | null>(null);
   const [category, setCategory] = useState<DemoImage["category"] | null>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<keyof typeof t.upload.errors | null>(null);
 
   useEffect(() => {
-    const generation = selection;
-    return () => {
-      generation.current++;
-    };
+    const active = selection;
+    return () => active.current?.abort();
   }, []);
 
   function cancelSelection() {
-    selection.current++;
+    selection.current?.abort();
     setDragging(false);
     setBusy(null);
     setError(null);
@@ -63,7 +61,10 @@ export function ImageUpload({
   }
 
   async function choose(item: File | DemoImage) {
-    const id = ++selection.current;
+    selection.current?.abort();
+    const controller = new AbortController();
+    selection.current = controller;
+    const { signal } = controller;
     const isDemo = "url" in item;
     setError(null);
     setBusy(isDemo ? item.id : "file");
@@ -71,13 +72,13 @@ export function ImageUpload({
     try {
       let blob: Blob;
       if (isDemo) {
-        const response = await fetch(item.url);
+        const response = await fetch(item.url, { signal });
         if (!response.ok) throw new ImageSourceError("demo");
         blob = await response.blob();
       } else blob = item;
-      if (selection.current !== id) return;
+      if (signal.aborted) return;
       src = await prepareSource(blob, isDemo);
-      if (selection.current !== id) return;
+      if (signal.aborted) return;
       try {
         selectSource(
           src,
@@ -91,15 +92,46 @@ export function ImageUpload({
       src = undefined;
       goToStep("crop");
     } catch (cause) {
-      if (selection.current !== id) return;
+      if (signal.aborted) return;
       const code = cause instanceof ImageSourceError ? cause.code : "failed";
       setError(code);
       toast.error(toastMessage((t) => t.upload.errors[code]));
       setBusy(null);
     } finally {
       if (src) releaseSource(src);
+      if (selection.current === controller) selection.current = null;
     }
   }
+
+  const pasteImage = useEffectEvent((event: ClipboardEvent) => {
+    const target = event.target;
+    if (
+      demo ||
+      event.defaultPrevented ||
+      !event.clipboardData ||
+      (target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          target.closest(
+            'input, textarea, select, [role="textbox"], [role="dialog"], dialog'
+          )))
+    )
+      return;
+    const file = Array.from(event.clipboardData.files).find(
+      (item) =>
+        item.type.startsWith("image/") ||
+        (!item.type && /\.(?:jpe?g|png|webp|heic|heif)$/i.test(item.name))
+    );
+    if (!file) return;
+    event.preventDefault();
+    void choose(file);
+  });
+
+  useEffect(() => {
+    if (demo) return;
+    const onPaste = (event: ClipboardEvent) => pasteImage(event);
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, [demo]);
 
   return (
     <div className="flex flex-col gap-4" aria-busy={demo && !!busy}>
@@ -166,7 +198,9 @@ export function ImageUpload({
             aria-label={t.upload.choose}
             aria-busy={!!busy}
             aria-describedby={
-              error ? "image-formats image-error" : "image-formats"
+              error
+                ? "image-hint image-formats image-error"
+                : "image-hint image-formats"
             }
             onClick={() => fileInput.current?.click()}
             onDragOver={(event) => {
@@ -206,7 +240,10 @@ export function ImageUpload({
               )}
               {busy ? t.upload.opening : t.upload.choose}
             </span>
-            <span className="mt-3 text-sm font-medium">
+            <span
+              id="image-hint"
+              className="mt-3 text-sm font-medium text-balance"
+            >
               {dragging ? t.upload.drop : t.upload.drag}
             </span>
             <span

@@ -9,7 +9,7 @@ import {
 } from "./editor-layout";
 import { formatGrid } from "@/lib/i18n/locale";
 
-import { memo, useEffect } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { usePaletteHistory } from "./use-palette-history";
 import dynamic from "next/dynamic";
 import { Progress } from "@base-ui/react/progress";
@@ -17,6 +17,7 @@ import {
   Loader2,
   Palette,
   RotateCcw,
+  SlidersHorizontal,
   Undo2,
   Redo2,
   Image as ImageIcon,
@@ -24,7 +25,7 @@ import {
 import { usePattern } from "./use-pattern";
 import type { PaletteColor } from "@/lib/color-processor";
 import { Button } from "@/components/ui/button";
-import { PaletteControls } from "./palette-controls";
+import { PaletteControls, type AdvancedState } from "./palette-controls";
 import { CanvasPreview, PaletteBitmap } from "./canvas-preview";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStepSettings } from "./use-step-settings";
@@ -93,6 +94,8 @@ export function PaletteConfig({
   const detailDefault = source?.demo
     ? DEMO_MIN_STITCHES
     : defaults.detailThreshold;
+  const colorLimit = useRef<HTMLInputElement>(null);
+  const [advanced, setAdvanced] = useState<AdvancedState>(false);
   const {
     settings,
     setSettings,
@@ -155,6 +158,7 @@ export function PaletteConfig({
         <div className="flex flex-wrap items-center gap-1.5">
           <Button
             size="icon-sm"
+            className="size-11"
             variant="outline"
             aria-label={t.palette.undo}
             title={t.palette.undo}
@@ -166,6 +170,7 @@ export function PaletteConfig({
           </Button>
           <Button
             size="icon-sm"
+            className="size-11"
             variant="outline"
             aria-label={t.palette.redo}
             title={t.palette.redo}
@@ -191,7 +196,7 @@ export function PaletteConfig({
         <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-20">
           <ArtworkFrame>
             {bitmap ? (
-              <CanvasPreview>
+              <CanvasPreview onRetry={() => colorLimit.current?.focus()}>
                 {(unavailable) => (
                   <PaletteBitmap
                     image={bitmap}
@@ -211,7 +216,13 @@ export function PaletteConfig({
                 className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-card p-5 text-center text-sm"
               >
                 {t.palette.failed}
-                <Button variant="outline" onClick={() => move("retry")}>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    move("retry");
+                    colorLimit.current?.focus();
+                  }}
+                >
                   <RotateCcw data-icon="inline-start" /> {t.retry}
                 </Button>
               </div>
@@ -236,9 +247,10 @@ export function PaletteConfig({
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() =>
-                    setSettings({ ...settings, colorFrequencies: {} })
-                  }
+                  onClick={() => {
+                    setSettings({ ...settings, colorFrequencies: {} });
+                    colorLimit.current?.focus();
+                  }}
                 >
                   {t.palette.restore}
                 </Button>
@@ -246,9 +258,10 @@ export function PaletteConfig({
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() =>
-                    setSettings({ ...settings, detailThreshold: 1 })
-                  }
+                  onClick={() => {
+                    setSettings({ ...settings, detailThreshold: 1 });
+                    colorLimit.current?.focus();
+                  }}
                 >
                   {t.palette.details}
                 </Button>
@@ -266,6 +279,9 @@ export function PaletteConfig({
         </div>
         <div className="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-4 shadow-xs sm:p-5">
           <PaletteControls
+            advanced={advanced}
+            setAdvanced={setAdvanced}
+            colorLimit={colorLimit}
             settings={settings}
             setSettings={setSettings}
             detailDefault={detailDefault}
@@ -279,7 +295,11 @@ export function PaletteConfig({
             onNext={() => navigate("preview")}
           />
           {pattern && !rematching && stitches > 0 && (
-            <PaletteThreads colors={pattern.colors} busy={busy} />
+            <PaletteThreads
+              colors={pattern.colors}
+              busy={busy}
+              onAdjust={setAdvanced}
+            />
           )}
         </div>
       </div>
@@ -290,9 +310,11 @@ export function PaletteConfig({
 const PaletteThreads = memo(function PaletteThreads({
   colors,
   busy,
+  onAdjust,
 }: {
   colors: PaletteColor[];
   busy: boolean;
+  onAdjust: (thread: { number: string }) => void;
 }) {
   const { t } = useLanguage();
   const threads = colors.filter(({ dmc }) => dmc.number !== "canvas");
@@ -303,29 +325,41 @@ const PaletteThreads = memo(function PaletteThreads({
       </h2>
       <ul
         aria-labelledby="palette-threads"
-        className="grid max-h-80 grid-cols-1 gap-x-4 gap-y-3 overflow-y-auto sm:grid-cols-2"
+        className="grid max-h-80 grid-cols-1 gap-x-2 gap-y-1 overflow-y-auto p-1 sm:grid-cols-2"
       >
         {threads.map(({ dmc, count }) => (
-          <li key={dmc.number} className="flex min-w-0 items-center gap-2.5">
-            <span
-              className="size-9 shrink-0 rounded-lg border border-black/10"
-              style={{ backgroundColor: `rgb(${dmc.r},${dmc.g},${dmc.b})` }}
-            />
-            <div className="min-w-0 flex-1 text-xs">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-1 pr-1 tabular-nums">
-                <strong className="text-sm">{dmc.number}</strong>
-                <span className="font-medium text-primary">
-                  {t.shortCount(count)}
-                </span>
-              </div>
-              <div
-                className="truncate text-muted-foreground"
-                title={dmc.name}
-                lang="en"
+          <li key={dmc.number} className="min-w-0">
+            <Button
+              variant="ghost"
+              className="w-full px-1 text-left"
+              aria-label={t.palette.adjust(dmc.number)}
+              aria-describedby={`thread-${dmc.number}`}
+              onClick={() => onAdjust({ number: dmc.number })}
+            >
+              <span
+                className="size-9 shrink-0 rounded-lg border border-black/10"
+                style={{ backgroundColor: `rgb(${dmc.r},${dmc.g},${dmc.b})` }}
+              />
+              <span
+                id={`thread-${dmc.number}`}
+                className="min-w-0 flex-1 text-xs"
               >
-                {dmc.name}
-              </div>
-            </div>
+                <span className="flex flex-wrap items-baseline justify-between gap-x-1 pr-1 tabular-nums">
+                  <strong className="text-sm">{dmc.number}</strong>
+                  <span className="font-medium text-primary">
+                    {t.shortCount(count)}
+                  </span>
+                </span>
+                <span
+                  className="block truncate text-muted-foreground"
+                  title={dmc.name}
+                  lang="en"
+                >
+                  {dmc.name}
+                </span>
+              </span>
+              <SlidersHorizontal className="text-muted-foreground" />
+            </Button>
           </li>
         ))}
       </ul>
