@@ -69,14 +69,19 @@ export function PaletteBitmap({
   );
 }
 
-export function drawBitmap(canvas: HTMLCanvasElement, image: ImageData) {
+export function drawBitmap(
+  canvas: HTMLCanvasElement,
+  image: ImageData,
+  paint?: (ctx: CanvasRenderingContext2D) => void
+) {
   try {
     canvas.width = image.width;
     canvas.height = image.height;
     const ctx = canvas.getContext("2d");
     if (!ctx || ctx.isContextLost?.()) return false;
-    ctx.putImageData(image, 0, 0);
-    return true;
+    if (paint) paint(ctx);
+    else ctx.putImageData(image, 0, 0);
+    return !ctx.isContextLost?.();
   } catch {
     return false;
   }

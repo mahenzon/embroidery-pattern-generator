@@ -9,21 +9,33 @@ import { Button } from "@/components/ui/button";
 import { CanvasPreview, drawBitmap } from "./canvas-preview";
 import { chartOffset } from "@/lib/chart-inspection";
 import type { ProcessResult } from "@/lib/color-processor";
-import { canvasSymbolPainter, visibleCells } from "@/lib/pattern-rendering";
+import {
+  canvasSymbolPainter,
+  drawThreadHighlight,
+  symbolInk,
+  visibleCells,
+} from "@/lib/pattern-rendering";
 
-export function ChartViewport({ pattern }: { pattern: ProcessResult }) {
+interface ChartProps {
+  pattern: ProcessResult;
+  highlight: number | null;
+  clearHighlight: () => void;
+}
+
+export function ChartViewport(props: ChartProps) {
   return (
     <CanvasPreview>
-      {(unavailable) => <Chart pattern={pattern} unavailable={unavailable} />}
+      {(unavailable) => <Chart {...props} unavailable={unavailable} />}
     </CanvasPreview>
   );
 }
 
 function Chart({
   pattern,
+  highlight,
+  clearHighlight,
   unavailable,
-}: {
-  pattern: ProcessResult;
+}: ChartProps & {
   unavailable: () => void;
 }) {
   const { t } = useLanguage();
@@ -45,7 +57,14 @@ function Chart({
   const source = useRef<HTMLCanvasElement | null>(null);
   useLayoutEffect(() => {
     const bitmap = document.createElement("canvas");
-    if (!drawBitmap(bitmap, imageData)) {
+    const ready = drawBitmap(
+      bitmap,
+      imageData,
+      highlight === null
+        ? undefined
+        : (ctx) => drawThreadHighlight(ctx, pattern, highlight)
+    );
+    if (!ready) {
       bitmap.width = 0;
       return unavailable();
     }
@@ -56,7 +75,7 @@ function Chart({
       bitmap.width = 0;
       source.current = null;
     };
-  }, [imageData, unavailable]);
+  }, [pattern, imageData, highlight, unavailable]);
   const thread = selected
     ? colors[pixelIndices[selected.y * width + selected.x]].dmc
     : null;
@@ -75,6 +94,10 @@ function Chart({
     ctx.scale(ratio, ratio);
     ctx.imageSmoothingEnabled = false;
     const paint = symbols ? canvasSymbolPainter(ctx, colors, zoom) : null;
+    const dark =
+      highlight !== null && symbolInk(colors[highlight].dmc) === "#000";
+    const fine = dark ? "#ffffff44" : "#46332c44";
+    const major = dark ? "#ffffffbb" : "#46332cbb";
     // A single viewport-sized raster keeps the symbols sharp at any zoom.
     const draw = () => {
       const { left, top } = chartOffset(el, { width, height }, zoom);
@@ -86,15 +109,16 @@ function Chart({
       for (let y = y0; y < y1; y++) {
         for (let x = x0; x < x1; x++) {
           const index = pixelIndices[y * width + x];
-          paint(index, x * zoom - left, y * zoom - top);
+          if (highlight === null || index === highlight)
+            paint(index, x * zoom - left, y * zoom - top);
         }
       }
       for (let x = x0; x <= x1; x++) {
-        ctx.fillStyle = x % 10 ? "#46332c44" : "#46332cbb";
+        ctx.fillStyle = x % 10 ? fine : major;
         ctx.fillRect(x * zoom - left, -top, x % 10 ? 0.5 : 1.5, height * zoom);
       }
       for (let y = y0; y <= y1; y++) {
-        ctx.fillStyle = y % 10 ? "#46332c44" : "#46332cbb";
+        ctx.fillStyle = y % 10 ? fine : major;
         ctx.fillRect(-left, y * zoom - top, width * zoom, y % 10 ? 0.5 : 1.5);
       }
     };
@@ -110,6 +134,7 @@ function Chart({
     dimensions,
     zoom,
     symbols,
+    highlight,
     colors,
     pixelIndices,
     imageData,
@@ -164,6 +189,24 @@ function Chart({
           {t.preview.symbols}
         </Button>
       </div>
+      {highlight !== null && (
+        <div className="flex flex-wrap items-center justify-between gap-x-2 border-b bg-secondary px-3 py-1 text-sm text-secondary-foreground">
+          <span role="status" className="tabular-nums">
+            <strong>DMC {colors[highlight].dmc.number}</strong> ·{" "}
+            {t.shortCount(colors[highlight].count)}
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              clearHighlight();
+              viewport.current?.focus({ preventScroll: true });
+            }}
+          >
+            <X data-icon="inline-start" /> {t.preview.showAll}
+          </Button>
+        </div>
+      )}
       <div
         ref={viewport}
         tabIndex={0}

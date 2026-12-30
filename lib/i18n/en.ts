@@ -230,6 +230,10 @@ export const en = {
       "Enter a whole number from 1 to 500 to estimate your stitching time and export a PDF.",
     time: "Stitching time",
     threads: "DMC threads",
+    threadHint:
+      "Select a thread to highlight its stitches. Downloads keep every color.",
+    highlight: (code: string) => `Highlight DMC ${code}`,
+    showAll: "Show all",
     symbol: "Symbol",
     again: "Create another pattern",
     zoomOut: "Zoom out",

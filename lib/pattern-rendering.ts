@@ -1,6 +1,37 @@
 import type { Locale } from "./i18n/locale";
 import { getPatternSymbols, SYMBOL_SIZE } from "./stitch-symbols";
-import type { PaletteColor } from "./color-processor";
+import type { PaletteColor, PatternGrid } from "./color-processor";
+
+// Keep a faint silhouette for orientation. Index comparison distinguishes
+// unstitched fabric from a selected thread even when their RGB values match.
+export function drawThreadHighlight(
+  ctx: CanvasRenderingContext2D,
+  { width, height, colors, pixelIndices }: PatternGrid,
+  selected: number
+) {
+  const light = symbolInk(colors[selected].dmc) === "#fff";
+  const palette = new Uint32Array(colors.length);
+  const rgba = new Uint8ClampedArray(palette.buffer);
+  colors.forEach(({ dmc }, i) => {
+    const { r, g, b, number } = dmc;
+    const shade = number === "canvas" ? (light ? 255 : 22) : light ? 231 : 52;
+    rgba.set(
+      i === selected ? [r, g, b, 255] : [shade, shade, shade, 255],
+      i * 4
+    );
+  });
+  // Avoid allocating a second full-size image for a large chart.
+  const rows = Math.min(height, 128);
+  const band = ctx.createImageData(width, rows);
+  const pixels = new Uint32Array(band.data.buffer);
+  for (let y = 0; y < height; y += rows) {
+    const start = y * width;
+    const count = Math.min(pixels.length, pixelIndices.length - start);
+    for (let i = 0; i < count; i++)
+      pixels[i] = palette[pixelIndices[start + i]];
+    ctx.putImageData(band, 0, y);
+  }
+}
 
 export function canvasSymbolPainter(
   ctx: CanvasRenderingContext2D,

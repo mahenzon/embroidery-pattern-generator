@@ -4,6 +4,7 @@ import { jsPDF } from "jspdf";
 import {
   chartTiles,
   chartSections,
+  drawThreadHighlight,
   formatTime,
   visibleCells,
   getRenderScale,
@@ -13,6 +14,40 @@ import { exportPNG } from "./pattern-export";
 import { createPdfSymbols } from "./pdf-symbols";
 import { getPatternSymbols, SYMBOL_SIZE } from "./stitch-symbols";
 import { DMC_COLORS } from "./dmc-colors";
+
+test("thread highlighting distinguishes identical fabric and thread RGB across render bands", () => {
+  const width = 3,
+    height = 129;
+  const ink = { r: 12, g: 34, b: 56, name: "Test" };
+  const colors = ["canvas", "310", "311"].map((number) => ({
+    dmc: { ...ink, number },
+    count: height,
+  }));
+  const pixelIndices = Uint8Array.from(
+    { length: width * height },
+    (_, i) => i % 3
+  );
+  const original = pixelIndices.slice();
+  const painted: number[] = [];
+  const ctx = {
+    createImageData: (w: number, h: number) => ({
+      data: new Uint8ClampedArray(4 * w * h),
+    }),
+    putImageData: (band: ImageData, x: number, y: number) => {
+      assert.equal(x, 0);
+      assert.equal(y * width * 4, painted.length);
+      painted.push(...band.data.slice(0, (height - y) * width * 4));
+    },
+  } as CanvasRenderingContext2D;
+  drawThreadHighlight(ctx, { width, height, colors, pixelIndices }, 1);
+  for (let i = 0; i < painted.length; i += 12)
+    assert.deepEqual(
+      painted.slice(i, i + 12),
+      [255, 255, 255, 255, 12, 34, 56, 255, 231, 231, 231, 255]
+    );
+  assert.equal(painted.length, width * height * 4);
+  assert.deepEqual(pixelIndices, original);
+});
 
 test("bare canvas keeps its palette index without consuming a thread symbol", () => {
   const canvas = { dmc: { number: "canvas" } };
