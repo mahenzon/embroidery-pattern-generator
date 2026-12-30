@@ -43,9 +43,26 @@ export const paletteSettingsSchema = z.object({
 
 type Session = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
+// Both the cropper and the sampler feed this value directly to an image.
+// Only restore local URLs produced by FileReader or createObjectURL.
+function isLocalSource(value: string) {
+  if (value.startsWith("blob:")) {
+    return new URL(value).origin === location.origin;
+  }
+  return /^data:image\/(?:jpeg|png|webp|heic|svg\+xml)(?:;[^,;=\r\n]+=[^,;\r\n]*)*;base64,[a-z0-9+/]/i.test(
+    value
+  );
+}
+
 export function readSession(key: string): string | null {
   try {
-    return sessionStorage.getItem(key);
+    const value = sessionStorage.getItem(key);
+    if (
+      key === "patterncraft-original-image" &&
+      (!value || !isLocalSource(value))
+    )
+      return null;
+    return value;
   } catch {
     return null;
   }
@@ -68,28 +85,45 @@ export function writeSession(
   values: Record<string, string | null>,
   storage: Session = sessionStorage
 ): void {
-  const previous = Object.fromEntries(
-    Object.keys(values).map((key) => [key, storage.getItem(key)])
-  );
+  const changes = Object.entries(values)
+    .map(([key, value]) => ({ key, value, previous: storage.getItem(key) }))
+    .filter(({ value, previous }) => value !== previous);
+  const removals = changes.filter(({ value }) => value === null);
+  const applied: typeof changes = [];
+  function clearObsolete() {
+    for (const change of removals) {
+      storage.removeItem(change.key);
+      applied.push(change);
+    }
+    removals.length = 0;
+  }
   try {
-    for (const [key, value] of Object.entries(values)) {
-      if (value === null) storage.removeItem(key);
-    }
-    for (const [key, value] of Object.entries(values)) {
-      if (value !== null) storage.setItem(key, value);
-    }
-  } catch (error) {
-    // Free new allocations before restoring a larger previous image.
-    for (const key of Object.keys(previous)) {
+    for (const change of changes) {
+      if (change.value === null) continue;
       try {
-        storage.removeItem(key);
-      } catch {
-        /* Storage can also become unavailable during rollback. */
+        storage.setItem(change.key, change.value);
+      } catch (error) {
+        // A denied store may still allow removals. Only free space early
+        // when the browser specifically reports a quota failure.
+        if (
+          !removals.length ||
+          !(error instanceof DOMException) ||
+          error.name !== "QuotaExceededError"
+        )
+          throw error;
+        clearObsolete();
+        storage.setItem(change.key, change.value);
       }
+      applied.push(change);
     }
-    for (const [key, value] of Object.entries(previous)) {
+    clearObsolete();
+  } catch (error) {
+    // Each intermediate state already fit the quota. Rewind only successful
+    // writes so a denied setItem cannot erase the value it failed to replace.
+    for (const { key, previous } of applied.reverse()) {
       try {
-        if (value !== null) storage.setItem(key, value);
+        if (previous === null) storage.removeItem(key);
+        else storage.setItem(key, previous);
       } catch {
         /* Storage can also become unavailable during rollback. */
       }
